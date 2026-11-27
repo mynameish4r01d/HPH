@@ -108,14 +108,14 @@
                         <div class="mega-content mega-content-mission">
                             <div class="mega-col">
                                 <div class="mega-heading">Portable Battery</div>
-                                <a href="../../coming-soon/power-pack/index.html" class="mega-link">Power Pack</a>
+                                <a href="../../../../power-pack/index.html" class="mega-link">Power Pack</a>
                                 <div class="mega-heading" style="margin-top: 24px;">Micro Inverter</div>
-                                <a href="../../../../products/product-pages/content1/page1/index.html" class="mega-link">MX2250</a>
+                                <a href="../../../../mx2250/index.html" class="mega-link">MX2250</a>
                                 <div class="mega-heading" style="margin-top: 24px;">Micro-Hybrid Storage Unit</div>
-                                <a href="../../../../products/product-pages/content1/page2/index.html" class="mega-link">MSU4000 Elite</a>
+                                <a href="../../../../msu4000-elite/index.html" class="mega-link">MSU4000 Elite</a>
                                 <div class="mega-heading" style="margin-top: 24px;">AC Coupled Unit</div>
                                 <a href="../../../../products/product-pages/coming-soon/sigenstor-neo/index.html" class="mega-link">SigenStor Neo <span class="product-tag product-tag-soon">Coming Soon</span></a>
-                                <a href="../../../../products/product-pages/content1/page3/index.html" class="mega-link">MAU5000 Elite</a>
+                                <a href="../../../../products/product-pages/content1/page3/index.html" class="mega-link">MAU5000 Elite <span class="product-tag product-tag-soon">Coming Soon</span></a>
 
                                 <div class="mega-heading" style="margin-top: 32px;">Battery Expansion</div>
                                 <a href="../../../../products/product-pages/content2/page1/index.html" class="mega-link">B4000 Elite <span class="product-tag">For MSU4000 Elite</span></a>
@@ -236,7 +236,7 @@
                                         <div><dt>Dust & Water Rating</dt><dd>IP67 Rating</dd></div>
                                         <div><dt>Build</dt><dd>Aluminium</dd></div>
                                         <div><dt>Safe</dt><dd>Operates at a lower voltage</dd></div>
-                                        <div><dt>Upgrade Ready</dt><dd>With MAU5000 Elite</dd></div>
+                                        <div><dt>Upgrade Ready</dt><dd>With SigenStor Neo</dd></div>
                                     </dl>
                                 </section>
                                 <section class="specs-sec">
@@ -250,9 +250,19 @@
                     </div>
 
                     <a href="../../../../product-data-sheets/TSUN%20Product%20DataSheet%20MX2250.pdf" download="TSUN Product DataSheet MX2250.pdf" class="datasheet-btn"><span class="material-symbols-rounded">download</span>Download Product Data Sheet</a>
-                    <a href="../../../../schedule-a-visit/index.html?product=MX2250" class="btn-container">
+                    <a href="../../../../schedule-a-visit/index.html?product=MX2250" class="btn-container" data-visit-open>
                         <div class="btn">Schedule a Visit</div>
                     </a>
+
+                    <!-- In-page form: "Schedule a Visit" swaps the specs for the visit form
+                         (schedule-a-visit/ in compact mode, ?embed=1) in this panel. The
+                         script at the end of the page; .visit-panel-embed in styles.css. -->
+                    <div class="visit-panel-embed">
+                        <button type="button" class="visit-panel-back" data-visit-close>
+                            <span class="material-symbols-rounded" aria-hidden="true">arrow_back</span>Back to specs
+                        </button>
+                        <iframe class="visit-panel-frame" title="Schedule a Visit form" allow="geolocation; camera"></iframe>
+                    </div>
                 </div>
             </div>
         </div>
@@ -314,7 +324,7 @@
 
                         <div class="menu-heading">AC Coupled Unit</div>
                         <a href="../../../../products/product-pages/coming-soon/sigenstor-neo/index.html" class="menu-link">SigenStor Neo <span class="product-tag product-tag-soon">Coming Soon</span></a>
-                        <a href="../../../../products/product-pages/content1/page3/index.html" class="menu-link">MAU5000 Elite</a>
+                        <a href="../../../../products/product-pages/content1/page3/index.html" class="menu-link">MAU5000 Elite <span class="product-tag product-tag-soon">Coming Soon</span></a>
 
                         <div class="menu-heading">Battery Expansion</div>
                         <a href="../../../../products/product-pages/content2/page1/index.html" class="menu-link">B4000 Elite <span class="product-tag">For MSU4000 Elite</span></a>
@@ -416,7 +426,7 @@
                         <div><dt>Dust & Water Rating</dt><dd>IP67 Rating</dd></div>
                         <div><dt>Build</dt><dd>Aluminium</dd></div>
                         <div><dt>Safe</dt><dd>Operates at a lower voltage</dd></div>
-                        <div><dt>Upgrade Ready</dt><dd>With MAU5000 Elite</dd></div>
+                        <div><dt>Upgrade Ready</dt><dd>With SigenStor Neo</dd></div>
                     </dl>
                 </section>
                 <section class="specs-sec">
@@ -431,8 +441,19 @@
         </main>
 
         <div class="mobile-btn-bar">
-            <a href="../../../../schedule-a-visit/index.html?product=MX2250" class="mobile-btn-solid">Schedule a Visit</a>
+            <a href="../../../../schedule-a-visit/index.html?product=MX2250" class="mobile-btn-solid" data-visit-open>Schedule a Visit</a>
         </div>
+    </div>
+
+    <!-- Phones: the same form as a full-screen sheet over the page. -->
+    <div class="visit-sheet" role="dialog" aria-modal="true" aria-label="Schedule a Visit">
+        <div class="visit-sheet-bar">
+            <span class="visit-sheet-title">Schedule a Visit</span>
+            <button type="button" class="visit-sheet-close" data-visit-close aria-label="Close">
+                <span class="material-symbols-rounded" aria-hidden="true">close</span>
+            </button>
+        </div>
+        <iframe class="visit-panel-frame" title="Schedule a Visit form" allow="geolocation; camera"></iframe>
     </div>
 
 
@@ -661,6 +682,88 @@
             }
         });
         // ===== END MOBILE MENU =====
+    </script>
+
+    <script>
+        // ===== Schedule a Visit inside the page =====
+        // Desktop: the button swaps the right panel's specs for the visit form;
+        // "Back to specs" swaps them back, and what was typed stays. Phones: the
+        // form opens as a full-screen sheet. The form is the real schedule-a-visit/
+        // page in compact mode (?embed=1), loaded the first time it's opened, so it
+        // saves exactly as before. Cmd/Ctrl-click still opens the form page itself.
+        (function () {
+            const box = document.querySelector(".desktop .box2");
+            const sheet = document.querySelector(".visit-sheet");
+            // ?embed=panel fills the desktop panel edge to edge; the phone sheet keeps side padding.
+            const embedUrl = (href, mode) => href + (href.includes("?") ? "&" : "?") + "embed=" + mode;
+            const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+            const SLIDE_MS = 320;   // keep in step with .visit-slide-* in styles.css
+            const phone = window.matchMedia("(max-width: 750px)");
+
+            function load(frame, href, mode) {
+                if (!frame.getAttribute("src")) frame.src = embedUrl(href, mode);
+            }
+            // Desktop: the specs slide out to the left and the form slides in from
+            // the right; going back reverses it. Reduced motion just swaps them.
+            let busy = false;
+            function swap(toForm) {
+                if (busy || box.classList.contains("visit-open") === toForm) return;
+                if (reduced.matches) {
+                    box.classList.toggle("visit-open", toForm);
+                    return;
+                }
+                busy = true;
+                box.classList.add(toForm ? "visit-slide-out-left" : "visit-slide-out-right");
+                setTimeout(() => {
+                    box.classList.remove("visit-slide-out-left", "visit-slide-out-right");
+                    box.classList.toggle("visit-open", toForm);
+                    box.classList.add(toForm ? "visit-slide-in-right" : "visit-slide-in-left");
+                    setTimeout(() => {
+                        box.classList.remove("visit-slide-in-right", "visit-slide-in-left");
+                        busy = false;
+                    }, SLIDE_MS);
+                }, SLIDE_MS);
+            }
+            function open(link) {
+                if (phone.matches) {
+                    load(sheet.querySelector("iframe"), link.href, "sheet");
+                    sheet.classList.add("open");
+                    document.documentElement.classList.add("visit-sheet-open");
+                    sheet.querySelector(".visit-sheet-close").focus();
+                } else {
+                    load(box.querySelector(".visit-panel-frame"), link.href, "panel");
+                    swap(true);
+                    setTimeout(() => box.querySelector(".visit-panel-back").focus(), reduced.matches ? 0 : SLIDE_MS);
+                }
+            }
+            function close() {
+                if (!phone.matches) swap(false);
+                sheet.classList.remove("open");
+                document.documentElement.classList.remove("visit-sheet-open");
+            }
+
+            document.querySelectorAll("[data-visit-open]").forEach((link) => link.addEventListener("click", (e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
+                e.preventDefault();
+                open(link);
+            }));
+            document.querySelectorAll("[data-visit-close]").forEach((b) => b.addEventListener("click", close));
+            document.addEventListener("keydown", (e) => {
+                if (e.key === "Escape" && sheet.classList.contains("open")) close();
+            });
+
+            // Opened with ?form (the landing page's main button, desktop): show the
+            // built-in form straight away, then drop ?form from the address so a
+            // reload shows the specs.
+            const params = new URLSearchParams(window.location.search);
+            if (params.has("form") && !phone.matches) {
+                const link = document.querySelector(".desktop [data-visit-open]");
+                if (link) open(link);
+                params.delete("form");
+                const query = params.toString();
+                history.replaceState(history.state, "", window.location.pathname + (query ? "?" + query : "") + window.location.hash);
+            }
+        })();
     </script>
 
 </body>

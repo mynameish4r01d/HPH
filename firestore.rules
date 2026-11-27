@@ -217,6 +217,16 @@ service cloud.firestore {
       allow update: if false;
     }
 
+    // Event sign-ups from the convention booth page (HPH RENEWABLE/event-signup/,
+    // event-form.js): name, mobile and email. Anyone may sign up; Event Contacts
+    // users read them, Edit + delete deletes them, and nobody can change one.
+    match /eventContacts/{contactId} {
+      allow create: if isValidEventContact(request.resource.data);
+      allow read: if can('events', 1);
+      allow delete: if can('events', 3);
+      allow update: if false;
+    }
+
     // "Join the Waitlist" sign-ups from the product pages (HPH RENEWABLE/join-waitlist/).
     // Anyone may sign up; Waitlist users read them; Edit moves them through
     // the waitlist pipeline, corrects contact details and adds sign-ups by
@@ -358,7 +368,7 @@ service cloud.firestore {
         && data.keys().hasAll(['name', 'access', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
         && isText(data.name, 0, 100)
         && data.access is map
-        && data.access.keys().hasOnly(['visits', 'waitlist', 'feedback', 'nda', 'installs', 'checklists',
+        && data.access.keys().hasOnly(['visits', 'waitlist', 'feedback', 'nda', 'events', 'installs', 'checklists',
                                        'inspection', 'installation', 'inventory', 'wishlist'])
         && data.access.values().hasOnly(['view', 'edit', 'delete'])
         && data.updatedAt == request.time
@@ -1010,6 +1020,24 @@ service cloud.firestore {
         && isText(data.visitId, 0, 100)
         && data.items is map && data.items.size() <= 60
         && isText(data.version, 1, 40);
+    }
+
+    // An event sign-up: name, mobile and email all required, the event's name
+    // from the link (may be blank), consent given, status "new", stamped now.
+    function isValidEventContact(data) {
+      let fields = ['name', 'phone', 'email', 'event', 'consent', 'sourcePage', 'status', 'createdAt'];
+      return data.keys().hasOnly(fields)
+        && data.keys().hasAll(fields)
+        && isText(data.name, 2, 100)
+        && isText(data.phone, 7, 30)
+        && data.phone.matches('^[0-9+()\\-\\s]+$')
+        && isText(data.email, 3, 200)
+        && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && isText(data.event, 0, 100)
+        && data.consent == true
+        && isText(data.sourcePage, 0, 300)
+        && data.status == 'new'
+        && data.createdAt == request.time;
     }
 
     // An NDA response: name and email required, "agree" or "disagree", the date

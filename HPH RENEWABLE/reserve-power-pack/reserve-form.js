@@ -265,6 +265,11 @@ form.addEventListener("change", (e) => {
     } else if (e.target.name === "option") {
         validateOption();
         refresh();
+        // Inside the Power Pack product page (compact mode): tell it which option
+        // was picked, so its photo, price and specs switch to match.
+        if (document.documentElement.classList.contains("visit-embed") && window.parent !== window) {
+            window.parent.postMessage({ type: "pp-option", option: e.target.dataset.option }, window.location.origin);
+        }
     }
 });
 

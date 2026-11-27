@@ -43,7 +43,7 @@ const OWNER_EMAILS = [
 // /firestore.rules and /storage.rules.
 const ACCESS_PAGES = [
     ["visits", "Ocular Visits"], ["waitlist", "Waitlist"], ["feedback", "Feedback"], ["nda", "NDA"],
-    ["installs", "Installs"], ["checklists", "Checklists"], ["inventory", "Inventory"], ["wishlist", "Wishlist"],
+    ["events", "Event Contacts"], ["installs", "Installs"], ["checklists", "Checklists"], ["inventory", "Inventory"], ["wishlist", "Wishlist"],
 ];
 const ACCESS_LEVELS = ["view", "edit", "delete"];
 const LEVEL_LABELS = { off: "Off", view: "View", edit: "Edit", delete: "Edit + delete" };
@@ -166,7 +166,7 @@ const openSolarStatus = document.querySelector(".admin-opensolar-status");
 // in styles.css. Phones open entries in place instead.
 const desktop = window.matchMedia("(min-width: 751px)");
 
-const emptyData = () => ({ visits: [], waitlist: [], feedback: [], installs: [], nda: [], checklists: [], inventory: [], wishlist: [], accounts: [] });
+const emptyData = () => ({ visits: [], waitlist: [], feedback: [], installs: [], nda: [], events: [], checklists: [], inventory: [], wishlist: [], accounts: [] });
 let data = emptyData();
 // "admin" (an owner: everything) or "user" (the pages in `access`); null
 // signed out.
@@ -442,7 +442,7 @@ const burger = account.querySelector(".admin-burger");
 const MENU_TABS = {
     admin: [["visits", "Ocular Visits"], ["waitlist", "Waitlist"], ["feedback", "Feedback"], ["installs", "Installs"],
             ["checklists", "Checklists"], ["inventory", "Inventory"], ["wishlist", "Wishlist"], ["nda", "NDA"],
-            ["accounts", "Accounts"]],
+            ["events", "Event Contacts"], ["accounts", "Accounts"]],
 };
 
 function setMenu(open) {
@@ -1089,14 +1089,15 @@ async function loadSubmissions(options) {
         // Users load only their pages, plus the visit requests if they fill in
         // checklists (to pick a client; the Ocular Visits tab stays hidden).
         const tabs = role === "admin"
-            ? ["visits", "waitlist", "feedback", "installs", "nda", "checklists", "inventory", "wishlist", "accounts"]
-            : ["visits", "waitlist", "feedback", "installs", "nda", "checklists", "inventory", "wishlist"].filter((tab) => can(tab));
+            ? ["visits", "waitlist", "feedback", "installs", "nda", "events", "checklists", "inventory", "wishlist", "accounts"]
+            : ["visits", "waitlist", "feedback", "installs", "nda", "events", "checklists", "inventory", "wishlist"].filter((tab) => can(tab));
         if (role === "user" && !tabs.includes("visits") && can("checklists", "edit")) tabs.unshift("visits");
-        // The wishlist and accounts load on their own, so if their rules aren't
-        // published yet the rest of the page still works (that tab just stays
-        // empty, or for accounts shows only the owners and built-in accounts).
+        // The wishlist, event contacts and accounts load on their own, so if
+        // their rules aren't published yet the rest of the page still works (that
+        // tab just stays empty, or for accounts shows only the owners and
+        // built-in accounts).
         const [lists, supplierList] = await Promise.all([
-            Promise.all(tabs.map((tab) => tab === "wishlist" || tab === "accounts"
+            Promise.all(tabs.map((tab) => tab === "wishlist" || tab === "accounts" || tab === "events"
                 ? fetchCollection(TABS[tab].collection).catch((err) => {
                     console.warn(`Admin: couldn't load ${tab} (publish the latest /firestore.rules)`, err);
                     if (tab === "accounts") accountsUnavailable = true;
@@ -1309,6 +1310,7 @@ const TIDY_FIELDS = {
     waitlist: { name: tidyName, address: tidyAddress },
     feedback: { name: tidyName },
     nda: { fullName: tidyName },
+    events: { name: tidyName },
     installs: { clientName: tidyName, address: tidyAddress },
 };
 
@@ -1399,6 +1401,13 @@ const TABS = {
         collection: "ndaResponses",
         label: "NDA response",
         render: (entry) => renderNda(entry),
+    },
+    // Contacts collected at conventions on the booth page (event-signup/):
+    // name, mobile, email and the event (?event= in the link).
+    events: {
+        collection: "eventContacts",
+        label: "Event contact",
+        render: (entry) => renderEventContact(entry),
     },
     // Installer checklist: one per job, with Site inspection and
     // Commissioning tabs. See the "installer checklist" section below.
@@ -1862,6 +1871,7 @@ function renderStats() {
     set("waitlist", data.waitlist.length);
     set("feedback", data.feedback.length);
     set("nda", data.nda.filter((n) => n.response === "agree").length);
+    set("events", data.events.length);
     set("wishlist", data.wishlist.filter((w) => wishStatus(w) === "open").length);
     set("accounts", data.accounts.filter(hasAccess).length);
     const rating = document.querySelector('[data-stat="rating"]');
@@ -2349,6 +2359,28 @@ function renderNda(n) {
     return details;
 }
 
+// A contact collected at a convention (event-signup/): who, how to reach them
+// and which event.
+function renderEventContact(c) {
+    const meta = [c.event, c.phone, c.email].filter(Boolean).join(" · ");
+    const details = entryShell(c.name, meta, toDate(c.createdAt));
+
+    const list = el("dl", "admin-details");
+    list.append(
+        detailRow("Mobile", c.phone, { href: c.phone ? `tel:${c.phone.replace(/[^\d+]/g, "")}` : "" }),
+        detailRow("Email", c.email, { href: c.email ? `mailto:${c.email}` : "" }),
+        detailRow("Event", c.event || "Not named (no ?event= in the link)"),
+        detailRow("Consent", c.consent ? "Agreed to be contacted" : "—"),
+        detailRow("Submitted", formatDate(toDate(c.createdAt))),
+        detailRow("Contact ID", c.id),
+    );
+    const actions = el("div", "admin-actions admin-install-entry-actions");
+    const error = el("span", "admin-action-error");
+    actions.append(error, ...entryTools("events", c, error));
+    details.append(actions, entryDetails(c, list));
+    return details;
+}
+
 // "1 × MAU5000 Elite", "2 × B5000 Elite": units (MSU/MAU) before batteries.
 // Sign-ups store `quantities`; early test ones had a `products` list or a
 // single `product`, shown without counts.
@@ -2644,6 +2676,15 @@ const CSV_COLUMNS = {
         ["Contact", (f) => f.contact],
         ["OK to publish", (f) => (f.allowPublish ? "Yes" : "No")],
         ["Feedback ID", (f) => f.id],
+    ],
+    events: [
+        ["Submitted", (c) => csvDate(toDate(c.createdAt))],
+        ["Name", (c) => c.name],
+        ["Mobile", (c) => c.phone],
+        ["Email", (c) => c.email],
+        ["Event", (c) => c.event],
+        ["Consent", (c) => (c.consent ? "Yes" : "No")],
+        ["Contact ID", (c) => c.id],
     ],
     nda: [
         ["Submitted", (n) => csvDate(toDate(n.createdAt))],

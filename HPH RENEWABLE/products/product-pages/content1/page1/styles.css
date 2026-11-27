@@ -1499,3 +1499,120 @@ body.menu-open{
 /* Phones: just above the pinned button bar. */
 .mobile .mobile-btn-bar{ position: sticky; }
 .mobile .pp-more-mobile{ top: -52px; }
+
+
+/* ===== Schedule a Visit inside the page =====
+   Desktop: .box2.visit-open hides the specs, data sheet link and button and
+   shows the visit form (an iframe of schedule-a-visit/?embed=1) in the panel.
+   Phones: .visit-sheet is a full-screen sheet with the same form. The script
+   is at the end of index.html. */
+.visit-panel-embed,
+.visit-sheet{
+    display: none;
+}
+
+.desktop .content-container .flex-box .box2.visit-open{
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+
+    > :not(.visit-panel-embed){
+        display: none;
+    }
+
+    .visit-panel-embed{
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+        gap: 8px;
+    }
+}
+
+.visit-panel-back{
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 0;
+    border: none;
+    background: none;
+    color: #000000;
+    font-family: inter;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+
+    .material-symbols-rounded{ font-size: 18px; }
+    &:hover{ opacity: 0.7; }
+}
+
+.visit-panel-frame{
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    border: none;   /* no frame: the form fills the panel like the specs did */
+    background-color: #FFFFFF;
+    color-scheme: light;   /* this page is light only, so keep the form light too */
+}
+
+.visit-sheet.open{
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    background-color: #FFFFFF;
+
+}
+
+.visit-sheet-bar{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: calc(56px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 12px 0 20px;
+    box-sizing: border-box;
+    border-bottom: 1px solid #E5E5E7;
+    font-family: inter;
+}
+
+.visit-sheet-title{
+    font-size: 15px;
+    font-weight: 600;
+    color: #000000;
+}
+
+.visit-sheet-close{
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    background: none;
+    color: #000000;
+    cursor: pointer;
+}
+
+html.visit-sheet-open,
+html.visit-sheet-open body{
+    overflow: hidden;   /* the page behind the sheet doesn't scroll */
+}
+
+/* The slide between the specs and the form (desktop). The script adds one
+   class for the way out, swaps the content, then one for the way in; both
+   last 320 ms (SLIDE_MS). The panel clips the content as it moves. */
+.desktop .content-container .flex-box .box2{
+    overflow: hidden;
+}
+.box2.visit-slide-out-left > *{ animation: visit-out-left 0.32s cubic-bezier(0.4, 0, 1, 1) forwards; }
+.box2.visit-slide-in-right > *{ animation: visit-in-right 0.32s cubic-bezier(0, 0, 0.2, 1) both; }
+.box2.visit-slide-out-right > *{ animation: visit-out-right 0.32s cubic-bezier(0.4, 0, 1, 1) forwards; }
+.box2.visit-slide-in-left > *{ animation: visit-in-left 0.32s cubic-bezier(0, 0, 0.2, 1) both; }
+
+@keyframes visit-out-left{ to{ transform: translateX(-48px); opacity: 0; } }
+@keyframes visit-in-right{ from{ transform: translateX(48px); opacity: 0; } }
+@keyframes visit-out-right{ to{ transform: translateX(48px); opacity: 0; } }
+@keyframes visit-in-left{ from{ transform: translateX(-48px); opacity: 0; } }

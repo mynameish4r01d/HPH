@@ -2,6 +2,22 @@
 <html lang="en">
 <head>
 
+    <!-- Compact mode (?embed=panel or =sheet): the form shown inside a product
+         page's panel or phone sheet. Hides this page's nav and footer
+         (html.visit-embed in styles.css) and opens every link in the whole
+         window, not inside the panel. Same as schedule-a-visit/. -->
+    <script>
+        const embed = new URLSearchParams(location.search).get("embed");
+        if (embed !== null) {
+            document.documentElement.classList.add("visit-embed");
+            // "panel": inside a product page's right panel, edge to edge.
+            if (embed === "panel") document.documentElement.classList.add("visit-embed-panel");
+            const base = document.createElement("base");
+            base.target = "_top";
+            document.head.appendChild(base);
+        }
+    </script>
+
     <link rel="stylesheet" href="styles.css">
 
     <!--GOOGLE ICONS MATERIAL ROUNDED-->
@@ -107,14 +123,14 @@
                         <div class="mega-content mega-content-mission">
                             <div class="mega-col">
                                 <div class="mega-heading">Portable Battery</div>
-                                <a href="../products/product-pages/coming-soon/power-pack/index.html" class="mega-link">Power Pack</a>
+                                <a href="../power-pack/index.html" class="mega-link">Power Pack</a>
                                 <div class="mega-heading" style="margin-top: 24px;">Micro Inverter</div>
-                                <a href="../products/product-pages/content1/page1/index.html" class="mega-link">MX2250</a>
+                                <a href="../mx2250/index.html" class="mega-link">MX2250</a>
                                 <div class="mega-heading" style="margin-top: 24px;">Micro-Hybrid Storage Unit</div>
-                                <a href="../products/product-pages/content1/page2/index.html" class="mega-link">MSU4000 Elite</a>
+                                <a href="../msu4000-elite/index.html" class="mega-link">MSU4000 Elite</a>
                                 <div class="mega-heading" style="margin-top: 24px;">AC Coupled Unit</div>
                                 <a href="../products/product-pages/coming-soon/sigenstor-neo/index.html" class="mega-link">SigenStor Neo <span class="product-tag product-tag-soon">Coming Soon</span></a>
-                                <a href="../products/product-pages/content1/page3/index.html" class="mega-link">MAU5000 Elite</a>
+                                <a href="../products/product-pages/content1/page3/index.html" class="mega-link">MAU5000 Elite <span class="product-tag product-tag-soon">Coming Soon</span></a>
 
                                 <div class="mega-heading" style="margin-top: 32px;">Battery Expansion</div>
                                 <a href="../products/product-pages/content2/page1/index.html" class="mega-link">B4000 Elite <span class="product-tag">For MSU4000 Elite</span></a>
@@ -224,7 +240,7 @@
 
                         <div class="menu-heading">AC Coupled Unit</div>
                         <a href="../products/product-pages/coming-soon/sigenstor-neo/index.html" class="menu-link">SigenStor Neo <span class="product-tag product-tag-soon">Coming Soon</span></a>
-                        <a href="../products/product-pages/content1/page3/index.html" class="menu-link">MAU5000 Elite</a>
+                        <a href="../products/product-pages/content1/page3/index.html" class="menu-link">MAU5000 Elite <span class="product-tag product-tag-soon">Coming Soon</span></a>
 
                         <div class="menu-heading">Battery Expansion</div>
                         <a href="../products/product-pages/content2/page1/index.html" class="menu-link">B4000 Elite <span class="product-tag">For MSU4000 Elite</span></a>
@@ -469,6 +485,7 @@
                         <a href="../portfolio/index.html" class="footer-link">Portfolio</a>
                         <a  href="../schedule-a-visit/index.html" class="footer-link">Schedule a Visit</a>
                         <a href="../admin/index.html" class="footer-link">Admin</a>
+                        <a href="../event-signup/index.html" class="footer-link">Event Sign-up</a>
                     </div>
                 </div>
             </div>
@@ -555,6 +572,7 @@
                     <a href="../portfolio/index.html" class="mobile-footer-link">Portfolio</a>
                     <a href="../schedule-a-visit/index.html" class="mobile-footer-link">Schedule a Visit</a>
                     <a href="../admin/index.html" class="mobile-footer-link">Admin</a>
+                    <a href="../event-signup/index.html" class="mobile-footer-link">Event Sign-up</a>
                 </div>
             </details>
 
@@ -653,6 +671,43 @@
             }
         });
         // ===== END MOBILE MENU =====
+    </script>
+
+    <script>
+        // ===== Compact mode: pinned title and "more below" button =====
+        // Only with ?embed= (inside a product page's panel or phone sheet), as on
+        // schedule-a-visit/: the title stays pinned at the top while the fields
+        // scroll under it, and a round down arrow (.visit-more) floats at the
+        // bottom while there's more of the form below (the scroll bar is hidden
+        // here). It scrolls to the end, and fades out there.
+        (function () {
+            if (!document.documentElement.classList.contains("visit-embed")) return;
+            const root = document.documentElement;
+            const smooth = () => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+
+            const more = document.createElement("div");
+            more.className = "visit-more";
+            more.innerHTML = '<button type="button" class="visit-more-btn" aria-label="Scroll down to see more" tabindex="-1">'
+                + '<span class="material-symbols-rounded" aria-hidden="true">arrow_downward</span></button>';
+            const moreBtn = more.querySelector("button");
+            // Inside .visit-page so it picks up the form's colours (and dark mode).
+            (document.querySelector(".visit-page") || document.body).append(more);
+            moreBtn.addEventListener("click", () => {
+                window.scrollTo({ top: root.scrollHeight, behavior: smooth() });
+            });
+
+            function update() {
+                const on = root.scrollHeight - window.innerHeight - window.scrollY > 8;
+                more.classList.toggle("visit-more-on", on);
+                moreBtn.tabIndex = on ? 0 : -1;
+            }
+
+            window.addEventListener("scroll", update, { passive: true });
+            window.addEventListener("resize", update);
+            // The form's length changes with the choices, uploads and the success screen.
+            new ResizeObserver(update).observe(document.body);
+            update();
+        })();
     </script>
 
 </body>

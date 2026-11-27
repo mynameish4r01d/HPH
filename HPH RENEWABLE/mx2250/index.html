@@ -1,0 +1,2728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="The TSUN MX2250 micro inverter from HPH Renewable: 2,250 W for four solar panels, each with its own MPPT, so shade on one panel never drags down the rest.">
+    <title>MX2250 | HPH Renewable</title>
+    <link rel="icon" type="image/x-icon" href="../global-elements/favicon.png">
+
+    <!-- The site's nav and phone menu (copied from Our Advocacy, like other pages). -->
+    <link rel="stylesheet" href="styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,1,0" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap" rel="stylesheet">
+    <script defer src="../app.js"></script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --ink: #0A0A0A;
+            --muted: #6B6B6B;
+            --paper: #FFFFFF;
+            --gutter: 5%; /* matches the nav bar: its content is 90% wide, centred */
+            --media-h: 50vw;                     /* height of the video box: half its width, which still shows
+                                                 the whole product and the table edge (they sit 34–72% down the square video) */
+            --lift: calc(var(--media-h) * 0.42); /* how far it rises into the hero: 42% of its height */
+            --sans: "Inter Tight", "Helvetica Neue", Helvetica, Arial, sans-serif;
+            --mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, monospace;
+        }
+
+        /* Dark mode follows the system, like the nav and the rest of the site. */
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --ink: #EBEBEB;
+                --muted: #9E9E9E;
+                --paper: #0C0C0C;
+            }
+            .media { background: #1C1C1E !important; }
+        }
+
+        /* Hide-on-scroll nav: the script at the end adds .nav-hidden to <body>
+           when scrolling down and removes it when scrolling up. */
+        .desktop .nav-bar,
+        .desktop .top-blur,
+        .mobile .mobile-nav {
+            transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1), background-color 0.3s ease;
+        }
+        body.nav-hidden .desktop .nav-bar,
+        body.nav-hidden .mobile .mobile-nav {
+            transform: translateY(-100%);
+        }
+        body.nav-hidden .desktop .top-blur {
+            transform: translateY(-300px);
+        }
+        /* Over a dark section (data-nav="dark"), the script at the end adds
+           .nav-on-dark to <body>: the fade goes black and the nav turns white,
+           like the site's dark mode. Over light sections it stays as it is. */
+        .desktop .nav-bar .logo .img,
+        .mobile .mobile-nav .mobile-logo .img { transition: filter 0.3s ease; }
+        .desktop .nav-bar .nav-title,
+        .desktop .nav-bar .schedule-btn { transition: color 0.3s ease, background-color 0.3s ease; }
+
+        body.nav-on-dark .desktop .top-blur { background-color: #000 !important; }
+        body.nav-on-dark .desktop .nav-bar {
+            .logo .img { filter: invert(1) !important; }
+            .nav-title, .nav-link { color: #FFFFFF !important; }
+            .schedule-btn { background-color: #FFFFFF !important; color: #000 !important; }
+            .mega-panel {
+                background-color: rgba(12, 12, 12, 0.97) !important;
+                box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5) !important;
+                .mega-heading { color: #9E9E9E !important; }
+                .mega-link { color: #EBEBEB !important; }
+                .mega-link:hover { color: #ADADAD !important; }
+            }
+        }
+        /* Phones: the solid bar goes black (not while the menu is open, which keeps its own look). */
+        body.nav-on-dark:not(.menu-open) .mobile .mobile-nav {
+            background-color: #000 !important;
+            .mobile-logo .img { filter: brightness(0) invert(1) !important; }
+            .menu .menu-line { background-color: #FFFFFF !important; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .desktop .nav-bar,
+            .desktop .top-blur,
+            .mobile .mobile-nav { transition: none; }
+        }
+
+        *, *::before, *::after { box-sizing: border-box; }
+
+        html, body { margin: 0; padding: 0; }
+
+        body {
+            background: var(--paper);
+            color: var(--ink);
+            font-family: var(--sans);
+            -webkit-font-smoothing: antialiased;
+            overflow-x: hidden;
+        }
+
+        /* ---------- Hero ---------- */
+        .hero {
+            min-height: 100vh;
+            min-height: 100svh;
+            /* Extra bottom space = the lift, so the video never covers the text. */
+            padding: 25vh var(--gutter) calc(50px + var(--lift));
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+        }
+
+        .eyebrow {
+            margin: 0;
+            font-size: 14px;
+            font-weight: 400;
+            letter-spacing: 0.02em;
+        }
+
+        .headline {
+            margin: 12px 0 64px;
+            font-size: clamp(48px, 8vw, 140px);
+            font-weight: 600;
+            letter-spacing: -0.04em;
+            line-height: 0.95;
+            white-space: nowrap;
+        }
+
+        /* ---------- Info row ---------- */
+        .info {
+            display: grid;
+            grid-template-columns: repeat(12, minmax(0, 1fr));
+            column-gap: 20px;
+            align-items: start;
+        }
+
+        .info-a { grid-column: 1 / 3; }
+        .info-b { grid-column: 3 / 7; max-width: 460px; }
+
+        .info-label { color: var(--ink) !important; } /* white in dark mode, near-black in light */
+
+        .info-label,
+        .info-text {
+            margin: 0;
+            text-wrap: pretty; /* avoids a lone last word, like "outlet." */
+            font-size: 15px;
+            font-weight: 500;
+            line-height: 1.3;
+            color: var(--muted);
+        }
+
+        .info-code {
+            margin: 8px 0 0;
+            font-family: var(--mono);
+            font-size: 16px;
+            letter-spacing: 0.04em;
+            color: var(--muted);
+        }
+
+        /* The one button: plain black, square-ish corners like the site's nav button. */
+        .cta {
+            display: inline-block;
+            margin-top: 28px;
+            padding: 14px 22px;
+            border-radius: 4px;
+            background: var(--ink);
+            color: var(--paper);
+            font-size: 14px;
+            font-weight: 500;
+            letter-spacing: 0.04em;
+            text-decoration: none;
+            transition: opacity 0.2s ease;
+        }
+        .cta:hover { opacity: 0.8; }
+        .cta:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+        /* ---------- Full-bleed media ---------- */
+        .media {
+            position: relative; /* sits above the hero where they overlap */
+            margin: calc(-1 * var(--lift)) 0 0;
+            width: 100vw;
+            height: var(--media-h);
+            background: #F2F2F2;
+        }
+        .media video {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        /* Specs / Schedule a Visit in the info row, at the far right (lined up with the
+           nav's Schedule a Visit button). */
+        .media-links {
+            grid-column: 7 / 13;
+            justify-self: end;
+            display: flex;
+            align-items: center;
+            gap: 24px;
+        }
+        /* Specs: outlined (below). Schedule a Visit: styled like the nav's Schedule a Visit button
+           (black/white, light grey/black in dark mode via --ink/--paper). */
+        .media-link,
+        .media-btn {
+            font-family: "Inter", var(--sans);
+            font-size: 13px;
+            font-weight: 500;
+            transition: opacity 0.2s ease;
+        }
+        .media-link { color: var(--ink); }
+        .media-btn {
+            display: inline-flex;
+            align-items: center;
+            height: 34px;
+            padding: 0 26px;
+            border-radius: 4px;
+            background: var(--ink);
+            color: var(--paper);
+        }
+        .media-link:hover, .media-btn:hover { opacity: 0.7; }
+
+        /* Hero pair: same height as before, a little wider, and Specs outlined so it
+           reads as a button too (light grey outline, darker on hover). */
+        /* Two equal columns: Specs is always as wide as the main button beside it
+           (Reserve, Schedule a Visit or Join the Waitlist), whichever text is longer. */
+        .media-links {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+        }
+        .media-links .media-btn,
+        .media-links .media-link {
+            justify-content: center;
+            min-width: 140px;
+        }
+        .media-links .media-link {
+            display: inline-flex;
+            align-items: center;
+            box-sizing: border-box;
+            height: 34px;
+            padding: 0 26px;
+            border: 1px solid var(--outline);
+            border-radius: 4px;
+            transition: border-color 0.2s ease;
+        }
+        .media-links .media-link:hover { opacity: 1; border-color: var(--ink); }
+        .media-link:focus-visible, .media-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+        /* ---------- Load animation ---------- */
+        .rise {
+            opacity: 0;
+            transform: translateY(12px);
+            animation: rise 600ms cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+        }
+        .rise-1 { animation-delay: 0ms; }
+        .rise-2 { animation-delay: 100ms; }
+        .rise-3 { animation-delay: 200ms; }
+        .rise-4 { animation-delay: 300ms; }
+
+        @keyframes rise {
+            to { opacity: 1; transform: none; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .rise { opacity: 1; transform: none; animation: none; }
+            .cta { transition: none; }
+        }
+
+        /* ---------- Phones ---------- */
+        @media (max-width: 767px) {
+            :root { --gutter: 20px; }
+
+
+            .hero { padding-top: 22vh; }
+
+            .headline {
+                margin: 8px 0 40px;
+                font-size: 44px;
+                white-space: normal;
+            }
+
+            .info {
+                grid-template-columns: 1fr;
+                row-gap: 12px;
+            }
+            .info-a, .info-b { grid-column: 1 / -1; }
+            /* 132px + the 12px row-gap = 144px between the description and the buttons
+               (set by the owner; change margin-top, not row-gap, to adjust it). */
+            .media-links { grid-column: 1 / -1; justify-self: start; margin-top: 132px; }
+            /* Phones: the pair spans the screen and is 44px tall, an easy tap. */
+            .media-links { justify-self: stretch; }
+            .media-links .media-btn,
+            .media-links .media-link { height: 44px; min-width: 0; padding: 0 12px; font-size: 14px; }
+
+            :root { --media-h: 100vw; } /* square, like the video: no crop at all */
+        }
+
+        /* =====================================================================
+           Sections below the video (styled after Tesla's product pages, in the
+           site's own type and colours). Order: stats band, shading chart, two
+           split sections and a full-width section.
+           Empty photo/video slots are .pp-slot boxes: see the comment in each.
+           ===================================================================== */
+        :root {
+            --rule: #E5E5E5;
+            --slot: #F2F2F2;
+            --outline: #CFCFCF;  /* the hero's Specs button */
+            --accent: #2F8CFF;   /* the runtime chart's line, on the black band */
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --rule: #2A2A2A;
+                --slot: #1C1C1E;
+                --outline: #4A4A4A;
+            }
+        }
+
+        .pp-eyebrow {
+            margin: 0;
+            font-size: 15px;
+            font-weight: 500;
+            color: var(--muted);
+        }
+        .pp-h2 {
+            margin: 6px 0 0;
+            font-size: clamp(30px, 3vw, 44px);
+            font-weight: 500;
+            letter-spacing: -0.02em;
+            line-height: 1.08;
+            text-wrap: balance;
+        }
+        .pp-text {
+            margin: 24px 0 0;
+            max-width: 420px;
+            font-size: 16px;
+            line-height: 1.5;
+            color: var(--muted);
+            text-wrap: pretty;
+        }
+
+        /* TSUN Smart app store buttons (Monitoring section), in place of its
+           Schedule a Visit button: two equal buttons side by side with the split
+           buttons' look (solid, 4px corners, 44px), the full width of the column. */
+        .pp-stores {
+            align-self: stretch;
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+        }
+        /* Subtle: outlined like the hero's Specs button (1px --outline border, no
+           fill), the border darkening to the text colour on hover, with a larger
+           store logo. */
+        .pp-store {
+            justify-content: center;
+            gap: 10px;
+            box-sizing: border-box;
+            height: 44px;
+            padding: 0 16px;
+            border: 1px solid var(--outline);
+            background: transparent;
+            color: var(--ink) !important;
+            font-size: 14px;
+            text-decoration: none !important;
+            transition: border-color 0.2s ease;
+        }
+        .pp-store:hover { opacity: 1; border-color: var(--ink); }
+        .pp-store svg { width: 22px; height: 22px; flex: none; }
+
+        /* In the full-width Monitoring section the store buttons sit centred
+           under the text. */
+        .pp-full-head .pp-stores { max-width: 360px; margin: 56px auto 0; }
+
+        /* Empty photo/video slot. Put an <img> or <video> inside and delete its
+           .pp-slot-hint; either fills the slot (object-fit: cover). */
+        .pp-slot {
+            position: relative;
+            overflow: hidden;
+            background: var(--slot);
+        }
+        .pp-slot > img,
+        .pp-slot > video {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .pp-slot-hint {
+            position: absolute;
+            inset: 0;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--muted);
+            opacity: 0.7;
+        }
+        .pp-slot-hint .material-symbols-rounded { font-size: 32px; }
+
+        /* Split-section buttons: .media-btn's look (solid, 4px corners, like the nav's
+           Schedule a Visit button), but 44px tall and the full width of the column. */
+        .pp-split-btn {
+            align-self: stretch;
+            justify-content: center;
+            height: 44px;
+            font-size: 14px;
+        }
+
+        /* ---------- Black band: stats and runtime ---------- */
+        .pp-band {
+            background: #000;
+            color: #FFF;
+        }
+        .pp-stats {
+            display: flex;
+            justify-content: center;
+            margin: 0;
+            padding: 18vh var(--gutter);
+        }
+        .pp-stat {
+            padding: 0 clamp(32px, 5vw, 96px);
+            border-left: 1px solid #3A3A3A;
+        }
+        .pp-stat:first-child { border-left: 0; }
+        .pp-stat dd {
+            margin: 0;
+            font-size: clamp(48px, 5.2vw, 80px);
+            font-weight: 500;
+            letter-spacing: -0.03em;
+            line-height: 1;
+            font-variant-numeric: tabular-nums;
+        }
+        .pp-stat dd small {
+            margin-left: 0.18em;
+            font-size: 0.45em;
+            font-weight: 500;
+            letter-spacing: 0;
+        }
+        .pp-stat dt {
+            margin-top: 12px;
+            font-size: 17px;
+            font-weight: 500;
+            color: #B5B5B5;
+        }
+        /* The label (dt) comes first in the markup, as a <dl> needs; this shows the number on top. */
+        .pp-stat { display: flex; flex-direction: column-reverse; align-items: center; text-align: center; }
+
+        .pp-runtime {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 0 var(--gutter) 56px;   /* the note sits 56px from the band's bottom */
+        }
+        .pp-runtime .pp-eyebrow { color: #8A8A8A; }
+        .pp-runtime .pp-text { color: #8A8A8A; }
+        .pp-chart {
+            display: block;
+            width: 100%;
+            height: 380px;
+            margin: 56px 0 48px;
+            overflow: visible;
+        }
+        .pp-chart text { font-family: var(--sans); }
+        .pp-chart .pp-line {
+            stroke-dasharray: 1;
+            stroke-dashoffset: 0;
+        }
+        .pp-chart .pp-line.draw { animation: pp-draw 1.1s cubic-bezier(0.4, 0, 0.2, 1) both; }
+        .pp-chart .pp-area.draw,
+        .pp-chart .pp-end.draw { animation: pp-fade 0.6s ease 0.7s both; }
+        @keyframes pp-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+        /* Shading panels: power flowing along the wires (dots), faster with more power,
+           and the shade, tags and figures fading in when the case changes. */
+        .pp-chart .pp-flow { animation: pp-flow 1s linear infinite; }
+        @keyframes pp-flow { to { stroke-dashoffset: -14; } }
+        .pp-chart .pp-fx.draw { animation: pp-fade 0.5s ease both; }
+        @keyframes pp-fade { from { opacity: 0; } to { opacity: 1; } }
+
+        .pp-run-tabs {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 40px;
+        }
+        .pp-run-tab {
+            position: relative;
+            padding: 24px 0 0;
+            border: 0;
+            border-top: 2px solid #3A3A3A;
+            background: none;
+            color: #8A8A8A;
+            text-align: left;
+            font: inherit;
+            cursor: pointer;
+            align-self: start;   /* every tab starts at the top, whatever its text length */
+            transition: color 0.3s ease;
+        }
+        .pp-run-tab::after {          /* fills white across the top while it's shown */
+            content: "";
+            position: absolute;
+            top: -2px;
+            left: 0;
+            height: 2px;
+            width: 0;
+            background: #FFF;
+        }
+        .pp-run-tab.on { color: #FFF; }
+        .pp-run-tab.on::after { width: 100%; }
+        .pp-runtime.auto .pp-run-tab.on::after { animation: pp-fill var(--run-ms, 6000ms) linear both; }
+        @keyframes pp-fill { from { width: 0; } to { width: 100%; } }
+        .pp-run-tab:hover { color: #D0D0D0; }
+        .pp-run-tab.on:hover { color: #FFF; }
+        .pp-run-tab:focus-visible { outline: 2px solid #FFF; outline-offset: 6px; }
+        .pp-run-name {
+            display: block;
+            font-size: 20px;
+            font-weight: 500;
+        }
+        .pp-run-desc {
+            display: block;
+            margin-top: 12px;
+            font-size: 15px;
+            line-height: 1.45;
+        }
+        .pp-run-detail { display: none; }   /* phones only (the phone block below) */
+        .pp-run-note {
+            margin: 26vh 0 0;   /* phones: far below the tabs (desktop: pushed to the card's bottom, below) */
+            font-size: 13px;
+            color: #6B6B6B;
+        }
+        .pp-run-note a:link,
+        .pp-run-note a:visited { color: #B5B5B5; text-decoration: underline !important; }
+        .pp-run-note a:hover { color: #FFFFFF; }
+
+        /* Grid-tie chart's key (under the chart): a swatch per colour. The
+           "No power" swatch only shows for the brownout case. */
+        .pp-grid-legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px 24px;
+            margin: -24px 0 40px;
+            padding: 0;
+            list-style: none;
+            font-size: 13px;
+            color: #B5B5B5;
+        }
+        .pp-grid-legend li { display: flex; align-items: center; gap: 8px; }
+        .pp-grid-legend li[hidden] { display: none; }
+        .pp-grid-key { width: 14px; height: 10px; border-radius: 2px; }
+        .pp-grid-key-solar { background: rgba(47, 140, 255, 0.55); }
+        .pp-grid-key-grid { background: rgba(232, 163, 61, 0.5); }
+        .pp-grid-key-extra { background: rgba(47, 140, 255, 0.2); outline: 1px solid rgba(47, 140, 255, 0.5); }
+        .pp-grid-key-home { height: 2px; background: #FFFFFF; }
+        .pp-grid-key-out { background: rgba(229, 72, 77, 0.45); }
+        @media (max-width: 767px) {
+            .pp-grid-legend { gap: 8px 16px; margin: -16px 0 28px; font-size: 12px; }
+        }
+
+        /* ---------- Split sections (text column + large photo/video) ---------- */
+        .pp-split {
+            display: grid;
+            grid-template-columns: minmax(320px, 26%) 1fr;
+            min-height: 100vh;
+            min-height: 100svh;
+        }
+        .pp-split-text {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 48px;
+            padding: 56px 48px 56px 5vw;   /* 5vw = the nav's margin; a % would be of this column */
+        }
+        .pp-split-flip { grid-template-columns: 1fr minmax(320px, 26%); }
+        .pp-split-flip .pp-split-text { order: 2; padding: 56px 5vw 56px 48px; }
+
+        /* Design / Grow merged card (desktop): the two pages share one screen,
+           Grow hidden until the card has .grow. The script slides them like the
+           product page's specs and form: .pp-out-left / .pp-in-right on the way
+           to Grow, .pp-out-right / .pp-in-left on the way back, 320 ms each.
+           The runway after it is the scroll distance the card stays pinned for.
+           Phones: the two pages simply follow each other, no runway. */
+        .pp-merge-runway { height: 100vh; pointer-events: none; }
+        @media (min-width: 768px) {
+            .pp-merge {
+                display: grid;
+                height: 100vh;
+                height: 100svh;
+                overflow: hidden;
+                background: var(--paper);
+            }
+            .pp-merge-page { grid-area: 1 / 1; }
+            .pp-merge-grow,
+            .pp-merge.grow .pp-merge-design { visibility: hidden; }
+            .pp-merge.grow .pp-merge-grow { visibility: visible; }
+            /* Only the text column slides; the photo stays put and crossfades. */
+            .pp-merge-page.pp-out-left > .pp-split-text { animation: pp-out-left 0.32s cubic-bezier(0.4, 0, 1, 1) forwards; }
+            .pp-merge-page.pp-in-right > .pp-split-text { animation: pp-in-right 0.32s cubic-bezier(0, 0, 0.2, 1) both; }
+            .pp-merge-page.pp-out-right > .pp-split-text { animation: pp-out-right 0.32s cubic-bezier(0.4, 0, 1, 1) forwards; }
+            .pp-merge-page.pp-in-left > .pp-split-text { animation: pp-in-left 0.32s cubic-bezier(0, 0, 0.2, 1) both; }
+            /* True crossfade over the whole slide (both halves, 0.64s): both photos
+               stay shown (.pp-xf-*, set by the script), and Grow's photo, which is
+               on top, fades in over Design's or out to reveal it, so there's never
+               a blank moment. */
+            .pp-merge:is(.pp-xf-grow, .pp-xf-design) .pp-split-media { visibility: visible; }
+            .pp-merge.pp-xf-grow .pp-merge-grow > .pp-split-media { animation: pp-fade-in 0.64s ease both; }
+            .pp-merge.pp-xf-design .pp-merge-grow > .pp-split-media { animation: pp-fade-out 0.64s ease forwards; }
+        }
+        @keyframes pp-fade-out { to { opacity: 0; } }
+        @keyframes pp-fade-in { from { opacity: 0; } }
+        @media (max-width: 767px) {
+            .pp-merge-runway { display: none; }
+        }
+        @keyframes pp-out-left { to { transform: translateX(-48px); opacity: 0; } }
+        @keyframes pp-in-right { from { transform: translateX(48px); opacity: 0; } }
+        @keyframes pp-out-right { to { transform: translateX(48px); opacity: 0; } }
+        @keyframes pp-in-left { from { transform: translateX(-48px); opacity: 0; } }
+
+        /* Stacking cards, desktop only: every section in .pp-stack (the black band,
+           Design, Charging, Backup) is sticky, so the next one slides up over it like
+           a card. A section taller than the screen first scrolls to its end, then
+           pins: the script sets its top to (screen height − its height), never above 0.
+           Phones scroll freely: there the sections are much taller than the screen. */
+        @media (min-width: 768px) {
+            .pp-stack > section {
+                position: sticky;
+                top: var(--stick-top, 0px);
+            }
+            .pp-stack > section ~ section {
+                box-shadow: 0 -24px 48px rgba(0, 0, 0, 0.12);   /* the edge of the card sliding over */
+                /* Keep only the shadow above each card: its blur also spills below,
+                   and with the cards pinned together those piled up into a grey
+                   band under the last one, on top of the footer. */
+                clip-path: inset(-80px 0 0 0);
+            }
+            .pp-stack .pp-split {
+                height: 100vh;
+                height: 100svh;
+                min-height: 0;
+                background: var(--paper);
+            }
+            .pp-stack .pp-full { background: var(--paper); }
+            /* Clear the fixed nav, which comes back while scrolling up. */
+            .pp-stack .pp-split-text { padding-top: 112px; }
+        }
+        /* Desktop: the stats and the chart are two dark cards, each at least one
+           screen tall. The stats sit in the middle of theirs; the chart card's
+           title starts below the nav (140px), the chart takes what height the
+           screen allows, and the note is pushed to the bottom, 56px up. */
+        @media (min-width: 768px) {
+            .pp-stack .pp-band {
+                min-height: 100vh;
+                min-height: 100svh;
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+            }
+            .pp-stack .pp-band > .pp-stats { padding-top: 0; padding-bottom: 0; }
+            .pp-stack .pp-band-runtime { justify-content: flex-start; }
+            .pp-stack .pp-band-runtime .pp-runtime {
+                flex: 1;
+                display: flex;
+                flex-direction: column;
+                width: 100%;
+                padding-top: 140px;
+            }
+            .pp-stack .pp-band-runtime .pp-chart { height: clamp(240px, 36vh, 380px); margin: 40px 0 40px; }
+            .pp-stack .pp-band-runtime .pp-chart.pp-panels { height: clamp(320px, 42vh, 420px); margin-bottom: 72px; }   /* more room above the tabs (shading only) */
+            .pp-stack .pp-band-runtime .pp-run-note { margin-top: auto; padding-top: 56px; }
+        }
+
+        /* Settle points for the script's gentle lock (see "Settle on cards" at the end):
+           empty markers in the normal flow, because the cards themselves are sticky.
+           .pp-snap = where a card fully covers the screen; .pp-snap-end = where a tall
+           card's end meets the bottom of the screen. */
+        .pp-snap { height: 0; }
+
+        /* The count runway: the stats card stays pinned (it's sticky) while this
+           empty, see-through stretch scrolls past, and the numbers count up across
+           it. pointer-events: none keeps it out of the nav's dark-section check.
+           Phones have no pinning, so no runway. */
+        /* The stats zoom out as they count (the script sets their transform). */
+        .pp-stats {
+            transform-origin: center center;
+            will-change: transform;
+        }
+        .pp-band { overflow: clip; }   /* the zoomed-in stats never widen the page */
+        /* The runtime card's content (title, chart, tabs, note) zooms out from zoomed
+           in as its card slides in, and smaller still as the next section slides
+           over it (the script sets its transform). */
+        .pp-runtime,
+        .pp-runtime .pp-chart {
+            transform-origin: center center;
+            will-change: transform;
+        }
+
+        /* Shading statement card: a big centred headline whose words light up as
+           you scroll (the script sets each word's colour), then a line under it. */
+        .pp-statement { padding: 120px var(--gutter); text-align: center; }
+        .pp-statement-inner { max-width: 1100px; margin: 0 auto; will-change: transform; }
+        .pp-statement .pp-eyebrow { color: #8A8A8A; }
+        .pp-statement-h {
+            margin: 16px 0 0;
+            font-size: clamp(44px, 6.4vw, 104px);
+            font-weight: 500;
+            letter-spacing: -0.035em;
+            line-height: 1.02;
+            text-wrap: balance;
+        }
+        .pp-statement-sub {
+            margin: 32px auto 0;
+            max-width: 520px;
+            font-size: 18px;
+            line-height: 1.5;
+            color: #8A8A8A;
+            text-wrap: pretty;
+        }
+        .pp-statement-runway {
+            height: 120vh;
+            pointer-events: none;
+        }
+        @media (max-width: 767px) {
+            .pp-statement { padding: 96px var(--gutter); }
+            .pp-statement-sub { font-size: 16px; }
+            .pp-statement-runway { display: none; }
+        }
+
+        .pp-count-runway {
+            height: 120vh;
+            pointer-events: none;
+        }
+        @media (max-width: 767px) {
+            .pp-count-runway { display: none; }
+        }
+
+        /* Feature row along the bottom of a split section's photo/video. */
+        .pp-feats {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 1;
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 24px;
+            margin: 0;
+            padding: 120px 5% 48px;
+            list-style: none;
+            background: linear-gradient(to bottom, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.55));
+            color: #FFF;
+            text-align: center;
+        }
+        .pp-feats li {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            font-size: 16px;
+            font-weight: 500;
+            line-height: 1.35;
+            text-wrap: balance;
+        }
+        .pp-feats .material-symbols-rounded,
+        .pp-feats strong {
+            font-size: 30px;
+            font-weight: 500;
+            line-height: 32px;
+            height: 32px;
+        }
+
+        /* The TSUN app phones (a transparent PNG, cut off at the bottom): no box
+           colour, so they sit on the page itself. The photo is 125% of the slot's
+           height, pinned to the top and centred, so the phones show bigger, and
+           its bottom fades out (a mask) so the cut-off phones melt into the page
+           instead of ending on a hard edge. Phones: full width instead. */
+        .pp-slot-white { background: transparent; }
+        .pp-slot-white > img {
+            left: 50%;
+            right: auto;
+            bottom: auto;
+            width: auto;
+            height: 125%;
+            aspect-ratio: 722 / 733;
+            object-fit: contain;
+            transform: translateX(-50%);
+            -webkit-mask-image: linear-gradient(to bottom, #000 50%, transparent 80%);
+            mask-image: linear-gradient(to bottom, #000 50%, transparent 80%);
+        }
+        @media (max-width: 767px) {
+            /* The box shows the photo's top 70% (the phones' screens) and fades its
+               own bottom, so there's no blank stretch under the cut-off phones. */
+            .pp-full-media.pp-slot-white {
+                aspect-ratio: 722 / 520;
+                -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent 100%);
+                mask-image: linear-gradient(to bottom, #000 60%, transparent 100%);
+            }
+            .pp-slot-white > img {
+                left: 0;
+                width: 100%;
+                height: auto;
+                transform: none;
+                -webkit-mask-image: none;
+                mask-image: none;
+            }
+        }
+        .pp-feats-dark { background: none; color: #1D1D1F; }
+
+        /* Grow photos: a before/after slider. Four panels show left of the
+           handle and eight right of it: the eight-panel roof sits on top, clipped
+           to the right of --split (set by the "Grow slider" script from the range
+           input laid over the photo). Drag left for eight panels, right for four.
+           Without the script the eight panels show. */
+        .pp-grow { --split: 0%; }
+        .pp-grow .pp-grow-after { clip-path: inset(0 0 0 var(--split)); }
+        .pp-compare-range {
+            position: absolute;
+            inset: 0;
+            z-index: 3;
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            opacity: 0;
+            cursor: ew-resize;
+            touch-action: pan-y;   /* phones still scroll the page up and down */
+            -webkit-appearance: none;
+            appearance: none;
+        }
+        .pp-compare-line {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: var(--split);
+            z-index: 2;
+            width: 2px;
+            transform: translateX(-50%);
+            background: #FFFFFF;
+            box-shadow: 0 0 8px rgba(0, 0, 0, 0.3);
+            pointer-events: none;
+        }
+        .pp-compare-knob {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            background: #FFFFFF;
+            color: #1D1D1F;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+        }
+        .pp-compare-knob .material-symbols-rounded { font-size: 20px; margin: 0 -5px; }
+        .pp-compare-range:focus-visible ~ .pp-compare-line .pp-compare-knob { outline: 2px solid #2F8CFF; outline-offset: 2px; }
+        .pp-compare-tag {
+            position: absolute;
+            top: 128px;   /* below the fixed nav */
+            z-index: 2;
+            padding: 6px 10px;
+            border-radius: 4px;
+            background: rgba(0, 0, 0, 0.6);
+            color: #FFFFFF;
+            font-size: 13px;
+            font-weight: 500;
+            pointer-events: none;
+            transition: opacity 0.2s ease;
+        }
+        .pp-compare-tag-before { left: 24px; }
+        .pp-compare-tag-after { right: 24px; }
+        @media (max-width: 767px) {
+            .pp-compare-tag { top: 16px; }
+            .pp-compare-tag-before { left: 16px; }
+            .pp-compare-tag-after { right: 16px; }
+        }
+
+        /* ---------- Full-width section ---------- */
+        .pp-full-head {
+            padding: 18vh var(--gutter) 64px;
+            text-align: center;
+        }
+        .pp-full-head .pp-text { margin-left: auto; margin-right: auto; max-width: 560px; }
+        /* Grow's media: 70% of the screen wide and short (7:3), centred, with
+           room under it before the footer. Phones keep it full width (below). */
+        .pp-full-media {
+            width: 70%;
+            aspect-ratio: 7 / 3;
+            margin: 0 auto;
+            border-radius: 4px;   /* the site's corner: same as the buttons and the nav's Schedule a Visit */
+        }
+        /* Space under Grow's media. Padding, not a margin on the media: a margin
+           there collapses out of the section and never shows. */
+        .pp-full { padding-bottom: 14vh; }
+
+        @media (prefers-reduced-motion: reduce) {
+            .pp-chart .pp-line.draw,
+            .pp-chart .pp-area.draw,
+            .pp-chart .pp-end.draw,
+            .pp-chart .pp-fx.draw,
+            .pp-chart .pp-flow,
+            .pp-runtime.auto .pp-run-tab.on::after { animation: none; }
+        }
+
+        /* ---------- Tablets ---------- */
+        @media (max-width: 1100px) {
+            .pp-run-tabs { gap: 24px; }
+            .pp-feats li { font-size: 14px; }
+        }
+
+        /* ---------- Phones ---------- */
+        @media (max-width: 767px) {
+            .pp-stats {
+                flex-direction: column;
+                padding: 72px var(--gutter);
+            }
+            .pp-stat {
+                padding: 28px 0;
+                border-left: 0;
+                border-top: 1px solid #3A3A3A;
+            }
+            .pp-stat:first-child { border-top: 0; padding-top: 0; }
+            .pp-stat:last-child { padding-bottom: 0; }
+            .pp-stat dd { font-size: 56px; }
+
+            .pp-runtime { padding-bottom: 40px; }
+            .pp-chart { height: 260px; margin: 40px 0 32px; }
+            .pp-chart.pp-panels { height: 660px; margin-bottom: 48px; }   /* the two systems stack */
+            /* Phone tabs: one swipeable row of names (edge to edge, snapping), with
+               the shown tab's description under the row (.pp-run-detail, filled by
+               the "Phone tabs" script) instead of four descriptions in a grid. */
+            .pp-run-tabs {
+                display: flex;
+                gap: 20px;
+                margin: 0 calc(-1 * var(--gutter));
+                padding: 0 var(--gutter);
+                overflow-x: auto;
+                scroll-snap-type: x mandatory;
+                scroll-padding: 0 var(--gutter);
+                scrollbar-width: none;
+                -webkit-overflow-scrolling: touch;
+            }
+            .pp-run-tabs::-webkit-scrollbar { display: none; }
+            .pp-run-tab {
+                flex: none;
+                min-width: 120px;
+                padding: 14px 0 4px;
+                scroll-snap-align: start;
+                white-space: nowrap;
+            }
+            .pp-run-tab:focus-visible { outline-offset: 2px; }
+            .pp-run-name { font-size: 16px; }
+            .pp-run-tabs.has-detail .pp-run-desc { display: none; }
+            /* All descriptions stacked in one cell, only the shown one visible, so the
+               box is as tall as the longest and nothing below jumps. */
+            .pp-run-detail { display: grid; margin: 20px 0 0; }
+            .pp-run-detail > p {
+                grid-area: 1 / 1;
+                margin: 0;
+                font-size: 16px;
+                line-height: 1.5;
+                color: #B5B5B5;
+                text-wrap: pretty;
+                visibility: hidden;
+                opacity: 0;
+                transition: opacity 0.3s ease;
+            }
+            .pp-run-detail > p.on { visibility: visible; opacity: 1; }
+            .pp-run-note { margin-top: 64px; }
+
+            /* The shading card has no title: give it room at the top, and keep the
+               chart's margin inside the card (it collapsed out as a white strip). */
+            .pp-band { display: flow-root; }
+            .pp-band-runtime { padding-top: 32px; }
+            .pp-band-runtime:has(.pp-h2) { padding-top: 80px; }   /* the grid-tie card's title */
+
+            .pp-split,
+            .pp-split-flip {
+                grid-template-columns: 1fr;
+                min-height: 0;
+            }
+            .pp-split-text,
+            .pp-split-flip .pp-split-text {
+                order: 0;
+                gap: 32px;
+                padding: 72px var(--gutter) 40px;
+            }
+            .pp-split-media { aspect-ratio: 3 / 4; }
+            .pp-feats {
+                grid-template-columns: 1fr;
+                gap: 18px;
+                padding: 96px var(--gutter) 32px;
+            }
+            .pp-feats li { flex-direction: row; gap: 12px; text-align: left; font-size: 15px; }
+            .pp-feats .material-symbols-rounded,
+            .pp-feats strong { flex: 0 0 40px; font-size: 24px; text-align: center; }
+
+            .pp-full-head { padding: 88px var(--gutter) 40px; }
+            .pp-full-media { width: auto; height: auto; aspect-ratio: 4 / 5; margin: 0; border-radius: 0; }
+            .pp-full { padding-bottom: 24px; }   /* the footer adds its own space */
+
+        }
+    </style>
+</head>
+<body>
+
+    <div class="desktop">
+        <div class="top-blur"></div>
+
+        <div class="nav-bar">
+            <div class="item-container">
+                <a href="../home/index.html">
+                    <div class="logo">
+                        <img src="../global-elements/HPH Renewable Black.png" alt="" class="img">
+                    </div>
+                </a>
+
+                <div class="nav-group">
+                    <div class="text-container">
+                        <div class="nav-item">
+                            <a href="">
+                                <div class="nav-title">Discover</div>
+                            </a>
+                        </div>
+
+                        <div class="nav-item">
+                            <a href="">
+                                <div class="nav-title">Products</div>
+                            </a>
+                        </div>
+
+                        <div class="nav-item">
+                            <a href="">
+                                <div class="nav-title">Support</div>
+                            </a>
+                        </div>
+                    </div>
+
+                    <a href="../portfolio/index.html" class="nav-link">Portfolio</a>
+                </div>
+
+                <a href="../schedule-a-visit/index.html">
+                    <div class="schedule-btn">
+                        Schedule a Visit
+                    </div>
+                </a>
+
+                <div class="nav-overlay"></div>
+
+                <div class="mega-panel">
+                    <div class="mega-panel-inner">
+                        <div class="mega-content mega-content-about active">
+                            <div class="mega-col">
+                                <div class="mega-heading">Discover</div>
+                                <a href="../about/index.html" class="mega-link">About Us</a>
+                                <a href="../our-advocacy/index.html" class="mega-link">Our Advocacy</a>
+                                <a href="../our-process/index.html" class="mega-link">Our Process</a>
+                            </div>
+                            <div class="mega-col">
+                                <div class="mega-heading">Youtube Videos</div>
+                                <a href="https://youtu.be/Px5OuYUTYLQ" class="mega-link">How We’re Changing The Country</a>
+                                <a href="#" class="mega-link">Why Micro Inverter’s Are The Way To Go</a>
+                                <a href="#" class="mega-link">A Look Into The Future</a>
+                            </div>
+                            <div class="mega-col">
+                                <div class="mega-heading">Simulations</div>
+                                <a href="../simulations/how-solar-panels-work/index.html" class="mega-link">How Solar Panels Work</a>
+                                <a href="../simulations/panel-angle-and-direction/index.html" class="mega-link">Panel Angle and Direction</a>
+                                <a href="../simulations/inverter-failure/index.html" class="mega-link">Micro vs String Inverter: Failure</a>
+                                <a href="../simulations/brownout-backup/index.html" class="mega-link">Brownout Backup Simulator</a>
+                            </div>
+                            <div class="mega-col">
+                                <div class="mega-heading">Legal Policies</div>
+                                <a href="../legal-policies/terms-and-conditions/index.html" class="mega-link">Terms and Conditions</a>
+                                <a href="../legal-policies/privacy-policy/index.html" class="mega-link">Privacy Policy</a>
+                                <a href="../legal-policies/return-and-refund-policy/index.html" class="mega-link">Return and Refund Policy</a>
+                                <a href="../legal-policies/confidentiality-agreement/index.html" class="mega-link">Confidentiality Agreement (NDA)</a>
+                            </div>
+                        </div>
+
+                        <div class="mega-content mega-content-mission">
+                            <div class="mega-col">
+                                <div class="mega-heading">Portable Battery</div>
+                                <a href="../power-pack/index.html" class="mega-link">Power Pack</a>
+                                <div class="mega-heading" style="margin-top: 24px;">Micro Inverter</div>
+                                <a href="../mx2250/index.html" class="mega-link">MX2250</a>
+                                <div class="mega-heading" style="margin-top: 24px;">Micro-Hybrid Storage Unit</div>
+                                <a href="../msu4000-elite/index.html" class="mega-link">MSU4000 Elite</a>
+                                <div class="mega-heading" style="margin-top: 24px;">AC Coupled Unit</div>
+                                <a href="../products/product-pages/coming-soon/sigenstor-neo/index.html" class="mega-link">SigenStor Neo <span class="product-tag product-tag-soon">Coming Soon</span></a>
+                                <a href="../products/product-pages/content1/page3/index.html" class="mega-link">MAU5000 Elite <span class="product-tag product-tag-soon">Coming Soon</span></a>
+
+                                <div class="mega-heading" style="margin-top: 32px;">Battery Expansion</div>
+                                <a href="../products/product-pages/content2/page1/index.html" class="mega-link">B4000 Elite <span class="product-tag">For MSU4000 Elite</span></a>
+                                <a href="../products/product-pages/content2/page2/index.html" class="mega-link">B5000 Elite <span class="product-tag">For MAU5000 Elite</span></a>
+                            </div>
+                            <div class="mega-col">
+                                <div class="mega-heading">Youtube Videos</div>
+                                <a href="#" class="mega-link">Meet The MX2250</a>
+                                <a href="https://youtu.be/FcEKftBwtGI?si=ZNtmDQpuAWwM-RW-" class="mega-link">Meet The MSU4000 Elite</a>
+                                <a href="https://youtu.be/HGjHCflvIZs?si=UQK0lXUT7w8jleX_" class="mega-link">Meet The MAU5000 Elite</a>
+                                <a href="#" class="mega-link">How Micro Inverters Work</a>
+                                <a href="https://youtu.be/6uRuMsGQtxo" class="mega-link">Solar Panels 101</a>
+                                <a href="https://youtu.be/6uRuMsGQtxo" class="mega-link">How Solar Panels Are Wired</a>
+                                <a href="#" class="mega-link">Solar Only Or Solar + Battery</a>
+                            </div>
+                            <div class="mega-col">
+                                <div class="mega-heading">Product Data Sheets</div>
+                                <a href="../product-data-sheets/TSUN Product DataSheet MX2250.pdf" class="mega-link">MX2250 Micro Inverter</a>
+                                <a href="../product-data-sheets/TSUN Product DataSheet MSU4000 Elite And B4000 Elite.pdf" class="mega-link">MSU4000 Elite Micro Hybrid Storage Unit</a>
+                                <a href="../product-data-sheets/TSUN Product DataSheet MAU5000 Elite And B5000 Elite.pdf" class="mega-link">MAU5000 Elite AC Coupled Unit</a>
+                            </div>
+                            <div class="mega-col">
+                                <div class="mega-heading">TSUN Smart App</div>
+                                <a href="https://play.google.com/store/apps/details?id=com.tsuntalent.home&pcampaignid=web_share" class="mega-link">Google Play Store (Android)</a>
+                                <a href="https://apps.apple.com/us/app/tsun-smart/id6468031219" class="mega-link">Apple App Store (IOS)</a>
+                                <a href="#" class="mega-link">TSUN Smart App Setup Guide</a>
+                            </div>
+                        </div>
+
+                        <div class="mega-content mega-content-contact">
+                            <div class="mega-col">
+                                <div class="mega-heading">Office Address</div>
+                                <a href="https://maps.app.goo.gl/okz2G6zCGjfVaTua7" class="mega-link">Unit 111 17 Vatican Building, <br>BF ResortVillage, Talon Dos, <br>Laspinas City</a>
+
+                                <div class="mega-heading" style="margin-top: 32px;">Support</div>
+                                <a href="../faq/index.html" class="mega-link">Frequently Asked Questions</a>
+                                <a href="../download-center/index.html" class="mega-link">Download Center</a>
+                            </div>
+                            <div class="mega-col">
+                                <div class="mega-heading">Contact Number</div>
+                                <a href="#" class="mega-link copy-contact" role="button" tabindex="0">(+63) 2 880 84735</a>
+                                <a href="#" class="mega-link copy-contact" role="button" tabindex="0">(+63) 2 852 31142</a>
+                            </div>
+                            <div class="mega-col">
+                                <div class="mega-heading">Support Email</div>
+                                <a href="https://mail.google.com/mail/?view=cm&fs=1&to=inquiries@hphtechsolutions.com" target="_blank" rel="noopener" class="mega-link">inquiries@hphtechsolutions.com</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="mobile">
+        <div class="mobile-nav">
+            <a href="../home/index.html" class="mobile-logo">
+                <img src="../global-elements/HPH Renewable White.png" alt="HPH Renewable" class="img">
+            </a>
+
+            <button type="button" class="menu" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">
+                <span class="menu-line"></span>
+                <span class="menu-line"></span>
+            </button>
+        </div>
+
+        <nav class="dropdown" id="mobile-menu" aria-label="Main menu">
+            <div class="dropdown-inner">
+                <details class="menu-group" name="mobile-menu">
+                    <summary class="menu-title">
+                        Discover
+                        <span class="material-symbols-rounded chevron">expand_more</span>
+                    </summary>
+                    <div class="menu-links">
+                        <a href="../about/index.html" class="menu-link">About Us</a>
+                        <a href="../our-advocacy/index.html" class="menu-link">Our Advocacy</a>
+                        <a href="../our-process/index.html" class="menu-link">Our Process</a>
+
+                        <div class="menu-heading">Simulations</div>
+                        <a href="../simulations/how-solar-panels-work/index.html" class="menu-link">How Solar Panels Work</a>
+                        <a href="../simulations/panel-angle-and-direction/index.html" class="menu-link">Panel Angle and Direction</a>
+                        <a href="../simulations/inverter-failure/index.html" class="menu-link">Micro vs String Inverter: Failure</a>
+                        <a href="../simulations/brownout-backup/index.html" class="menu-link">Brownout Backup Simulator</a>
+
+                        <div class="menu-heading">Legal Policies</div>
+                        <a href="../legal-policies/terms-and-conditions/index.html" class="menu-link">Terms and Conditions</a>
+                        <a href="../legal-policies/privacy-policy/index.html" class="menu-link">Privacy Policy</a>
+                        <a href="../legal-policies/return-and-refund-policy/index.html" class="menu-link">Return and Refund Policy</a>
+                        <a href="../legal-policies/confidentiality-agreement/index.html" class="menu-link">Confidentiality Agreement (NDA)</a>
+                    </div>
+                </details>
+
+                <details class="menu-group" name="mobile-menu">
+                    <summary class="menu-title">
+                        Products
+                        <span class="material-symbols-rounded chevron">expand_more</span>
+                    </summary>
+                    <div class="menu-links">
+                        <div class="menu-heading">Portable Battery</div>
+                        <a href="../products/product-pages/coming-soon/power-pack/index.html" class="menu-link">Power Pack</a>
+
+                        <div class="menu-heading">Micro Inverter</div>
+                        <a href="../products/product-pages/content1/page1/index.html" class="menu-link">MX2250</a>
+
+                        <div class="menu-heading">Micro-Hybrid Storage Unit</div>
+                        <a href="../products/product-pages/content1/page2/index.html" class="menu-link">MSU4000 Elite</a>
+
+                        <div class="menu-heading">AC Coupled Unit</div>
+                        <a href="../products/product-pages/coming-soon/sigenstor-neo/index.html" class="menu-link">SigenStor Neo <span class="product-tag product-tag-soon">Coming Soon</span></a>
+                        <a href="../products/product-pages/content1/page3/index.html" class="menu-link">MAU5000 Elite <span class="product-tag product-tag-soon">Coming Soon</span></a>
+
+                        <div class="menu-heading">Battery Expansion</div>
+                        <a href="../products/product-pages/content2/page1/index.html" class="menu-link">B4000 Elite <span class="product-tag">For MSU4000 Elite</span></a>
+                        <a href="../products/product-pages/content2/page2/index.html" class="menu-link">B5000 Elite <span class="product-tag">For MAU5000 Elite</span></a>
+
+                        <div class="menu-heading">Product Data Sheets</div>
+                        <a href="../product-data-sheets/TSUN Product DataSheet MX2250.pdf" target="_blank" rel="noopener" class="menu-link">MX2250 Micro Inverter</a>
+                        <a href="../product-data-sheets/TSUN Product DataSheet MSU4000 Elite And B4000 Elite.pdf" target="_blank" rel="noopener" class="menu-link">MSU4000 Elite Micro Hybrid Storage Unit</a>
+                        <a href="../product-data-sheets/TSUN Product DataSheet MAU5000 Elite And B5000 Elite.pdf" target="_blank" rel="noopener" class="menu-link">MAU5000 Elite AC Coupled Unit</a>
+
+                        <div class="menu-heading">TSUN Smart App</div>
+                        <a href="https://play.google.com/store/apps/details?id=com.tsuntalent.home&pcampaignid=web_share" target="_blank" rel="noopener" class="menu-link">Google Play Store (Android)</a>
+                        <a href="https://apps.apple.com/us/app/tsun-smart/id6468031219" target="_blank" rel="noopener" class="menu-link">Apple App Store (iOS)</a>
+                    </div>
+                </details>
+
+                <details class="menu-group" name="mobile-menu">
+                    <summary class="menu-title">
+                        Support
+                        <span class="material-symbols-rounded chevron">expand_more</span>
+                    </summary>
+                    <div class="menu-links">
+                        <a href="../contact/index.html" class="menu-link">Contact Us</a>
+                        <a href="../faq/index.html" class="menu-link">Frequently Asked Questions</a>
+                        <a href="../download-center/index.html" class="menu-link">Download Center</a>
+
+                        <div class="menu-heading">Contact Number</div>
+                        <a href="tel:+63288084735" class="menu-link">(+63) 2 880 84735</a>
+                        <a href="tel:+63285231142" class="menu-link">(+63) 2 852 31142</a>
+
+                        <div class="menu-heading">Support Email</div>
+                        <a href="mailto:inquiries@hphtechsolutions.com" class="menu-link">inquiries@hphtechsolutions.com</a>
+
+                        <div class="menu-heading">Office Address</div>
+                        <a href="https://maps.app.goo.gl/okz2G6zCGjfVaTua7" target="_blank" rel="noopener" class="menu-link">Unit 111 17 Vatican Building, BF Resort Village, Talon Dos, Las Piñas City</a>
+                    </div>
+                </details>
+
+                <a href="../portfolio/index.html" class="menu-title">Portfolio</a>
+
+                <a href="../schedule-a-visit/index.html" class="menu-cta">Schedule a Visit</a>
+            </div>
+        </nav>
+    </div>
+
+
+    <header class="hero">
+        <p class="eyebrow rise rise-1">TSOL-MX2250</p>
+        <h1 class="headline rise rise-2">MX2250</h1>
+
+        <div class="info">
+            <div class="info-a rise rise-3">
+                <p class="info-label">Grid-Tie Micro Inverter</p>
+            </div>
+            <div class="info-b rise rise-4">
+                <p class="info-text">
+                    One inverter for four solar panels, each with its own MPPT, so a shaded or
+                    dirty panel only affects itself. It turns your roof's sunlight into power for
+                    your home, and the TSUN app shows what every panel&nbsp;makes.
+                </p>
+            </div>
+            <nav class="media-links rise rise-4" aria-label="MX2250">
+                <a class="media-link" href="../products/product-pages/content1/page1/index.html">Specs</a>
+                <a data-desktop-href="../products/product-pages/content1/page1/index.html?form" class="media-btn" href="../schedule-a-visit/index.html?product=MX2250">Schedule a Visit</a>
+            </nav>
+        </div>
+    </header>
+
+    <!-- HERO PHOTO OR VIDEO: put a <video autoplay muted loop playsinline preload="auto"
+         poster="elements/…jpg"> with its <source>s here (see power-pack/ for the
+         desktop + phone pair), or an <img>, and delete the .pp-slot-hint line below.
+         The box is 50vw tall on desktop and square on phones (--media-h). -->
+    <figure class="media pp-slot">
+        <img src="elements/house.jpg" alt="A home with solar panels on the roof, wired to MX2250 micro inverters">
+    </figure>
+
+    <!-- ===== Below the video: stats, shading, features ===== -->
+
+    <!-- Stacking cards (desktop): each section below pins in turn and the next one
+         slides up over it. .pp-stack in the styles; the script sets each one's top. -->
+    <div class="pp-stack">
+
+    <!-- Black band: three headline figures (TSUN MX2250 data sheet). -->
+    <div class="pp-snap" aria-hidden="true"></div>
+    <section class="pp-band" data-nav="dark" aria-label="MX2250 at a glance">
+        <dl class="pp-stats">
+            <div class="pp-stat"><dt>Output Power</dt><dd><span data-count="2250">2,250</span><small>W</small></dd></div>
+            <div class="pp-stat"><dt>Panels per Inverter</dt><dd><span data-count="4">4</span></dd></div>
+            <div class="pp-stat"><dt>Peak Efficiency</dt><dd><span data-count="97">97</span><small>%</small></dd></div>
+        </dl>
+    </section>
+
+    <!-- Count runway (desktop): empty scroll distance after the stats card. The
+         stats card stays pinned while this scrolls past, and the numbers climb
+         with it; once they reach their values the chart card slides in. -->
+    <div class="pp-count-runway" aria-hidden="true"></div>
+
+    <!-- Shading statement: its own dark card. On desktop it pins while the empty
+         runway after it scrolls past, and the headline's words light up from grey
+         to white one by one, then the line under it fades in ("Shading statement
+         (scroll-linked)" script). The diagram card then slides up over it. -->
+    <div class="pp-snap" aria-hidden="true"></div>
+    <section class="pp-band pp-statement" data-nav="dark" aria-label="Shading">
+        <div class="pp-statement-inner" data-statement>
+            <h2 class="pp-statement-h">One shaded panel stays one shaded panel</h2>
+            <p class="pp-statement-sub">Every panel on an MX2250 has its own input, so shade on one panel never pulls down the others.</p>
+        </div>
+    </section>
+    <div class="pp-statement-runway" aria-hidden="true"></div>
+
+    <!-- The chart, its own dark card: one screen tall (or more), so its title starts
+         below the nav and its note sits at the bottom (.pp-band-runtime). -->
+    <div class="pp-snap" aria-hidden="true"></div>
+    <section class="pp-band pp-band-runtime" data-nav="dark" aria-label="MX2250 chart">
+        <!-- Shading: four panels on one MX2250 beside the same four panels on a string
+             inverter, with the selected case applied to panel 2 on both. Same simple model
+             as the How Solar Panels Work simulation: the MX2250 adds up each panel, a
+             string runs every panel at the weakest one's level. The script at the end
+             draws the panels from each tab's data-shade (share lost on panel 2),
+             data-kind (shade | tree | dirt) and data-label (the tag on that panel). -->
+        <div class="pp-runtime" data-runtime>
+            <svg class="pp-chart pp-panels" data-run-chart role="img" aria-label="Four panels on an MX2250 and four panels on a string inverter, for the selected case"></svg>
+
+            <div class="pp-run-tabs" role="tablist" aria-label="Case">
+                <button type="button" class="pp-run-tab on" role="tab" aria-selected="true" data-shade="0" data-kind="none">
+                    <span class="pp-run-name">Full sun</span>
+                    <span class="pp-run-desc">No shade on any panel, so both systems make full power.</span>
+                </button>
+                <button type="button" class="pp-run-tab" role="tab" aria-selected="false" data-shade="0.5" data-kind="shade" data-label="Half shaded">
+                    <span class="pp-run-name">One panel half shaded</span>
+                    <span class="pp-run-desc">The MX2250 keeps 87.5% of its output. A string inverter drops to 50%.</span>
+                </button>
+                <button type="button" class="pp-run-tab" role="tab" aria-selected="false" data-shade="0.9" data-kind="tree" data-label="90% shade">
+                    <span class="pp-run-name">A tree over one panel</span>
+                    <span class="pp-run-desc">With 90% shade on one panel, the MX2250 keeps 77.5%. A string falls to 10%.</span>
+                </button>
+                <button type="button" class="pp-run-tab" role="tab" aria-selected="false" data-shade="0.3" data-kind="dirt" data-label="Dirty, −30%">
+                    <span class="pp-run-name">One dirty panel</span>
+                    <span class="pp-run-desc">Dust on one panel costs it 30%. The MX2250 keeps 92.5%; a string drops to 70%.</span>
+                </button>
+            </div>
+
+        </div>
+    </section>
+    <div class="pp-snap pp-snap-end" aria-hidden="true"></div>
+
+    <!-- Grid-tie: a day's home use against one MX2250's solar, showing where the grid
+         fills in (night, clouds, a big load), where extra solar flows out, and that a
+         grid-tie inverter switches off in a brownout. Its own dark card, like the
+         shading chart. The script at the end ("Grid-tie chart") draws it from each
+         tab's data-case; the figures under the chart are worked out from the same model. -->
+    <div class="pp-snap" aria-hidden="true"></div>
+    <section class="pp-band pp-band-runtime" data-nav="dark" aria-label="MX2250 and the grid">
+        <div class="pp-runtime pp-gridflow" data-gridflow>
+            <p class="pp-eyebrow">Grid-tie</p>
+            <h2 class="pp-h2">When the sun can't keep up, the grid does</h2>
+
+            <svg class="pp-chart" data-grid-chart role="img" aria-label="A day of home electricity use, solar and grid power for the selected case"></svg>
+
+            <ul class="pp-grid-legend" aria-hidden="true">
+                <li><span class="pp-grid-key pp-grid-key-solar"></span>Solar used at home</li>
+                <li><span class="pp-grid-key pp-grid-key-grid"></span>From the grid</li>
+                <li><span class="pp-grid-key pp-grid-key-extra"></span>Extra solar to the grid</li>
+                <li><span class="pp-grid-key pp-grid-key-home"></span>Home use</li>
+                <li class="pp-grid-legend-out"><span class="pp-grid-key pp-grid-key-out"></span>No power</li>
+            </ul>
+
+            <div class="pp-run-tabs" role="tablist" aria-label="Case">
+                <button type="button" class="pp-run-tab on" role="tab" aria-selected="true" data-case="sunny">
+                    <span class="pp-run-name">A sunny day</span>
+                    <span class="pp-run-desc">Solar runs the house through the middle of the day. Nights, mornings and evenings come from the grid, and extra midday solar flows out to it.</span>
+                </button>
+                <button type="button" class="pp-run-tab" role="tab" aria-selected="false" data-case="cloudy">
+                    <span class="pp-run-name">A cloudy day</span>
+                    <span class="pp-run-desc">Less sun means less solar. The grid tops up the difference by itself, with no switching and no flicker.</span>
+                </button>
+                <button type="button" class="pp-run-tab" role="tab" aria-selected="false" data-case="aircon">
+                    <span class="pp-run-name">Aircon running</span>
+                    <span class="pp-run-desc">When the home needs more than the panels make, the MX2250 gives all it has and the grid supplies the rest.</span>
+                </button>
+                <button type="button" class="pp-run-tab" role="tab" aria-selected="false" data-case="brownout">
+                    <span class="pp-run-name">A brownout</span>
+                    <span class="pp-run-desc">A grid-tie inverter needs the grid to run, so the MX2250 switches off for safety until it's back. Pair it with a SigenStor Neo for backup.</span>
+                </button>
+            </div>
+
+            <p class="pp-run-note">An example day for one MX2250 with four 650 W panels and a home using about 19 kWh a day. Your home's use and the weather will differ.</p>
+        </div>
+    </section>
+    <div class="pp-snap pp-snap-end" aria-hidden="true"></div>
+
+    <!-- Design and Grow, merged into one card. On desktop the card pins while
+         the empty .pp-merge-runway after it scrolls past; partway through, Design
+         slides out to the left and Grow slides in from the right, the same slide
+         as the MX2250 product page's specs and form (320 ms each way), and back
+         when scrolling up (the "Design / Grow slide" script). Phones show the two
+         one after the other. -->
+    <div class="pp-snap" aria-hidden="true"></div>
+    <section class="pp-merge" data-merge>
+        <div class="pp-split pp-merge-page pp-merge-design">
+            <div class="pp-split-text">
+                <div>
+                    <p class="pp-eyebrow">Design</p>
+                    <h2 class="pp-h2">Four panels, one inverter</h2>
+                    <p class="pp-text">
+                        Each MX2250 takes four solar panels and gives every one of them its own MPPT,
+                        so each panel always runs at its best. The die-cast aluminium body is sealed
+                        to IP67 for Philippine rain and heat, and it never carries more than
+                        60&nbsp;V of DC on your roof.
+                    </p>
+                </div>
+                <a data-desktop-href="../products/product-pages/content1/page1/index.html?form" class="media-btn pp-split-btn" href="../schedule-a-visit/index.html?product=MX2250">Schedule a Visit</a>
+            </div>
+            <div class="pp-slot pp-split-media">
+                <img src="elements/roof.jpg" alt="Four solar panels side by side on a roof, all wired to one MX2250" style="object-position: 54% 50%">
+                <ul class="pp-feats">
+                    <li><strong>4</strong>MPPT inputs, one per panel</li>
+                    <li><span class="material-symbols-rounded" aria-hidden="true">water_drop</span>IP67 dust and waterproof</li>
+                    <li><span class="material-symbols-rounded" aria-hidden="true">shield</span>Max 60 V DC on the roof</li>
+                </ul>
+            </div>
+        </div>
+        <div class="pp-split pp-merge-page pp-merge-grow">
+            <div class="pp-split-text">
+                <div>
+                    <p class="pp-eyebrow">Grow</p>
+                    <h2 class="pp-h2">Start with four panels, add more later</h2>
+                    <p class="pp-text">
+                        A system grows four panels at a time: one MX2250 for 4 panels, two for 8, and so
+                        on. On its own it switches off during a brownout for safety. Pair it with a
+                        SigenStor Neo later to store your solar and keep the power on.
+                    </p>
+                </div>
+                <a data-desktop-href="../products/product-pages/content1/page1/index.html?form" class="media-btn pp-split-btn" href="../schedule-a-visit/index.html?product=MX2250">Schedule a Visit</a>
+            </div>
+            <div class="pp-slot pp-split-media pp-grow" data-grow>
+                <!-- Before/after slider: four panels (one MX2250) under the same roof
+                     with eight (two MX2250s); drag the handle (or use the arrow keys)
+                     to go from four to eight (the "Grow slider" script). object-position
+                     keeps the panels in view when phones crop the sides. -->
+                <img src="elements/roof-four.jpg" alt="Four solar panels on a roof, seen from above" style="object-position: 54% 50%">
+                <img class="pp-grow-after" src="elements/roof-eight.jpg" alt="The same roof grown to eight solar panels in two rows of four" style="object-position: 54% 50%">
+                <span class="pp-compare-tag pp-compare-tag-before" aria-hidden="true">4 panels</span>
+                <span class="pp-compare-tag pp-compare-tag-after" aria-hidden="true">8 panels</span>
+                <input class="pp-compare-range" type="range" min="0" max="100" step="1" value="0" aria-label="Slide between 4 panels and 8 panels" aria-valuetext="8 panels">
+                <div class="pp-compare-line" aria-hidden="true">
+                    <span class="pp-compare-knob"><span class="material-symbols-rounded">chevron_left</span><span class="material-symbols-rounded">chevron_right</span></span>
+                </div>
+            </div>
+        </div>
+    </section>
+    <div class="pp-merge-runway" aria-hidden="true"></div>
+    <div class="pp-snap pp-snap-end" aria-hidden="true"></div>
+
+    <!-- Full-width section: centred heading, then a wide photo/video. -->
+    <div class="pp-snap" aria-hidden="true"></div>
+    <section class="pp-full">
+        <div class="pp-full-head">
+            <h2 class="pp-h2">See every panel in the TSUN app</h2>
+            <p class="pp-text">
+                The MX2250 connects over Wi-Fi and sends each panel's output to the TSUN Smart
+                app, so you can see what your system makes today, this month and this year,
+                and spot a dirty or shaded panel at a glance.
+            </p>
+            <!-- Get the TSUN Smart app, in place of Schedule a Visit (same links as the mega panel). -->
+            <div class="pp-stores">
+                <a class="media-btn pp-store" href="https://apps.apple.com/us/app/tsun-smart/id6468031219" target="_blank" rel="noopener">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.37 12.6c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.47.83-.72 0-1.82-.81-2.99-.79-1.54.02-2.96.9-3.75 2.27-1.6 2.78-.41 6.89 1.15 9.14.76 1.1 1.67 2.34 2.86 2.3 1.15-.05 1.58-.74 2.97-.74 1.38 0 1.77.74 2.98.72 1.24-.02 2.02-1.12 2.77-2.23.87-1.28 1.23-2.52 1.25-2.58-.03-.01-2.39-.92-2.41-3.66zM14.1 5.84c.63-.77 1.06-1.83.94-2.89-.91.04-2.01.61-2.66 1.37-.58.67-1.09 1.75-.96 2.79 1.02.08 2.05-.52 2.68-1.27z"/></svg>
+                    App Store
+                </a>
+                <a class="media-btn pp-store" href="https://play.google.com/store/apps/details?id=com.tsuntalent.home&amp;pcampaignid=web_share" target="_blank" rel="noopener">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4.6 2.3c-.3.2-.5.6-.5 1.1v17.2c0 .5.2.9.5 1.1l9.5-9.7L4.6 2.3zm10.6 8.6 2.7-2.8L6.4 1.6c-.3-.2-.6-.2-.9-.2l9.7 9.5zm0 2.2-9.7 9.5c.3 0 .6 0 .9-.2l11.5-6.5-2.7-2.8zm4.1-4.2-3.1 3.1 3.1 3.1 2.2-1.3c.9-.5.9-1.4 0-1.9l-2.2-1.3z"/></svg>
+                    Google Play
+                </a>
+            </div>
+        </div>
+        <div class="pp-slot pp-full-media pp-slot-white">
+            <img src="elements/tsun-app.png" alt="Two phones showing the TSUN Smart app: the home's solar generation and usage, and each panel's output in watts">
+        </div>
+    </section>
+    <div class="pp-snap pp-snap-end" aria-hidden="true"></div>
+
+    </div><!-- /.pp-stack -->
+
+    <!-- Site footer (desktop and phones), copied from Our Advocacy. -->
+    <div class="desktop">
+        <div class="bottom-content">
+            <div class="flex-box">
+                <div class="text-container">
+                    <div class="title">Product Pages</div>
+
+                    <div class="footer-nav">
+                        <a href="../products/product-pages/coming-soon/power-pack/index.html" target="_blank" class="footer-link">Power Pack</a>
+                        <a href="../products/product-pages/content1/page1/index.html" target="_blank" class="footer-link">MX2250</a>
+                        <a href="../products/product-pages/content1/page2/index.html" target="_blank" class="footer-link">MSU4000 Elite</a>
+                        <a href="../products/product-pages/coming-soon/sigenstor-neo/index.html" target="_blank" class="footer-link">SigenStor Neo</a>
+                        <a href="../products/product-pages/content1/page3/index.html" target="_blank" class="footer-link">MAU5000 Elite</a>
+                    </div>
+
+                    <div class="title title-spaced">Product Data Sheets</div>
+
+                    <div class="footer-nav">
+                        <a href="../product-data-sheets/Projoy Product DataSheet Power Pack.pdf" target="_blank" class="footer-link">Power Pack Portable Energy System</a>
+                        <a href="../product-data-sheets/TSUN Product DataSheet MX2250.pdf" target="_blank" class="footer-link">MX2250 Micro Inverter</a>
+                        <a href="../product-data-sheets/TSUN Product DataSheet MSU4000 Elite And B4000 Elite.pdf" target="_blank" class="footer-link">MSU4000 Elite Micro Hybrid Storage Unit</a>
+                        <a href="../product-data-sheets/TSUN Product DataSheet MAU5000 Elite And B5000 Elite.pdf" target="_blank" class="footer-link">MAU5000 Elite AC Coupled Unit</a>
+                    </div>
+                </div>
+
+                <div class="text-container">
+                    <div class="title">Support Email</div>
+
+                    <div class="grid-box">
+                        <div class="link">
+                            <a href="https://mail.google.com/mail/?view=cm&fs=1&to=inquiries@hphtechsolutions.com" target="_blank" rel="noopener">
+                                <div class="details">inquiries@hphtechsolutions.com</div>
+                            </a>
+                        </div>
+                    </div>
+
+                    <div class="title title-spaced">Contact Number</div>
+
+                    <div class="grid-box">
+                        <div class="link">
+                            <div class="details copy-contact" role="button" tabindex="0">(+63) 2 880 84735</div>
+                            <div class="details copy-contact" role="button" tabindex="0">(+63) 2 852 31142</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="text-container">
+                    <div class="title">Legal Policies</div>
+
+                    <div class="footer-nav">
+                        <a href="../legal-policies/terms-and-conditions/index.html" class="footer-link">Terms and Conditions</a>
+                        <a href="../legal-policies/privacy-policy/index.html" class="footer-link">Privacy Policy</a>
+                        <a href="../legal-policies/return-and-refund-policy/index.html" class="footer-link">Return and Refund Policy</a>
+                        <a href="../legal-policies/confidentiality-agreement/index.html" class="footer-link">Confidentiality Agreement (NDA)</a>
+                    </div>
+                </div>
+
+                <div class="text-container">
+
+                    <div class="title">TSUN Smart App</div>
+
+                    <div class="footer-nav">
+                        <a href="https://play.google.com/store/apps/details?id=com.tsuntalent.home&pcampaignid=web_share" target="_blank" rel="noopener" class="footer-link">Google Playstore (Android)</a>
+                        <a href="https://apps.apple.com/us/app/tsun-smart/id6468031219" target="_blank" rel="noopener" class="footer-link">App Store (IOS)</a>
+                        <a href="#" class="footer-link">How to Setup the TSUN App</a>
+                    </div>
+
+                    <div class="title title-spaced">Keynote Presentations</div>
+
+                    <div class="footer-nav">
+                        <a href="#" class="footer-link">Sales Presentation</a>
+                    </div>
+                </div>
+
+                <div class="text-container">
+                    <div class="title">Navigation</div>
+
+                    <div class="footer-nav">
+                        <a href="../about/index.html" class="footer-link">Discover</a>
+                        <a href="../contact/index.html" class="footer-link">Support</a>
+                        <a href="../portfolio/index.html" class="footer-link">Portfolio</a>
+                        <a  href="../schedule-a-visit/index.html" class="footer-link">Schedule a Visit</a>
+                        <a href="../admin/index.html" class="footer-link">Admin</a>
+                        <a href="../event-signup/index.html" class="footer-link">Event Sign-up</a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bottom-bar">
+                <div class="copyright">&copy; 2026 HPH Renewable. All rights reserved.</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="mobile">
+        <footer class="mobile-footer">
+            <details class="mobile-footer-group" name="mobile-footer">
+                <summary class="mobile-footer-title">
+                    Products
+                    <span class="material-symbols-rounded chevron">expand_more</span>
+                </summary>
+                <div class="mobile-footer-links">
+                    <a href="../products/product-pages/coming-soon/power-pack/index.html" class="mobile-footer-link">Power Pack</a>
+                    <a href="../products/product-pages/content1/page1/index.html" class="mobile-footer-link">MX2250</a>
+                    <a href="../products/product-pages/content1/page2/index.html" class="mobile-footer-link">MSU4000 Elite</a>
+                    <a href="../products/product-pages/coming-soon/sigenstor-neo/index.html" class="mobile-footer-link">SigenStor Neo</a>
+                    <a href="../products/product-pages/content1/page3/index.html" class="mobile-footer-link">MAU5000 Elite</a>
+                </div>
+            </details>
+
+            <details class="mobile-footer-group" name="mobile-footer">
+                <summary class="mobile-footer-title">
+                    Product Data Sheets
+                    <span class="material-symbols-rounded chevron">expand_more</span>
+                </summary>
+                <div class="mobile-footer-links">
+                    <a href="../product-data-sheets/Projoy Product DataSheet Power Pack.pdf" target="_blank" rel="noopener" class="mobile-footer-link">Power Pack Portable Energy System</a>
+                    <a href="../product-data-sheets/TSUN Product DataSheet MX2250.pdf" target="_blank" rel="noopener" class="mobile-footer-link">MX2250 Micro Inverter</a>
+                    <a href="../product-data-sheets/TSUN Product DataSheet MSU4000 Elite And B4000 Elite.pdf" target="_blank" rel="noopener" class="mobile-footer-link">MSU4000 Elite Micro Hybrid Storage Unit</a>
+                    <a href="../product-data-sheets/TSUN Product DataSheet MAU5000 Elite And B5000 Elite.pdf" target="_blank" rel="noopener" class="mobile-footer-link">MAU5000 Elite AC Coupled Unit</a>
+                </div>
+            </details>
+
+            <details class="mobile-footer-group" name="mobile-footer">
+                <summary class="mobile-footer-title">
+                    Contact
+                    <span class="material-symbols-rounded chevron">expand_more</span>
+                </summary>
+                <div class="mobile-footer-links">
+                    <a href="mailto:inquiries@hphtechsolutions.com" class="mobile-footer-link">inquiries@hphtechsolutions.com</a>
+                    <a href="tel:+63288084735" class="mobile-footer-link">(+63) 2 880 84735</a>
+                    <a href="tel:+63285231142" class="mobile-footer-link">(+63) 2 852 31142</a>
+                </div>
+            </details>
+
+            <details class="mobile-footer-group" name="mobile-footer">
+                <summary class="mobile-footer-title">
+                    Legal Policies
+                    <span class="material-symbols-rounded chevron">expand_more</span>
+                </summary>
+                <div class="mobile-footer-links">
+                    <a href="../legal-policies/terms-and-conditions/index.html" class="mobile-footer-link">Terms and Conditions</a>
+                    <a href="../legal-policies/privacy-policy/index.html" class="mobile-footer-link">Privacy Policy</a>
+                    <a href="../legal-policies/return-and-refund-policy/index.html" class="mobile-footer-link">Return and Refund Policy</a>
+                    <a href="../legal-policies/confidentiality-agreement/index.html" class="mobile-footer-link">Confidentiality Agreement (NDA)</a>
+                </div>
+            </details>
+
+            <details class="mobile-footer-group" name="mobile-footer">
+                <summary class="mobile-footer-title">
+                    TSUN Smart App
+                    <span class="material-symbols-rounded chevron">expand_more</span>
+                </summary>
+                <div class="mobile-footer-links">
+                    <a href="https://play.google.com/store/apps/details?id=com.tsuntalent.home&pcampaignid=web_share" target="_blank" rel="noopener" class="mobile-footer-link">Google Playstore (Android)</a>
+                    <a href="https://apps.apple.com/us/app/tsun-smart/id6468031219" target="_blank" rel="noopener" class="mobile-footer-link">App Store (iOS)</a>
+                </div>
+            </details>
+
+            <details class="mobile-footer-group" name="mobile-footer">
+                <summary class="mobile-footer-title">
+                    Navigation
+                    <span class="material-symbols-rounded chevron">expand_more</span>
+                </summary>
+                <div class="mobile-footer-links">
+                    <a href="../about/index.html" class="mobile-footer-link">Discover</a>
+                    <a href="../contact/index.html" class="mobile-footer-link">Support</a>
+                    <a href="../portfolio/index.html" class="mobile-footer-link">Portfolio</a>
+                    <a href="../schedule-a-visit/index.html" class="mobile-footer-link">Schedule a Visit</a>
+                    <a href="../admin/index.html" class="mobile-footer-link">Admin</a>
+                    <a href="../event-signup/index.html" class="mobile-footer-link">Event Sign-up</a>
+                </div>
+            </details>
+
+            <div class="mobile-copyright">&copy; 2026 HPH Renewable. All rights reserved.</div>
+        </footer>
+    </div>
+
+    <script>
+        const navItems = document.querySelectorAll(".nav-bar .nav-item");
+        const megaContents = document.querySelectorAll(".nav-bar .mega-content");
+        const megaInner = document.querySelector(".nav-bar .mega-panel-inner");
+
+        function activateContent(index) {
+            const next = megaContents[index];
+            if (next.classList.contains("active")) return;
+
+            const startHeight = megaInner.getBoundingClientRect().height;
+            megaInner.style.height = startHeight + "px";
+            megaInner.offsetHeight;
+
+            megaContents.forEach((content) => content.classList.remove("active"));
+            next.classList.add("active");
+            next.style.opacity = "0";
+            next.offsetHeight;
+
+            megaInner.style.height = "auto";
+            const endHeight = megaInner.getBoundingClientRect().height;
+            megaInner.style.height = startHeight + "px";
+            megaInner.offsetHeight;
+
+            requestAnimationFrame(() => {
+                megaInner.style.height = endHeight + "px";
+                next.style.opacity = "1";
+            });
+        }
+
+        megaInner.addEventListener("transitionend", (e) => {
+            if (e.propertyName === "height") {
+                megaInner.style.height = "auto";
+            }
+        });
+
+        navItems.forEach((item, i) => {
+            item.addEventListener("mouseenter", () => activateContent(i));
+
+            const link = item.querySelector("a");
+            if (link) link.addEventListener("click", (e) => e.preventDefault());
+        });
+
+        document.querySelectorAll(".mega-panel .mega-link").forEach((link) => {
+            const href = link.getAttribute("href");
+            if (!href || href === "#") return;
+
+            const isPdf = href.toLowerCase().endsWith(".pdf");
+            let isExternal = false;
+            try {
+                isExternal = new URL(href, window.location.href).hostname !== window.location.hostname;
+            } catch (e) {}
+
+            if (isPdf || isExternal) {
+                link.setAttribute("target", "_blank");
+                link.setAttribute("rel", "noopener");
+            }
+        });
+
+        document.querySelectorAll(".copy-contact").forEach((el) => {
+            const originalText = el.textContent;
+
+            function copyNumber(e) {
+                e.preventDefault();
+                navigator.clipboard.writeText(originalText.trim()).then(() => {
+                    el.textContent = "Copied!";
+                    setTimeout(() => { el.textContent = originalText; }, 1200);
+                });
+            }
+
+            el.addEventListener("click", copyNumber);
+            el.addEventListener("keydown", (e) => {
+                if (e.key === "Enter" || e.key === " ") copyNumber(e);
+            });
+        });
+        // ===== MOBILE MENU =====
+        // Mobile menu: app.js toggles the open/active classes; this keeps the
+        // button's accessible state in sync and lets Escape close the menu.
+        const mobileMenuBtn = document.querySelector(".mobile .menu");
+
+        mobileMenuBtn.addEventListener("click", () => {
+            const open = mobileMenuBtn.getAttribute("aria-expanded") !== "true";
+            mobileMenuBtn.setAttribute("aria-expanded", open);
+            mobileMenuBtn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+        });
+
+        document.addEventListener("keydown", (e) => {
+            if (e.key === "Escape" && mobileMenuBtn.getAttribute("aria-expanded") === "true") {
+                mobileMenuBtn.click();
+            }
+        });
+        // ===== END MOBILE MENU =====
+    </script>
+
+    <script>
+        // Hide the nav while scrolling down, show it again on any scroll up.
+        // It always shows near the top, and never hides while the mega panel
+        // (hovered) or the phone menu (body.menu-open) is open.
+        (function () {
+            const navBar = document.querySelector(".desktop .nav-bar");
+            const SHOW_ZONE = 80;   // px from the top where the nav always shows
+            const NUDGE = 6;        // ignore tiny scroll jitter
+            let lastY = window.scrollY;
+            let ticking = false;
+
+            function update() {
+                ticking = false;
+                const y = window.scrollY;
+                const body = document.body;
+                const busy = body.classList.contains("menu-open") || (navBar && navBar.matches(":hover"));
+
+                if (y <= SHOW_ZONE || busy) {
+                    body.classList.remove("nav-hidden");
+                } else if (y > lastY + NUDGE) {
+                    body.classList.add("nav-hidden");
+                } else if (y < lastY - NUDGE) {
+                    body.classList.remove("nav-hidden");
+                } else {
+                    return; // too small a move: keep lastY so slow scrolls add up
+                }
+                lastY = y;
+            }
+
+            window.addEventListener("scroll", () => {
+                if (!ticking) { ticking = true; requestAnimationFrame(update); }
+            }, { passive: true });
+        })();
+
+        // ===== Count-up stats (scroll-linked) =====
+        // Desktop: the stats card pins at the top and stays still while the count
+        // runway (.pp-count-runway, right after it) scrolls past; the numbers climb
+        // from 0 to their value (data-count) across that stretch, then the chart
+        // card slides in. Scrolling back counts them back down. Phones (no pinning):
+        // the numbers climb as the band rises, reaching their value when its top is
+        // 30% down the screen. They also start zoomed in and zoom out to their normal
+        // size as they count. Each number keeps its final width, so the unit beside
+        // it stays put. The HTML holds the final figures, so without the script (or
+        // with reduced motion) they simply show.
+        (function () {
+            const nums = [...document.querySelectorAll(".pp-stat [data-count]")];
+            const band = document.querySelector(".pp-stats");
+            const runway = document.querySelector(".pp-count-runway");
+            if (!nums.length || !band || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+            const fmt = (n) => Math.round(n).toLocaleString("en-US");
+            // Zoom: the stats start zoomed in (ZOOM_FROM, a little less on phones)
+            // and shrink to their normal size as the numbers reach their values.
+            const ZOOM_FROM = 2.4, ZOOM_FROM_PHONE = 1.6;
+            const easeOut = (t) => 1 - Math.pow(1 - t, 2);
+            let last = -1, ticking = false;
+
+            // Reserve each number's final width (again after a resize, since the
+            // figures scale with the window).
+            function measure() {
+                band.style.transform = "none";   // measure at normal size, not zoomed
+                nums.forEach((el) => {
+                    el.style.minWidth = "";
+                    el.textContent = fmt(Number(el.dataset.count));
+                    el.style.display = "inline-block";
+                    el.style.textAlign = "right";
+                    el.style.minWidth = el.getBoundingClientRect().width + "px";
+                });
+                last = -1;
+                update();
+            }
+
+            function progress() {
+                const vh = window.innerHeight;
+                if (runway && runway.offsetHeight) {
+                    // 0 when the runway's top reaches the bottom of the screen (the
+                    // stats card has just pinned), 1 when all of it has scrolled past.
+                    const top = runway.getBoundingClientRect().top;
+                    return (vh - top) / runway.offsetHeight;
+                }
+                const top = band.closest("section").getBoundingClientRect().top;
+                return (vh - top) / (vh * 0.7);
+            }
+
+            function update() {
+                ticking = false;
+                const t = Math.min(1, Math.max(0, progress()));
+                if (t === last) return;
+                last = t;
+                nums.forEach((el) => { el.textContent = fmt(Number(el.dataset.count) * t); });
+                const from = runway && runway.offsetHeight ? ZOOM_FROM : ZOOM_FROM_PHONE;
+                band.style.transform = `scale(${(from - (from - 1) * easeOut(t)).toFixed(4)})`;
+            }
+
+            window.addEventListener("scroll", () => {
+                if (!ticking) { ticking = true; requestAnimationFrame(update); }
+            }, { passive: true });
+            window.addEventListener("resize", measure);
+            (document.fonts ? document.fonts.ready : Promise.resolve()).then(measure);
+        })();
+
+        // ===== Design / Grow slide (desktop) =====
+        // The merged card pins while .pp-merge-runway scrolls past. Once 40% of
+        // the runway has gone by, Design slides out to the left and Grow in from
+        // the right (SLIDE_MS each, like the MX2250 product page's specs and
+        // form); scrolling back above that point reverses it. A slide always
+        // finishes, then the card catches up with the scroll if it has moved on.
+        // Reduced motion just swaps them. Phones show both pages.
+        (function () {
+            const merge = document.querySelector("[data-merge]");
+            const runway = document.querySelector(".pp-merge-runway");
+            if (!merge || !runway) return;
+            const design = merge.querySelector(".pp-merge-design");
+            const grow = merge.querySelector(".pp-merge-grow");
+            const desktop = window.matchMedia("(min-width: 768px)");
+            const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+            const SLIDE_MS = 320;   // keep in step with .pp-out-* / .pp-in-* (0.32s)
+            const AT = 0.4;         // share of the runway scrolled when it switches
+            let busy = false;
+
+            function wanted() {
+                if (!desktop.matches || !runway.offsetHeight) return false;
+                const top = runway.getBoundingClientRect().top;
+                return (window.innerHeight - top) / runway.offsetHeight > AT;
+            }
+            function set(toGrow) {
+                merge.classList.toggle("grow", toGrow);
+                merge.dispatchEvent(new Event("merge-change"));
+            }
+            function update() {
+                if (busy) return;
+                const toGrow = wanted();
+                if (toGrow === merge.classList.contains("grow")) return;
+                if (reduced.matches) { set(toGrow); return; }
+                busy = true;
+                const xf = toGrow ? "pp-xf-grow" : "pp-xf-design";
+                merge.classList.add(xf);   // photos crossfade over both halves
+                const out = toGrow ? design : grow, into = toGrow ? grow : design;
+                const outCls = toGrow ? "pp-out-left" : "pp-out-right";
+                const inCls = toGrow ? "pp-in-right" : "pp-in-left";
+                out.classList.add(outCls);
+                setTimeout(() => {
+                    out.classList.remove(outCls);
+                    set(toGrow);
+                    into.classList.add(inCls);
+                    setTimeout(() => {
+                        into.classList.remove(inCls);
+                        merge.classList.remove(xf);
+                        busy = false;
+                        update();   // catch up if the scroll moved on meanwhile
+                    }, SLIDE_MS);
+                }, SLIDE_MS);
+            }
+            window.addEventListener("scroll", update, { passive: true });
+            window.addEventListener("resize", update);
+            update();
+        })();
+
+        // ===== Grow slider =====
+        // A before/after slider over Grow's photo: four panels left of the handle,
+        // eight right of it. The range input (laid over the photo, invisible) sets
+        // --split, where the handle is. It starts on four panels (100, the handle at
+        // the right edge); GROW_MS after the photo is
+        // on show (desktop: once the merged card has slid to Grow; phones: once it's
+        // mostly on screen) the handle glides to the middle as a hint, unless the
+        // visitor has already moved it. Leaving resets it to four. The tags fade as
+        // their side gets small. Reduced motion: it starts in the middle, no glide.
+        (function () {
+            const box = document.querySelector("[data-grow]");
+            if (!box) return;
+            const range = box.querySelector(".pp-compare-range");
+            const tagAfter = box.querySelector(".pp-compare-tag-after");
+            const tagBefore = box.querySelector(".pp-compare-tag-before");
+            const merge = box.closest("[data-merge]");
+            const desktop = window.matchMedia("(min-width: 768px)");
+            const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            const GROW_MS = 900, GLIDE_MS = 1100, HINT = 50;
+            let timer = null, frame = null, inView = false, touched = false;
+
+            function setSplit(v) {
+                v = Math.min(100, Math.max(0, v));
+                range.value = String(Math.round(v));
+                box.style.setProperty("--split", v + "%");
+                range.setAttribute("aria-valuetext", v <= 50 ? "8 panels" : "4 panels");
+                tagBefore.style.opacity = Math.min(1, v / 20).toFixed(2);
+                tagAfter.style.opacity = Math.min(1, (100 - v) / 20).toFixed(2);
+            }
+            function glide(to) {
+                cancelAnimationFrame(frame);
+                const from = Number(range.value), t0 = performance.now();
+                const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+                (function step(now) {
+                    const t = Math.min(1, (now - t0) / GLIDE_MS);
+                    setSplit(from + (to - from) * ease(t));
+                    if (t < 1 && !touched) frame = requestAnimationFrame(step);
+                })(t0);
+            }
+            function update() {
+                clearTimeout(timer);
+                const shown = inView && (!desktop.matches || !merge || merge.classList.contains("grow"));
+                if (reduced) return;
+                if (shown) {
+                    if (!touched) timer = setTimeout(() => glide(HINT), GROW_MS);
+                } else {
+                    cancelAnimationFrame(frame);
+                    touched = false;
+                    setSplit(100);
+                }
+            }
+            range.addEventListener("input", () => {
+                touched = true;
+                cancelAnimationFrame(frame);
+                clearTimeout(timer);
+                setSplit(Number(range.value));
+            });
+            setSplit(reduced ? HINT : 100);
+            new IntersectionObserver(([entry]) => {
+                inView = entry.isIntersecting;
+                update();
+            }, { threshold: 0.6 }).observe(box);
+            if (merge) merge.addEventListener("merge-change", update);
+        })();
+
+        // ===== Shading statement (scroll-linked) =====
+        // The headline's words light up from grey to white one by one as you
+        // scroll, rising a little into place, then the line under it fades in.
+        // Desktop: from when the card is 40% of the way in until most of the empty
+        // runway after it (.pp-statement-runway) has scrolled past, while the card
+        // stays pinned. Phones (no pinning): while the card's top goes from 85% to
+        // 25% down the screen. Meanwhile the stats card before it fades to black.
+        // Scrolling back reverses it. Without the script or
+        // with reduced motion the text is simply white.
+        (function () {
+            const inner = document.querySelector("[data-statement]");
+            if (!inner || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+            const card = inner.closest("section");
+            const marker = card.previousElementSibling;
+            const runway = document.querySelector(".pp-statement-runway");
+            const head = inner.querySelector(".pp-statement-h");
+            const sub = inner.querySelector(".pp-statement-sub");
+            const stats = document.querySelector(".pp-stats");
+            const words = head.textContent.trim().split(/\s+/);
+            head.setAttribute("aria-label", head.textContent.trim());
+            head.textContent = "";
+            const spans = words.map((word, i) => {
+                const span = document.createElement("span");
+                span.textContent = word;
+                span.setAttribute("aria-hidden", "true");
+                head.append(span);
+                if (i < words.length - 1) head.append(" ");
+                return span;
+            });
+            const DIM = 58;   // #3A3A3A, a word not yet lit
+            const clamp = (t) => Math.min(1, Math.max(0, t));
+            const easeOut = (t) => 1 - Math.pow(1 - t, 2);
+            let last = -1, ticking = false;
+
+            function progress() {
+                const vh = window.innerHeight;
+                if (runway && runway.offsetHeight) {
+                    const start = vh * 0.6, travel = start + runway.offsetHeight * 0.9;
+                    return (start - marker.getBoundingClientRect().top) / travel;
+                }
+                return (vh * 0.85 - card.getBoundingClientRect().top) / (vh * 0.6);
+            }
+
+            function update() {
+                ticking = false;
+                // The stats card before it fades to black as this card slides up
+                // over it: fully shown while this card's top is at the bottom of the
+                // screen, gone once it reaches the top.
+                if (stats) stats.style.opacity = clamp(card.getBoundingClientRect().top / window.innerHeight).toFixed(3);
+                const t = clamp(progress());
+                if (Math.abs(t - last) < 0.001) return;
+                last = t;
+                // Words light up over the first 80%, the line under them over the rest.
+                const lit = clamp(t / 0.8) * (spans.length + 1);
+                spans.forEach((span, i) => {
+                    const v = Math.round(DIM + (255 - DIM) * clamp(lit - i));
+                    span.style.color = `rgb(${v}, ${v}, ${v})`;
+                });
+                sub.style.opacity = clamp((t - 0.8) / 0.2).toFixed(3);
+                inner.style.transform = `translateY(${(32 * (1 - easeOut(clamp(t / 0.5)))).toFixed(1)}px)`;
+            }
+
+            window.addEventListener("scroll", () => {
+                if (!ticking) { ticking = true; requestAnimationFrame(update); }
+            }, { passive: true });
+            window.addEventListener("resize", () => { last = -1; update(); });
+            update();
+        })();
+
+        // ===== Chart zoom (scroll-linked) =====
+        // As the runtime card slides in, only the chart is shown, zoomed in
+        // (CHART_ZOOM_FROM); it zooms out to its normal size while the title, tabs
+        // and note fade in around it. It all holds while the card is on screen, then
+        // the whole block (title, chart, tabs and note) keeps zooming out (down to
+        // CHART_ZOOM_TO) as the next section slides up over it. Desktop: the zoom-in
+        // runs while the card's own .pp-snap marker goes from the bottom of the
+        // screen to the top, the zoom-out while the next card's marker does.
+        // Phones (no pinning): the same, measured from the card's top and the next
+        // section's top, each ending 20% down the screen. Scrolling back reverses
+        // it. Off with reduced motion. It runs for each chart card: the shading
+        // chart and the grid-tie chart.
+        function chartZoom(block, chart) {
+            const card = block && block.closest("section");
+            if (!block || !chart || !card || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+            const own = card.previousElementSibling && card.previousElementSibling.matches(".pp-snap")
+                ? card.previousElementSibling : null;
+            // The next card's settle marker (skipping the chart card's own .pp-snap-end).
+            let next = card.nextElementSibling;
+            while (next && !(next.matches(".pp-snap") && !next.matches(".pp-snap-end"))) next = next.nextElementSibling;
+            const desktop = window.matchMedia("(min-width: 768px)");
+            const CHART_ZOOM_FROM = 1.5, CHART_ZOOM_FROM_PHONE = 1.2;
+            const CHART_ZOOM_TO = 0.6, CHART_ZOOM_TO_PHONE = 0.8;
+            const clamp = (t) => Math.min(1, Math.max(0, t));
+            const easeOut = (t) => 1 - Math.pow(1 - t, 2);   // coming in: quick, then settles
+            const easeIn = (t) => t * t;                       // leaving: gentle, then faster
+            const others = [...block.children].filter((el) => el !== chart);
+            let last = "", ticking = false;
+
+            function update() {
+                ticking = false;
+                const vh = window.innerHeight;
+                const d = desktop.matches;
+                const span = d ? vh : vh * 0.8;
+                const inTop = (d && own ? own : card).getBoundingClientRect().top;
+                const tIn = clamp((vh - inTop) / span);
+                const tOut = next ? clamp((vh - next.getBoundingClientRect().top) / span) : 0;
+                const from = d ? CHART_ZOOM_FROM : CHART_ZOOM_FROM_PHONE;
+                const to = d ? CHART_ZOOM_TO : CHART_ZOOM_TO_PHONE;
+                const fmt = (n) => (Math.abs(n - 1) < 0.0005 ? "" : `scale(${n.toFixed(4)})`);
+                // Leaving: the whole block shrinks. Coming in: the chart alone is zoomed,
+                // and the rest fades in over the last part of the way (from 40% in).
+                const blockScale = tOut > 0 ? fmt(1 - (1 - to) * easeIn(tOut)) : "";
+                const chartScale = tOut > 0 ? "" : fmt(from - (from - 1) * easeOut(tIn));
+                const fade = tOut > 0 ? 1 : clamp((tIn - 0.4) / 0.6);
+                const key = blockScale + "|" + chartScale + "|" + fade.toFixed(3);
+                if (key === last) return;
+                last = key;
+                block.style.transform = blockScale;
+                chart.style.transform = chartScale;
+                others.forEach((el) => {
+                    el.style.opacity = fade >= 1 ? "" : fade.toFixed(3);
+                    el.style.visibility = fade <= 0 ? "hidden" : "";   // no clicks on hidden tabs
+                });
+            }
+
+            const queue = () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } };
+            window.addEventListener("scroll", queue, { passive: true });
+            window.addEventListener("resize", () => { last = null; queue(); });
+            update();
+        }
+        chartZoom(document.querySelector("[data-runtime]"), document.querySelector("[data-run-chart]"));
+        chartZoom(document.querySelector("[data-gridflow]"), document.querySelector("[data-grid-chart]"));
+
+        // Stacking cards: a card taller than the screen pins once its end is in view
+        // (top = screen height − its height, never above 0). Desktop only.
+        (function () {
+            const cards = document.querySelectorAll(".pp-stack > section");
+            const desktop = window.matchMedia("(min-width: 768px)");
+            function place() {
+                cards.forEach((card) => {
+                    if (!desktop.matches) { card.style.removeProperty("--stick-top"); return; }
+                    const top = Math.min(0, window.innerHeight - card.offsetHeight);
+                    card.style.setProperty("--stick-top", top + "px");
+                });
+            }
+            const ro = new ResizeObserver(place);
+            cards.forEach((card) => ro.observe(card));
+            window.addEventListener("resize", place);
+            place();
+        })();
+
+        // ===== Settle on cards (desktop) =====
+        // A gentle lock that feels natural: once the visitor has fully stopped
+        // scrolling (IDLE_MS with no scroll, so trackpad momentum is done), if the
+        // page is within REACH of a settle point (.pp-snap markers), it glides
+        // there with an ease-in-out curve. Any wheel, touch, key or click stops the
+        // glide at once, and away from the points scrolling stays free. Off on
+        // phones and with reduced motion.
+        (function () {
+            const markers = [...document.querySelectorAll(".pp-snap")];
+            if (!markers.length) return;
+            const desktop = window.matchMedia("(min-width: 768px)");
+            const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+            const IDLE_MS = 110;        // wait this long after the last scroll
+            const REACH = 0.48;         // settle within 48% of a screen of a point (almost always)
+            let idle = null, frame = null, gliding = false;
+
+            function points() {
+                const vh = window.innerHeight;
+                return markers.map((m) => {
+                    const y = m.getBoundingClientRect().top + window.scrollY;
+                    return m.classList.contains("pp-snap-end") ? y - vh : y;
+                });
+            }
+
+            const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+            function stop() {
+                if (frame) cancelAnimationFrame(frame);
+                frame = null;
+                gliding = false;
+            }
+
+            function glide(to) {
+                const from = window.scrollY;
+                const dist = to - from;
+                const duration = Math.min(800, Math.max(400, 340 + Math.abs(dist) * 0.8));
+                const start = performance.now();
+                gliding = true;
+                (function step(now) {
+                    const t = Math.min(1, (now - start) / duration);
+                    window.scrollTo({ top: from + dist * ease(t), behavior: "instant" });
+                    if (t < 1 && gliding) frame = requestAnimationFrame(step);
+                    else stop();
+                })(start);
+            }
+
+            function settle() {
+                if (!desktop.matches || reduced.matches || gliding) return;
+                const y = window.scrollY;
+                const reach = window.innerHeight * REACH;
+                let best = null;
+                for (const p of points()) {
+                    const d = Math.abs(p - y);
+                    if (d > 2 && d <= reach && (best === null || d < Math.abs(best - y))) best = p;
+                }
+                if (best !== null) glide(best);
+            }
+
+            window.addEventListener("scroll", () => {
+                if (gliding) return;
+                clearTimeout(idle);
+                idle = setTimeout(settle, IDLE_MS);
+            }, { passive: true });
+
+            // The visitor takes over: stop gliding straight away.
+            ["wheel", "touchstart", "keydown", "mousedown"].forEach((type) =>
+                window.addEventListener(type, () => { clearTimeout(idle); stop(); }, { passive: true }));
+        })();
+
+        // Nav colours: .nav-on-dark while a data-nav="dark" section is what shows
+        // under the nav bar (checked at PROBE_Y, about the middle of the bar). It
+        // asks what's on top at that point, since stacked cards overlap there.
+        (function () {
+            const PROBE_Y = 40;
+            const SKIP = ".nav-bar, .top-blur, .mobile-nav, .dropdown";
+            let ticking = false;
+            function check() {
+                ticking = false;
+                const under = document.elementsFromPoint(window.innerWidth / 2, PROBE_Y)
+                    .find((el) => el !== document.documentElement && el !== document.body && !el.closest(SKIP));
+                const onDark = !!(under && under.closest('[data-nav="dark"]'));
+                document.body.classList.toggle("nav-on-dark", onDark);
+            }
+            function queue() {
+                if (!ticking) { ticking = true; requestAnimationFrame(check); }
+            }
+            window.addEventListener("scroll", queue, { passive: true });
+            window.addEventListener("resize", queue);
+            check();
+        })();
+    </script>
+
+    <script>
+        // ===== Grid-tie chart =====
+        // A day (12 AM–12 AM) of a typical home's use (HOME, kW each hour) against
+        // one MX2250's solar (four 650 W panels, peaking at SOLAR_PEAK on a sunny
+        // day). Where the home needs more than the solar gives, the grid fills the
+        // gap (amber); where the solar gives more, the extra flows out to the grid
+        // (light blue). In the brownout case the grid is down for a few hours, so the
+        // MX2250 switches off too and the home has no power (red). The line under
+        // the title of the chart sums it up for the day. Tabs advance by themselves
+        // while on screen, like the shading chart, until one is clicked.
+        (function () {
+            const root = document.querySelector("[data-gridflow]");
+            if (!root) return;
+            const svg = root.querySelector("[data-grid-chart]");
+            const tabs = [...root.querySelectorAll(".pp-run-tab")];
+            const NS = "http://www.w3.org/2000/svg";
+            const RUN_MS = 6000;
+            const STEPS = 96;              // every 15 minutes
+            const SOLAR_PEAK = 1.5;        // kW at a clear noon (2.6 kWp of panels; about 11.5 kWh on a sunny day)
+            const HOME = [0.45, 0.4, 0.4, 0.4, 0.4, 0.5, 0.8, 0.9, 0.7, 0.6, 0.6, 0.7,
+                          0.8, 0.8, 0.7, 0.7, 0.8, 1.0, 1.4, 1.5, 1.4, 1.2, 0.9, 0.6];
+            const AIRCON_KW = 0.8;         // a 1 HP inverter aircon
+            const CASES = {
+                sunny: { sun: 1 },
+                cloudy: { sun: 0.4, clouds: true },
+                aircon: { sun: 1, aircon: [[12, 17], [20, 24]] },
+                brownout: { sun: 1, outage: [13, 16] },
+            };
+            const MAX_KW = 2.6;
+            const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            let current = 0;
+
+            function el(name, attrs, text) {
+                const node = document.createElementNS(NS, name);
+                for (const k in attrs) node.setAttribute(k, attrs[k]);
+                if (text != null) node.textContent = text;
+                return node;
+            }
+            const inRange = (h, [a, b]) => h >= a && h < b;
+
+            // The day, every 15 minutes: home use, solar made, and how it's split.
+            function model(key) {
+                const c = CASES[key];
+                const rows = [];
+                for (let i = 0; i <= STEPS; i++) {
+                    const h = (24 * i) / STEPS;
+                    const a = Math.floor(h) % 24, b = (a + 1) % 24, f = h - Math.floor(h);
+                    let home = HOME[a] + (HOME[b] - HOME[a]) * f;
+                    if (c.aircon && c.aircon.some((r) => inRange(h, r))) home += AIRCON_KW;
+                    let solar = h > 6 && h < 18 ? SOLAR_PEAK * c.sun * Math.sin((Math.PI * (h - 6)) / 12) : 0;
+                    if (c.clouds) solar *= 0.75 + 0.25 * Math.sin(h * 2.3);   // passing clouds
+                    const out = c.outage ? inRange(h, c.outage) : false;
+                    if (out) solar = 0;   // no grid, so the grid-tie inverter is off
+                    const used = Math.min(solar, home);
+                    rows.push({ h, home, solar, used, grid: out ? 0 : home - used, extra: solar - used, out });
+                }
+                return rows;
+            }
+
+            function totals(rows) {
+                const step = 24 / STEPS;
+                const sum = (k) => rows.slice(0, STEPS).reduce((s, r) => s + r[k], 0) * step;
+                const outHours = rows.slice(0, STEPS).filter((r) => r.out).length * step;
+                return { home: sum("home"), used: sum("used"), grid: sum("grid"), extra: sum("extra"), outHours };
+            }
+
+            function draw(animate) {
+                const tab = tabs[current];
+                const rows = model(tab.dataset.case);
+                const t = totals(rows);
+                const w = svg.clientWidth || 1000;
+                const h = svg.clientHeight || 380;
+                const small = w < 600;
+                const top = small ? 40 : 52, bottom = h - (small ? 52 : 64);
+                const x0 = 6, x1 = w - (small ? 48 : 72);
+                const xAt = (hour) => x0 + (hour / 24) * (x1 - x0);
+                const yAt = (kw) => bottom - (kw / MAX_KW) * (bottom - top);
+                const line = (get) => rows.map((r, i) => `${i ? "L" : "M"}${xAt(r.h).toFixed(1)} ${yAt(get(r)).toFixed(1)}`).join(" ");
+                const back = (get) => rows.slice().reverse().map((r) => `L${xAt(r.h).toFixed(1)} ${yAt(get(r)).toFixed(1)}`).join(" ");
+                const band = (topGet, bottomGet) => `${line(topGet)} ${back(bottomGet)} Z`;
+
+                svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+                svg.replaceChildren();
+
+                // Right-hand axis: kW.
+                [[0, "0"], [1, "1 kW"], [2, "2 kW"]].forEach(([v, label]) => {
+                    svg.append(el("text", { x: w, y: yAt(v) + 5, "text-anchor": "end", fill: "#8A8A8A", "font-size": small ? 13 : 16 }, label));
+                });
+
+                // Bottom axis: a dot every 2 hours, labels every 6.
+                const dotY = bottom + 18, labelY = bottom + (small ? 40 : 48);
+                for (let hour = 0; hour <= 24; hour += 2) {
+                    const major = hour % 6 === 0;
+                    svg.append(el("circle", { cx: xAt(hour), cy: dotY, r: major ? 2.2 : 1.6, fill: major ? "#BDBDBD" : "#6B6B6B" }));
+                    if (major && !(small && (hour === 6 || hour === 18))) {
+                        const label = hour % 24 === 0 ? "12 AM" : hour === 12 ? "12 PM" : hour < 12 ? `${hour} AM` : `${hour - 12} PM`;
+                        svg.append(el("text", { x: xAt(hour), y: labelY, "text-anchor": hour === 0 ? "start" : hour === 24 ? "end" : "middle", fill: "#8A8A8A", "font-size": small ? 13 : 18 }, label));
+                    }
+                }
+
+                const layers = [
+                    el("path", { d: band((r) => r.used, () => 0), fill: "#2F8CFF", "fill-opacity": "0.55" }),
+                    el("path", { d: band((r) => r.used + r.grid, (r) => r.used), fill: "#E8A33D", "fill-opacity": "0.5" }),
+                    el("path", { d: band((r) => r.home + r.extra, (r) => r.home), fill: "#2F8CFF", "fill-opacity": "0.2" }),
+                    el("path", { d: band((r) => (r.out ? r.home : 0), () => 0), fill: "#E5484D", "fill-opacity": "0.45" }),
+                ];
+                layers.forEach((p) => p.classList.add("pp-area"));
+                const solarLine = el("path", { class: "pp-line", d: line((r) => r.solar), fill: "none", stroke: "#2F8CFF", "stroke-width": 2.5, "stroke-linejoin": "round", pathLength: 1 });
+                const homeLine = el("path", { class: "pp-line", d: line((r) => r.home), fill: "none", stroke: "#FFFFFF", "stroke-width": 2, "stroke-linejoin": "round", pathLength: 1 });
+
+                // The day in one line, top left.
+                const pct = (v) => `${Math.round((v / t.home) * 100)}%`;
+                const sum = el("g", { class: "pp-end" });
+                const big = small ? 18 : 24, cap = small ? 12 : 15;
+                if (t.outHours) {
+                    sum.append(el("text", { x: x0, y: top - (small ? 18 : 24), fill: "#FFFFFF", "font-size": big, "font-weight": 500 }, `${Math.round(t.outHours)} hours without power`));
+                    sum.append(el("text", { x: x0, y: top - (small ? 18 : 24) + cap + 8, fill: "#8A8A8A", "font-size": cap }, "Grid down, so the MX2250 is off too"));
+                } else {
+                    sum.append(el("text", { x: x0, y: top - (small ? 18 : 24), fill: "#FFFFFF", "font-size": big, "font-weight": 500 }, `Solar ${pct(t.used)} · Grid ${pct(t.grid)}`));
+                    sum.append(el("text", { x: x0, y: top - (small ? 18 : 24) + cap + 8, fill: "#8A8A8A", "font-size": cap }, `of the home's ${t.home.toFixed(1)} kWh today${t.extra >= 0.1 ? ` · ${t.extra.toFixed(1)} kWh extra solar to the grid` : ""}`));
+                }
+
+                // The areas and lines fade to black at the left and right ends
+                // (FADE of the plot's width) instead of stopping at an edge. The
+                // labels and the summary aren't faded.
+                const FADE = 0.07;
+                const defs = el("defs", {});
+                const grad = el("linearGradient", { id: "pp-grid-fade", gradientUnits: "userSpaceOnUse", x1: x0, y1: 0, x2: x1, y2: 0 });
+                [[0, 0], [FADE, 1], [1 - FADE, 1], [1, 0]].forEach(([o, a]) => grad.append(el("stop", { offset: o, "stop-color": "#FFFFFF", "stop-opacity": a })));
+                const mask = el("mask", { id: "pp-grid-mask", maskUnits: "userSpaceOnUse", x: 0, y: 0, width: w, height: h });
+                mask.append(el("rect", { x: 0, y: 0, width: w, height: h, fill: "url(#pp-grid-fade)" }));
+                defs.append(grad, mask);
+                const plot = el("g", { mask: "url(#pp-grid-mask)" });
+                plot.append(...layers, solarLine, homeLine);
+                svg.append(defs, plot, sum);
+                root.querySelector(".pp-grid-legend-out").hidden = !t.outHours;
+                if (animate && !reduced) [...layers, solarLine, homeLine, sum].forEach((n) => n.classList.add("draw"));
+            }
+
+            function select(i, animate = true) {
+                current = i;
+                tabs.forEach((tb, j) => {
+                    tb.classList.remove("on");
+                    tb.setAttribute("aria-selected", String(j === i));
+                });
+                tabs[i].offsetHeight; // restarts the top line's fill animation
+                tabs[i].classList.add("on");
+                draw(animate);
+            }
+
+            let timer = null;
+            let auto = !reduced;
+            function stopAuto() {
+                auto = false;
+                clearInterval(timer);
+                root.classList.remove("auto");
+            }
+            tabs.forEach((tb, i) => tb.addEventListener("click", () => { stopAuto(); select(i); }));
+
+            root.style.setProperty("--run-ms", RUN_MS + "ms");
+            new IntersectionObserver(([entry]) => {
+                clearInterval(timer);
+                if (!auto) return;
+                if (entry.isIntersecting) {
+                    root.classList.add("auto");
+                    select(current);
+                    timer = setInterval(() => select((current + 1) % tabs.length), RUN_MS);
+                } else {
+                    root.classList.remove("auto");
+                }
+            }, { threshold: 0.35 }).observe(root);
+
+            new ResizeObserver(() => draw(false)).observe(svg);
+            select(0, false);
+        })();
+
+        // ===== Shading panels =====
+        // Four 650 W panels on one MX2250 (each with its own input) beside the same
+        // four panels on a string inverter (wired in series), with the selected case
+        // on panel 2 of both: data-shade is the share it loses, data-kind how it's
+        // drawn (shade | tree | dirt) and data-label its tag. The MX2250 adds up each
+        // panel; in the string every panel runs at the weakest one's level, so the
+        // others are tagged "Held back". Dots on the wires move faster with more
+        // power. Side by side on desktop, stacked on phones. Tabs advance by
+        // themselves every RUN_MS while the section is on screen, until the visitor
+        // picks one (not with reduced motion).
+        (function () {
+            const root = document.querySelector("[data-runtime]");
+            if (!root) return;
+            const svg = root.querySelector("[data-run-chart]");
+            const tabs = [...root.querySelectorAll(".pp-run-tab")];
+            const NS = "http://www.w3.org/2000/svg";
+            const RUN_MS = 6000;
+            const PANEL_W = 650;
+            const HIT = 1;                     // the affected panel (panel 2)
+            const BLUE = "#2F8CFF", AMBER = "#FFB340";
+            const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            let current = 0;
+
+            function el(name, attrs, text) {
+                const node = document.createElementNS(NS, name);
+                for (const k in attrs) node.setAttribute(k, attrs[k]);
+                if (text != null) node.textContent = text;
+                return node;
+            }
+            const pct = (v) => (Math.round(v * 1000) / 10).toString() + "%";
+
+            // A small pill (the site's 4px corner) with centred text.
+            function tag(g, cx, cy, text, color, size) {
+                const hgt = size + 9, wid = text.length * size * 0.58 + 14;
+                g.append(el("rect", { x: cx - wid / 2, y: cy - hgt / 2, width: wid, height: hgt, rx: 4, fill: "#000", "fill-opacity": "0.6" }));
+                g.append(el("text", { x: cx, y: cy + size * 0.36, "text-anchor": "middle", fill: color, "font-size": size, "font-weight": 500 }, text));
+            }
+
+            // A wire: a faint line, plus dots that move with the power on it (0–1).
+            function wire(layer, d, color, share) {
+                layer.append(el("path", { d, fill: "none", stroke: color, "stroke-opacity": "0.45", "stroke-width": 2, "stroke-linejoin": "round" }));
+                if (share <= 0.001) return;
+                const dots = el("path", { d, class: "pp-flow", fill: "none", stroke: color === BLUE ? "#8CC2FF" : "#D0D0D0", "stroke-width": 3.5, "stroke-linecap": "round", "stroke-dasharray": "0 14" });
+                dots.style.animationDuration = (0.7 / Math.max(share, 0.08)).toFixed(2) + "s";
+                dots.style.opacity = (0.35 + 0.65 * share).toFixed(2);
+                layer.append(dots);
+            }
+
+            function panel(g, x, y, w, h, out, i, tab, micro, small) {
+                const s = Number(tab.dataset.shade) || 0;
+                const kind = tab.dataset.kind || "none";
+                const hit = i === HIT && s > 0;
+                // Drawn like the panels we install: a silver frame, black half-cut
+                // cells 6 across and 12 down in each half, and a light split
+                // across the middle.
+                const f = Math.max(2, w * 0.035);              // frame width
+                const ix = x + f, iy = y + f, iw = w - 2 * f, ih = h - 2 * f;
+                const split = Math.max(1.5, f * 0.6);          // the gap between the two halves
+                const half = (ih - split) / 2;
+                g.append(el("rect", { x, y, width: w, height: h, rx: 2, fill: "#C4C4C4" }));
+                g.append(el("rect", { x: ix, y: iy, width: iw, height: ih, fill: "url(#pp-pv)" }));
+                g.append(el("rect", { x: ix, y: iy + half, width: iw, height: split, fill: "#BDBDBD", "fill-opacity": "0.75" }));
+                const cells = el("g", { stroke: "#FFFFFF", "stroke-opacity": "0.2", "stroke-width": 0.75 });
+                for (let c = 1; c < 6; c++) {
+                    const cx = ix + (iw * c) / 6;
+                    cells.append(el("line", { x1: cx, y1: iy, x2: cx, y2: iy + half }));
+                    cells.append(el("line", { x1: cx, y1: iy + half + split, x2: cx, y2: iy + ih }));
+                }
+                for (let r = 1; r < 12; r++) {
+                    const dy = (half * r) / 12;
+                    cells.append(el("line", { x1: ix, y1: iy + dy, x2: ix + iw, y2: iy + dy }));
+                    cells.append(el("line", { x1: ix, y1: iy + half + split + dy, x2: ix + iw, y2: iy + half + split + dy }));
+                }
+                g.append(cells);
+                // A sheen that shows how hard the panel is working.
+                g.append(el("rect", { x: ix, y: iy, width: iw, height: ih, fill: "url(#pp-sheen)", "fill-opacity": out.toFixed(2) }));
+
+                const fx = el("g", { class: "pp-fx" });
+                if (hit && kind === "dirt") {
+                    fx.append(el("rect", { x, y, width: w, height: h, rx: 3, fill: "#9A7440", "fill-opacity": "0.38" }));
+                    [[0.2, 0.15], [0.7, 0.3], [0.4, 0.5], [0.8, 0.7], [0.25, 0.8], [0.55, 0.9], [0.6, 0.12], [0.15, 0.45]].forEach(([fxp, fyp], k) => {
+                        fx.append(el("circle", { cx: x + w * fxp, cy: y + h * fyp, r: (k % 3) + 2, fill: "#B89566", "fill-opacity": "0.55" }));
+                    });
+                } else if (hit && kind === "tree") {
+                    // A tree's shadow: hatched like the other shade, leaving the sunny
+                    // share (1 − shade) as a corner at the bottom right. Its edge runs
+                    // across the panel, scalloped by a row of circles like the edge of
+                    // the leaves, and a few spots of sunlight come through.
+                    const id = `pp-leaf-${micro ? "m" : "s"}`;
+                    const clip = el("clipPath", { id });
+                    const sun = Math.max(0.02, 1 - s);
+                    const a = w * Math.min(1, Math.sqrt(sun * 3));     // the sunny corner's width
+                    const b = Math.min(h, (2 * sun * w * h) / a);      // and height (its area = the sunny share)
+                    const p1 = [x + w, y + h - b], p2 = [x + w - a, y + h];
+                    clip.append(el("polygon", { points: `${x},${y} ${x + w},${y} ${p1[0]},${p1[1]} ${p2[0]},${p2[1]} ${x},${y + h}` }));
+                    const r = w * 0.075;
+                    [0.08, 0.27, 0.46, 0.65, 0.84].forEach((t, k) => {
+                        const big = k % 2 ? 1.25 : 0.95;
+                        clip.append(el("circle", { cx: p1[0] + (p2[0] - p1[0]) * t, cy: p1[1] + (p2[1] - p1[1]) * t, r: r * big }));
+                    });
+                    fx.append(clip);
+                    const leaf = { "clip-path": `url(#${id})` };
+                    fx.append(el("rect", { x, y, width: w, height: h, fill: "url(#pp-shade)", ...leaf }));
+                    fx.append(el("rect", { x, y, width: w, height: h, fill: "url(#pp-hatch)", ...leaf }));
+                    const spots = el("g", leaf);
+                    [[0.28, 0.18, 0.07], [0.7, 0.32, 0.05], [0.45, 0.55, 0.06], [0.18, 0.7, 0.04], [0.8, 0.12, 0.04]].forEach(([fxp, fyp, rp]) => {
+                        spots.append(el("ellipse", { cx: x + w * fxp, cy: y + h * fyp, rx: w * rp * 1.3, ry: w * rp, fill: "#FFFFFF", "fill-opacity": "0.14" }));
+                    });
+                    fx.append(spots);
+                } else if (hit) {
+                    // Shade from the top, covering the share it loses, with a soft edge.
+                    // On black panels a dark shadow wouldn't show, so the shaded part is
+                    // hatched, with a line where the shadow ends.
+                    fx.append(el("rect", { x, y, width: w, height: h * s, rx: 3, fill: "url(#pp-shade)" }));
+                    fx.append(el("rect", { x, y, width: w, height: h * s, rx: 3, fill: "url(#pp-hatch)" }));
+                    if (s < 1) fx.append(el("line", { x1: x, y1: y + h * s, x2: x + w, y2: y + h * s, stroke: "#FFFFFF", "stroke-opacity": "0.35", "stroke-dasharray": "3 3" }));
+                } else if (out < 1) {
+                    // A string panel held back by the weakest one.
+                    fx.append(el("rect", { x, y, width: w, height: h, rx: 3, fill: "#000", "fill-opacity": (0.7 * (1 - out)).toFixed(2) }));
+                }
+                const size = small ? 11 : 13;
+                if (hit) tag(fx, x + w / 2, y + h * 0.5 - (small ? 4 : 0), tab.dataset.label || "", "#FFFFFF", size);
+                else if (out < 1) tag(fx, x + w / 2, y + h * 0.5 - (small ? 4 : 0), "Held back", AMBER, size);
+                tag(fx, x + w / 2, y + h - (small ? 13 : 17), `${Math.round(PANEL_W * out)} W`, out < 1 ? AMBER : "#FFFFFF", size);
+                g.append(fx);
+            }
+
+            function group(x, y, gw, gh, micro, outs, total, tab, small) {
+                const g = el("g", {});
+                const color = micro ? BLUE : "#8A8A8A";
+                const cap = small ? 13 : 15, big = small ? 24 : 32;
+                // Header: the system's name, then its share of full output.
+                g.append(el("text", { x, y: y + cap, fill: "#8A8A8A", "font-size": cap }, micro ? "MX2250 · one input per panel" : "String inverter · panels in series"));
+                const fig = el("text", { class: "pp-fx", x, y: y + cap + 8 + big, fill: micro ? "#FFFFFF" : "#B5B5B5", "font-size": big, "font-weight": 500 }, pct(total));
+                g.append(fig);
+                const headH = cap + 8 + big + (small ? 12 : 18);
+
+                // The inverter is a photo under the middle of the panels, at real
+                // relative size: the string inverter (elements/string-inverter.png,
+                // 359 × 283) is about 1.7× as wide and 2× as tall as the MX2250
+                // (elements/mx2250-unit.png, 209 × 145), as in the owner's size
+                // reference. Both groups leave room for the taller string inverter,
+                // so their panels line up. Its name sits under it.
+                const devScale = (small ? 80 : 128) / 359;
+                const img = micro ? { src: "elements/mx2250-unit.png", w: 209, h: 145 } : { src: "elements/string-inverter.png", w: 359, h: 283 };
+                const devW = img.w * devScale, devH = img.h * devScale;
+                const roomH = 283 * devScale + (small ? 18 : 22);
+                const wireH = small ? 28 : 40;   // space between the panels and the inverters
+                const gapMin = small ? 8 : 16;
+                const avail = gh - headH - wireH - roomH;
+                // Panels keep the real panel's shape (about twice as tall as wide);
+                // when the height is what limits them, the gaps widen a little (up to 1.5×).
+                const pw = Math.min((gw - 3 * gapMin) / 4, Math.max(20, avail) / 2);
+                const ph = pw * 2;
+                const gap = Math.min((gw - 4 * pw) / 3, gapMin * 1.5);
+                const py = y + headH;
+                const bottom = py + ph;
+                const rowW = 4 * pw + 3 * gap;
+                // Bottom-aligned: the MX2250's bottom lines up with the string inverter's.
+                const boxX = x + (rowW - devW) / 2, boxY = bottom + wireH + (283 * devScale - devH);
+                // Where wires meet the unit's body (the photo's bracket is above it
+                // and its cable stub at the right).
+                const upper = boxY + devH * 0.48, lower = boxY + devH * 0.8;
+                const leftX = boxX + devW * 0.03, rightX = boxX + devW * 0.92;
+                const px = (i) => x + i * (pw + gap);
+                const cx = (i) => px(i) + pw / 2;
+
+                const wires = el("g", {});
+                if (micro) {
+                    // Panels 1 and 2 wire into the MX2250's left side, 3 and 4 into its
+                    // right side. The inner panels take the upper slots and the outer
+                    // ones the lower, so no wires cross.
+                    wire(wires, `M${cx(1)} ${bottom} V${upper} H${leftX}`, color, outs[1]);
+                    wire(wires, `M${cx(0)} ${bottom} V${lower} H${leftX}`, color, outs[0]);
+                    wire(wires, `M${cx(2)} ${bottom} V${upper} H${rightX}`, color, outs[2]);
+                    wire(wires, `M${cx(3)} ${bottom} V${lower} H${rightX}`, color, outs[3]);
+                } else {
+                    // In series: a short link across each gap from panel to panel (one
+                    // line, so the dots run along the chain), and one lead from the
+                    // first panel into the middle of the inverter's left side.
+                    const share = outs[0];
+                    const linkY = py + ph * 0.22;
+                    let chain = "";
+                    // Drawn right to left, so the dots flow from the last panel back
+                    // towards the first one and its lead into the inverter.
+                    for (let i = 2; i >= 0; i--) chain += `M${px(i + 1) + 2} ${linkY} H${px(i) + pw - 2} `;
+                    wire(wires, chain.trim(), color, share);
+                    wire(wires, `M${cx(0)} ${bottom} V${boxY + devH * 0.45} H${boxX + devW * 0.02}`, color, share);
+                }
+                g.append(wires);
+                outs.forEach((out, i) => panel(g, px(i), py, pw, ph, out, i, tab, micro, small));
+
+                g.append(el("image", { href: img.src, x: boxX, y: boxY, width: devW, height: devH }));
+                const fs = small ? 11 : 13;
+                g.append(el("text", { x: boxX + devW / 2, y: boxY + devH + fs + (small ? 4 : 6), "text-anchor": "middle", fill: micro ? "#FFFFFF" : "#B5B5B5", "font-size": fs, "font-weight": 500 }, micro ? "MX2250" : "String inverter"));
+                svg.append(g);
+            }
+
+            function draw(animate) {
+                const tab = tabs[current];
+                const s = Number(tab.dataset.shade) || 0;
+                const microOuts = [0, 1, 2, 3].map((i) => (i === HIT ? 1 - s : 1));
+                const stringOuts = microOuts.map(() => 1 - s);
+                const micro = microOuts.reduce((a, b) => a + b, 0) / 4;
+                const string = 1 - s;
+                const w = svg.clientWidth || 1000;
+                const h = svg.clientHeight || 380;
+                const stacked = w < 640;
+
+                svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+                svg.setAttribute("aria-label", `Four panels on an MX2250 make ${pct(micro)} of full output; the same four on a string inverter make ${pct(string)}.`);
+                svg.replaceChildren();
+
+                const defs = el("defs", {});
+                const pv = el("linearGradient", { id: "pp-pv", x1: 0, y1: 0, x2: 0, y2: 1 });
+                pv.append(el("stop", { offset: "0", "stop-color": "#1C1C1E" }), el("stop", { offset: "1", "stop-color": "#0A0A0A" }));
+                const sheen = el("linearGradient", { id: "pp-sheen", x1: 0, y1: 0, x2: 1, y2: 1 });
+                sheen.append(el("stop", { offset: "0", "stop-color": "#FFFFFF", "stop-opacity": "0.16" }), el("stop", { offset: "0.5", "stop-color": "#FFFFFF", "stop-opacity": "0.02" }), el("stop", { offset: "1", "stop-color": "#FFFFFF", "stop-opacity": "0.08" }));
+                const shade = el("linearGradient", { id: "pp-shade", x1: 0, y1: 0, x2: 0, y2: 1 });
+                shade.append(el("stop", { offset: "0", "stop-color": "#000", "stop-opacity": "0.88" }), el("stop", { offset: "0.85", "stop-color": "#000", "stop-opacity": "0.82" }), el("stop", { offset: "1", "stop-color": "#000", "stop-opacity": "0.3" }));
+                const hatch = el("pattern", { id: "pp-hatch", width: 7, height: 7, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
+                hatch.append(el("line", { x1: 0, y1: 0, x2: 0, y2: 7, stroke: "#FFFFFF", "stroke-opacity": "0.16", "stroke-width": 2 }));
+                defs.append(pv, sheen, shade, hatch);
+                svg.append(defs);
+
+                if (stacked) {
+                    const gh = (h - 32) / 2;
+                    group(0, 0, w, gh, true, microOuts, micro, tab, true);
+                    group(0, gh + 32, w, gh, false, stringOuts, string, tab, true);
+                } else {
+                    const gap = Math.min(80, w * 0.06), gw = (w - gap) / 2;
+                    group(0, 0, gw, h, true, microOuts, micro, tab, false);
+                    group(gw + gap, 0, gw, h, false, stringOuts, string, tab, false);
+                }
+                if (animate && !reduced) svg.querySelectorAll(".pp-fx").forEach((n) => n.classList.add("draw"));
+            }
+
+            function select(i, animate = true) {
+                current = i;
+                tabs.forEach((t, j) => {
+                    t.classList.remove("on");
+                    t.setAttribute("aria-selected", String(j === i));
+                });
+                tabs[i].offsetHeight; // restarts the top line's fill animation
+                tabs[i].classList.add("on");
+                draw(animate);
+            }
+
+            let timer = null;
+            let auto = !reduced;
+            function stopAuto() {
+                auto = false;
+                clearInterval(timer);
+                root.classList.remove("auto");
+            }
+            tabs.forEach((t, i) => t.addEventListener("click", () => { stopAuto(); select(i); }));
+
+            root.style.setProperty("--run-ms", RUN_MS + "ms");
+            new IntersectionObserver(([entry]) => {
+                clearInterval(timer);
+                if (!auto) return;
+                if (entry.isIntersecting) {
+                    root.classList.add("auto");
+                    select(current);
+                    timer = setInterval(() => select((current + 1) % tabs.length), RUN_MS);
+                } else {
+                    root.classList.remove("auto");
+                }
+            }, { threshold: 0.35 }).observe(root);
+
+            new ResizeObserver(() => draw(false)).observe(svg);
+            select(0, false);
+        })();
+
+    </script>
+
+    <script>
+        // Desktop: the main buttons (Reserve / Join the Waitlist / Schedule a Visit)
+        // open the product page with its built-in form already open (data-desktop-href,
+        // "?form" there) instead of the separate form page. Phones keep the link to
+        // the form page. Cmd/Ctrl-click still opens the form page itself.
+        (function () {
+            const desktop = window.matchMedia("(min-width: 751px)");
+            document.querySelectorAll("[data-desktop-href]").forEach((link) => link.addEventListener("click", (e) => {
+                if (!desktop.matches || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
+                e.preventDefault();
+                window.location.href = link.dataset.desktopHref;
+            }));
+        })();
+    </script>
+
+    <script>
+        // Phone tabs: on phones each chart's tabs are one swipeable row of names, and
+        // the shown tab's description sits under the row (.pp-run-detail) rather than
+        // inside every tab. It follows the tab's .on class (set by each chart's own
+        // script, by a tap or the auto-advance) and slides the row so the shown tab
+        // is in view. Desktop hides the detail and keeps the descriptions in the tabs.
+        (function () {
+            const phone = window.matchMedia("(max-width: 767px)");
+            document.querySelectorAll(".pp-run-tabs").forEach((row) => {
+                const tabs = [...row.querySelectorAll(".pp-run-tab")];
+                const detail = document.createElement("div");
+                detail.className = "pp-run-detail";
+                detail.setAttribute("aria-hidden", "true");   // the tabs keep their own text for screen readers
+                const lines = tabs.map((tab) => {
+                    const p = document.createElement("p");
+                    p.textContent = tab.querySelector(".pp-run-desc").textContent;
+                    detail.appendChild(p);
+                    return p;
+                });
+                row.after(detail);
+                row.classList.add("has-detail");
+
+                const sync = () => {
+                    const i = Math.max(0, tabs.findIndex((t) => t.classList.contains("on")));
+                    lines.forEach((p, j) => p.classList.toggle("on", j === i));
+                    if (!phone.matches) return;
+                    const tab = tabs[i];
+                    const left = row.scrollLeft + tab.getBoundingClientRect().left - row.getBoundingClientRect().left - parseFloat(getComputedStyle(row).paddingLeft);
+                    row.scrollTo({ left, behavior: "smooth" });
+                };
+                new MutationObserver(sync).observe(row, { subtree: true, attributes: true, attributeFilter: ["class"] });
+                sync();
+            });
+        })();
+    </script>
+
+</body>
+</html>
