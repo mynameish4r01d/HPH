@@ -1,6 +1,7 @@
 // Battery Simulator (HPH Renewable)
-// Pick a battery size (MSU4000 Elite, 4 kWh, plus 0–4 B4000 Elite at 4 kWh each)
-// and the appliances to keep running; it shows how long a full battery lasts.
+// Pick a battery type and size (4 kWh batteries, 4–20 kWh; or 7.5 kWh batteries,
+// 7.5–45 kWh: see FAMILIES) and the appliances to keep running; it shows how long
+// a full battery lasts.
 //
 // Model (same assumptions as the Brownout Backup Simulator, without solar):
 // 90% of the battery is usable, 95% efficiency from the battery to the home,
@@ -8,18 +9,27 @@
 // draws its cool-down power for COOL_H, then its holding power; a non-inverter
 // one runs at its rated power, then at NON_INVERTER_DUTY of it.
 //
-// Two modes (state.mode), from the TSUN data sheet's two AC ports:
-// - "outage": the grid is down and the battery runs the home alone (off-grid
-//   port, MAX_W). Over MAX_W at any moment, it switches off.
-// - "grid": the grid is up and the battery powers the home first (on-grid port,
-//   also MAX_W); anything over MAX_W comes from the grid, which never switches
-//   off. It also shows the grid power the battery replaces at RATE.
+// Two modes (state.mode), from the data sheets' two AC ports:
+// - "outage": the grid is down and the battery runs the home alone. Over the
+//   battery's limit (limit(), from FAMILIES) at any moment, it switches off.
+// - "grid": the grid is up and the battery powers the home first, up to the same
+//   limit; anything over it comes from the grid, which never switches off. It also
+//   shows the grid power the battery replaces at RATE.
 (function () {
     "use strict";
 
-    const UNIT_KWH = 4;          // MSU4000 Elite built in, and each B4000 Elite
-    const MAX_EXTRA = 4;         // up to four B4000 Elite
-    const MAX_W = 2500;          // MSU4000 Elite AC output, on-grid and off-grid ports
+    // Two battery types (state.family, the "4 kWh / 7.5 kWh batteries" switch), shown
+    // without product names at the owner's request:
+    // - "4": the MSU4000 Elite (4 kWh built in) plus 0–4 B4000 Elite; 2,500 W out on both
+    //   AC ports, ≤10 ms switch-over (TSUN data sheet).
+    // - "7.5": the SigenStor Neo with Sigen Battery 8.0 modules (7.52 kWh, shown as 7.5),
+    //   1–6 per controller. Each module gives up to 4,800 W and the 12 kW controller caps
+    //   it at 12,000 W, so the limit grows with the first batteries; 0 ms switch-over
+    //   (Sigenergy data sheets).
+    const FAMILIES = {
+        "4":   { unit: 4,    shown: 4,   sizes: 5, maxW: () => 2500, switchMs: "≤10" },
+        "7.5": { unit: 7.52, shown: 7.5, sizes: 6, maxW: (n) => Math.min(12000, 4800 * n), switchMs: "0" },
+    };
     const RATE = 16;             // ₱ per kWh from the grid, the Savings Calculator's default
     const USABLE = 0.9;
     const EFFICIENCY = 0.95;
@@ -84,6 +94,7 @@
         tvSize: "43",
         preset: "evening",
         mode: /[?&]mode=grid/.test(location.search) ? "grid" : "outage",
+        family: "4",
     };
     Object.assign(state.qty, PRESETS.evening.qty);
 
@@ -107,10 +118,17 @@
 
     // ---------------------------------------------------------------- model
 
-    const kwhFor = (extra) => UNIT_KWH * (1 + extra);
+    const fam = () => FAMILIES[state.family];
+    const maxExtra = () => fam().sizes - 1;
+    const kwhFor = (extra) => fam().unit * (1 + extra);            // real capacity, for the model
+    const fmtKwh = (x) => (Number.isInteger(x) ? String(x) : x.toFixed(1));
+    const kwhLabel = (extra) => fmtKwh(fam().shown * (1 + extra)); // what the page shows
+    const unitLabel = () => fmtKwh(fam().shown);
+    const limitFor = (extra) => fam().maxW(extra + 1);             // most it can power at once
+    const limit = () => limitFor(state.extra);
     // Shown without product names, at the owner's request ("4 kWh battery").
-    const WORDS = ["one", "two", "three", "four", "five"];
-    const sizeName = (extra) => (extra ? `${WORDS[extra]} 4 kWh batteries` : "one 4 kWh battery");
+    const WORDS = ["one", "two", "three", "four", "five", "six"];
+    const sizeName = (extra) => (extra ? `${WORDS[extra]} ${unitLabel()} kWh batteries` : `one ${unitLabel()} kWh battery`);
 
     // Watts of one appliance at time t (hours into the brownout).
     function wattsOf(a, t) {
@@ -125,8 +143,8 @@
     const loadAt = (t) => ITEMS.reduce((sum, a) => sum + state.qty[a.id] * wattsOf(a, t), 0);
     const peakLoad = () => loadAt(0);              // cool-down is the highest draw
     const steadyLoad = () => loadAt(COOL_H + 1);
-    // Only an outage switches off over MAX_W; on the grid, the grid covers the rest.
-    const isOver = () => state.mode === "outage" && peakLoad() > MAX_W;
+    // Only an outage switches off over the limit; on the grid, the grid covers the rest.
+    const isOver = (extra = state.extra) => state.mode === "outage" && peakLoad() > limitFor(extra);
 
     // The highest draw with some settings changed (for the over-limit suggestion).
     function peakWith(change) {
@@ -138,11 +156,17 @@
         state.qty.aircon = saved.aircon;
         return p;
     }
-    // A way back under MAX_W: fewer aircons, a smaller one, or less of everything else.
+    // A way back under the limit: a bigger size where that raises the limit (7.5 kWh
+    // batteries), fewer aircons, a smaller one, or less of everything else.
     function fitHint() {
+        const MAX_W = limit();
         const n = state.qty.aircon;
+        let bigger = "";
+        for (let x = state.extra + 1; x <= maxExtra(); x++) {
+            if (peakLoad() <= limitFor(x)) { bigger = `pick ${kwhLabel(x)} kWh, which can power up to ${num(limitFor(x))} W`; break; }
+        }
         if (n > 0) {
-            const tips = [];
+            const tips = bigger ? [bigger] : [];
             for (let k = n - 1; k >= 1; k--) {
                 if (peakWith({ aircon: k }) <= MAX_W) { tips.push(`run ${k} aircon${k > 1 ? "s" : ""} instead of ${n}`); break; }
             }
@@ -153,11 +177,12 @@
             if (tips.length) return `To fit, ${tips.join(", or ")}.`;
             if (peakWith({ aircon: 0 }) <= MAX_W) return "To fit, turn the aircon off during the brownout.";
         }
+        if (bigger) return `To fit, ${bigger}, or keep fewer appliances running at once.`;
         return "To fit, keep fewer appliances running at once.";
     }
 
     // Hours until the battery is empty (capped at MAX_H), with a sample every step.
-    // In grid mode the battery gives at most MAX_W and gridWh adds up the rest.
+    // In grid mode the battery gives at most its limit and gridWh adds up the rest.
     function simulate(extra) {
         const capWh = kwhFor(extra) * 1000 * USABLE;
         let e = capWh, t = 0, gridWh = 0;
@@ -165,7 +190,7 @@
         if (loadAt(0) <= 0) return { hours: Infinity, pts: [[0, 1], [MAX_H, 1]], gridWh: 0 };
         while (t < MAX_H) {
             const load = loadAt(t + STEP_H / 2);
-            const fromBattery = state.mode === "grid" ? Math.min(load, MAX_W) : load;
+            const fromBattery = state.mode === "grid" ? Math.min(load, limitFor(extra)) : load;
             const need = (fromBattery / EFFICIENCY) * STEP_H;
             const part = need >= e ? e / need : 1;
             gridWh += (load - fromBattery) * STEP_H * part;
@@ -217,32 +242,87 @@
         });
     });
 
+    // Battery type switch (.bs-family buttons in the page). Switching keeps the size
+    // closest in kWh to the one picked before.
+    const familyBtns = [...document.querySelectorAll(".bs-family [data-family]")];
+    function setFamily(key) {
+        if (key === state.family) return;
+        const before = fam().shown * (state.extra + 1);
+        state.family = key;
+        let best = 0;
+        for (let x = 1; x <= maxExtra(); x++) {
+            if (Math.abs(fam().shown * (x + 1) - before) < Math.abs(fam().shown * (best + 1) - before)) best = x;
+        }
+        state.extra = best;
+        buildSizes();
+        update();
+    }
+    familyBtns.forEach((b, i) => {
+        b.addEventListener("click", () => setFamily(b.dataset.family));
+        b.addEventListener("keydown", (e) => {
+            const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+            if (!step) return;
+            e.preventDefault();
+            const next = familyBtns[(i + step + familyBtns.length) % familyBtns.length];
+            setFamily(next.dataset.family);
+            next.focus();
+        });
+    });
+
+    // Size tiles and the results card's compare bars, rebuilt when the type changes.
     const sizesBox = $("[data-sizes]");
     const sizeBtns = [];
-    for (let extra = 0; extra <= MAX_EXTRA; extra++) {
+    const compareBox = $("[data-compare]");
+    const bars = [];
+    function buildSizes() {
+    sizesBox.replaceChildren();
+    sizeBtns.length = 0;
+    sizesBox.style.setProperty("--cols", fam().sizes);
+    sizesBox.dataset.cols = fam().sizes;
+    // In the 4 kWh type the head unit is itself the first battery; in the 7.5 kWh type
+    // the controller sits on top of the batteries.
+    const firstIsHead = state.family === "4";
+    for (let extra = 0; extra <= maxExtra(); extra++) {
         const b = h("button", "bs-size");
         b.type = "button";
         b.setAttribute("role", "radio");
         const glyph = h("span", "bs-glyph");
         glyph.setAttribute("aria-hidden", "true");
         glyph.append(h("i", "head"));
-        for (let i = 0; i < extra; i++) glyph.append(h("i"));
-        const kwh = h("span", "bs-size-kwh", String(kwhFor(extra)));
+        for (let i = 0; i < extra + (firstIsHead ? 0 : 1); i++) glyph.append(h("i"));
+        const kwh = h("span", "bs-size-kwh", kwhLabel(extra));
         kwh.append(h("small", null, "kWh"));
-        b.append(glyph, kwh, h("span", "bs-size-name", extra ? `${extra + 1} × 4 kWh batteries` : "4 kWh battery"));
-        b.setAttribute("aria-label", `${kwhFor(extra)} kWh, ${sizeName(extra)}`);
+        b.append(glyph, kwh, h("span", "bs-size-name", extra ? `${extra + 1} × ${unitLabel()} kWh batteries` : `${unitLabel()} kWh battery`));
+        b.setAttribute("aria-label", `${kwhLabel(extra)} kWh, ${sizeName(extra)}`);
         b.addEventListener("click", () => { state.extra = extra; update(); });
         b.addEventListener("keydown", (e) => {
             const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
             if (!step) return;
             e.preventDefault();
-            state.extra = Math.min(MAX_EXTRA, Math.max(0, state.extra + step));
+            state.extra = Math.min(maxExtra(), Math.max(0, state.extra + step));
             update();
             sizeBtns[state.extra].focus();
         });
         sizeBtns.push(b);
         sizesBox.append(b);
     }
+
+    compareBox.replaceChildren();
+    bars.length = 0;
+    for (let extra = 0; extra <= maxExtra(); extra++) {
+        const b = h("button", "bs-bar");
+        b.type = "button";
+        const track = h("span", "bs-bar-track");
+        const fill = h("span", "bs-bar-fill");
+        track.append(fill);
+        const val = h("span", "bs-bar-val");
+        b.append(h("span", null, `${kwhLabel(extra)} kWh`), track, val);
+        b.addEventListener("click", () => { state.extra = extra; update(); });
+        bars.push({ b, fill, val });
+        compareBox.append(b);
+    }
+    }
+    buildSizes();
 
     const presetBox = $("[data-presets]");
     const presetBtns = {};
@@ -334,21 +414,6 @@
         appBox.append(ul);
     });
 
-    const compareBox = $("[data-compare]");
-    const bars = [];
-    for (let extra = 0; extra <= MAX_EXTRA; extra++) {
-        const b = h("button", "bs-bar");
-        b.type = "button";
-        const track = h("span", "bs-bar-track");
-        const fill = h("span", "bs-bar-fill");
-        track.append(fill);
-        const val = h("span", "bs-bar-val");
-        b.append(h("span", null, `${kwhFor(extra)} kWh`), track, val);
-        b.addEventListener("click", () => { state.extra = extra; update(); });
-        bars.push({ b, fill, val });
-        compareBox.append(b);
-    }
-
     // ----------------------------------------------------------------- chart
 
     const svg = $("[data-chart]");
@@ -389,7 +454,7 @@
         }
 
         if (over) {
-            svg.append(el("text", { x: (x0 + x1) / 2, y: (top + bottom) / 2 + 6, "text-anchor": "middle", fill: "#FF453A", "font-size": 16, "font-weight": 500 }, "Over the 2,500 W limit on every battery size"));
+            svg.append(el("text", { x: (x0 + x1) / 2, y: (top + bottom) / 2 + 6, "text-anchor": "middle", fill: "#FF453A", "font-size": 16, "font-weight": 500 }, `Over the ${num(limit())} W limit${state.family === "4" ? " on every battery size" : ""}`));
             return;
         }
 
@@ -421,10 +486,12 @@
         const steady = steadyLoad();
         const grid = state.mode === "grid";
         const over = isOver();
+        const MAX_W = limit();
         const topUp = grid && peak > MAX_W;    // the grid adds what the battery can't
-        const results = Array.from({ length: MAX_EXTRA + 1 }, (_, x) => simulate(x));
+        const results = Array.from({ length: fam().sizes }, (_, x) => simulate(x));
         const result = results[state.extra];
         const kwh = kwhFor(state.extra);
+        const shown = kwhLabel(state.extra);
 
         modeBtns.forEach((b) => {
             const on = b.dataset.mode === state.mode;
@@ -432,6 +499,16 @@
             b.tabIndex = on ? 0 : -1;
         });
         document.body.dataset.mode = state.mode;
+        familyBtns.forEach((b) => {
+            const on = b.dataset.family === state.family;
+            b.setAttribute("aria-checked", String(on));
+            b.tabIndex = on ? 0 : -1;
+        });
+        out("size-sub", state.family === "4"
+            ? "Start with one 4 kWh battery and stack up to four more, 4 kWh each, for 20 kWh. More batteries make it last longer, but every size can power up to 2,500 W at once."
+            : "Start with one 7.5 kWh battery and stack up to six, for 45 kWh. Each battery adds up to 4,800 W of power, up to 12,000 W in all, and it switches to backup in 0\u00a0ms.");
+        out("mode-outage-desc", `The grid is down. The battery runs your home on its own, up to ${num(MAX_W)} W at once.`);
+        out("mode-grid-desc", `The grid is on. The battery powers your home first, up to ${num(MAX_W)} W, and the grid covers the rest.`);
         sizeBtns.forEach((b, i) => b.setAttribute("aria-checked", String(i === state.extra)));
         sizeBtns.forEach((b, i) => { b.tabIndex = i === state.extra ? 0 : -1; });
         clearBtn.disabled = ITEMS.every((a) => state.qty[a.id] === 0);
@@ -465,7 +542,9 @@
         if (over) {
             out("label", "Over the backup limit");
             big.textContent = `${num(peak)} W`;
-            out("sub", `That's ${num(peak - MAX_W)} W more than the 2,500 W the battery can power at once, so it would switch off. More batteries make it last longer but don't raise this limit, which is the same for every size. ${fitHint()}`);
+            out("sub", state.family === "4"
+                ? `That's ${num(peak - MAX_W)} W more than the 2,500 W the battery can power at once, so it would switch off. More batteries make it last longer but don't raise this limit, which is the same for every size. ${fitHint()}`
+                : `That's ${num(peak - MAX_W)} W more than the ${num(MAX_W)} W that ${shown} kWh can power at once, so it would switch off. Each 7.5 kWh battery adds up to 4,800 W of power, up to 12,000 W in all. ${fitHint()}`);
         } else if (peak <= 0) {
             out("label", grid ? "The battery runs your home for" : "Your home stays powered for");
             big.textContent = "—";
@@ -475,27 +554,27 @@
             let sub;
             if (grid) {
                 out("label", "The battery runs your home for");
-                sub = `On ${kwh} kWh, from a full battery, before your home goes back to grid power.`;
+                sub = `On ${shown} kWh, from a full battery, before your home goes back to grid power.`;
                 if (topUp) {
                     const rest = steady > MAX_W && steady < peak
                         ? `the other ${num(peak - MAX_W)} W at first and ${num(Math.round(steady - MAX_W))} W after the aircon cools the room`
                         : `the other ${num(peak - MAX_W)} W${steady <= MAX_W ? " while the aircon cools the room" : ""}`;
-                    sub += ` The battery gives up to 2,500 W, and the grid adds ${rest}, so nothing switches off.`;
+                    sub += ` The battery gives up to ${num(MAX_W)} W, and the grid adds ${rest}, so nothing switches off.`;
                 }
                 else sub += " The grid is still there if you need more.";
             } else {
                 out("label", "Your home stays powered for");
-                const next = state.extra < MAX_EXTRA ? results[state.extra + 1].hours : null;
-                sub = `On ${kwh} kWh (${sizeName(state.extra)}), from a full battery.`;
+                const next = state.extra < maxExtra() ? results[state.extra + 1].hours : null;
+                sub = `On ${shown} kWh (${sizeName(state.extra)}), from a full battery.`;
                 if (next != null && isFinite(result.hours) && result.hours < MAX_H) {
-                    sub += ` Another 4 kWh battery makes it ${fmtHours(next).replace("Over", "over")}.`;
+                    sub += ` Another ${unitLabel()} kWh battery makes it ${fmtHours(next).replace("Over", "over")}.`;
                 }
             }
             out("sub", sub);
         }
 
         out("peak", `${num(peak)} W`);
-        out("limit-text", grid ? " of 2,500 W the battery can give" : " of 2,500 W backup output");
+        out("limit-text", grid ? ` of ${num(MAX_W)} W the battery can give` : ` of ${num(MAX_W)} W backup output`);
         const share = peak / MAX_W;
         meter.querySelector("span").style.width = `${Math.min(100, share * 100)}%`;
         meter.classList.toggle("warn", !over && share > 0.8);
@@ -512,25 +591,29 @@
             out("fact-unit", "");
         } else {
             out("fact-label", "Switch-over");
-            out("fact-value", "≤10");
+            out("fact-value", fam().switchMs);
             out("fact-unit", "ms");
         }
         out("avg", num(Math.round(steady)));
         out("usable", num(kwh * USABLE, 1));
 
-        const longest = Math.max(...results.map((r) => (isFinite(r.hours) ? Math.min(r.hours, MAX_H) : MAX_H)));
+        // Each size is checked against its own limit (they differ for 7.5 kWh batteries).
+        const capped = (r) => (isFinite(r.hours) ? Math.min(r.hours, MAX_H) : MAX_H);
+        const fits = results.map((r, i) => !isOver(i));
+        const longest = Math.max(1e-9, ...results.filter((r, i) => fits[i]).map(capped));
         bars.forEach(({ b, fill, val }, i) => {
             const r = results[i];
-            const hrs = isFinite(r.hours) ? Math.min(r.hours, MAX_H) : MAX_H;
             b.classList.toggle("on", i === state.extra);
             b.setAttribute("aria-pressed", String(i === state.extra));
-            fill.style.width = over || peak <= 0 ? "0%" : `${(hrs / longest) * 100}%`;
-            val.textContent = over ? "—" : peak <= 0 ? "" : fmtHours(r.hours, true);
-            b.setAttribute("aria-label", `${kwhFor(i)} kWh: ${over ? "over the backup limit" : fmtHours(r.hours)}`);
+            fill.style.width = !fits[i] || peak <= 0 ? "0%" : `${(capped(r) / longest) * 100}%`;
+            val.textContent = !fits[i] ? (state.family === "4" ? "—" : "Over limit") : peak <= 0 ? "" : fmtHours(r.hours, true);
+            b.setAttribute("aria-label", `${kwhLabel(i)} kWh: ${!fits[i] ? "over the backup limit" : fmtHours(r.hours)}`);
         });
 
-        out("compare-title", over ? "Every size has the same 2,500 W limit" : "Same appliances, every size");
-        out("dock-label", `${kwh} kWh battery · ${grid ? "grid-tie" : "power outage"}`);
+        out("compare-title", !fits.some(Boolean)
+            ? (state.family === "4" ? "Every size has the same 2,500 W limit" : "Over the limit on every size")
+            : "Same appliances, every size");
+        out("dock-label", `${shown} kWh battery · ${grid ? "grid-tie" : "power outage"}`);
         $('[data-out="dock-value"]').textContent = over ? "Over the backup limit" : peak <= 0 ? "Add appliances" : fmtHours(result.hours);
         dock.classList.toggle("over", over);
 
