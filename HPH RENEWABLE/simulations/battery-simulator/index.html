@@ -1,0 +1,1105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Pick a battery from 4 kWh to 20 kWh and the appliances you want to keep running, from inverter aircons to TVs, and see how long your home stays powered in a brownout.">
+    <title>Battery Simulator | HPH Renewable</title>
+    <link rel="icon" type="image/x-icon" href="../../global-elements/favicon.png">
+
+    <!-- The site's nav and phone menu (copied from the MSU4000 Elite landing page). -->
+    <link rel="stylesheet" href="styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,1,0" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap" rel="stylesheet">
+    <script defer src="../../app.js"></script>
+    <script defer src="battery.js"></script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+
+    <style>
+        /* Battery Simulator: the landing pages' look (Inter Tight, --ink/--muted/--paper,
+           big white space, a black results card like their black band). All bs-* classes. */
+        :root {
+            --ink: #0A0A0A;
+            --muted: #6B6B6B;
+            --paper: #FFFFFF;
+            --line: #E5E5E5;
+            --soft: #F5F5F5;
+            --outline: #CFCFCF;
+            --blue: #2F8CFF;
+            --amber: #FFB020;
+            --red: #FF453A;
+            --gutter: 5%;
+            --sans: "Inter Tight", "Helvetica Neue", Helvetica, Arial, sans-serif;
+            --mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, monospace;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --ink: #EBEBEB;
+                --muted: #9E9E9E;
+                --paper: #0C0C0C;
+                --line: #2A2A2A;
+                --soft: #161616;
+                --outline: #4A4A4A;
+            }
+        }
+
+        /* Hide-on-scroll nav (same as the landing pages). */
+        .desktop .nav-bar,
+        .desktop .top-blur,
+        .mobile .mobile-nav {
+            transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1), background-color 0.3s ease;
+        }
+        body.nav-hidden .desktop .nav-bar,
+        body.nav-hidden .mobile .mobile-nav { transform: translateY(-100%); }
+        body.nav-hidden .desktop .top-blur { transform: translateY(-300px); }
+        @media (prefers-reduced-motion: reduce) {
+            .desktop .nav-bar, .desktop .top-blur, .mobile .mobile-nav { transition: none; }
+        }
+
+        *, *::before, *::after { box-sizing: border-box; }
+        html, body { margin: 0; padding: 0; }
+        body {
+            background: var(--paper);
+            color: var(--ink);
+            font-family: var(--sans);
+            -webkit-font-smoothing: antialiased;
+            overflow-x: hidden;
+        }
+        :where(.bs-page) :where(button:not(.material-symbols-rounded), select) { font-family: var(--sans); color: inherit; }
+
+        /* ---------- Hero ---------- */
+        .bs-hero {
+            min-height: 72vh;
+            min-height: 72svh;
+            padding: 25vh var(--gutter) 96px;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+        }
+        .bs-eyebrow { margin: 0; font-size: 14px; letter-spacing: 0.02em; }
+        .bs-headline {
+            margin: 12px 0 56px;
+            font-size: clamp(48px, 8vw, 140px);
+            font-weight: 600;
+            letter-spacing: -0.04em;
+            line-height: 0.95;
+        }
+        .bs-info {
+            display: grid;
+            grid-template-columns: repeat(12, minmax(0, 1fr));
+            column-gap: 20px;
+            align-items: start;
+        }
+        .bs-info-a { grid-column: 1 / 3; }
+        .bs-info-b { grid-column: 3 / 7; max-width: 460px; }
+        .bs-info p {
+            margin: 0;
+            font-size: 15px;
+            font-weight: 500;
+            line-height: 1.3;
+            text-wrap: pretty;
+            color: var(--muted);
+        }
+        .bs-info .bs-info-label { color: var(--ink); }
+        .bs-links {
+            grid-column: 7 / 13;
+            justify-self: end;
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+        }
+        .bs-btn, .bs-btn-line {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 140px;
+            height: 34px;
+            padding: 0 26px;
+            border-radius: 4px;
+            font-family: "Inter", var(--sans);
+            font-size: 13px;
+            font-weight: 500;
+            white-space: nowrap;
+        }
+        .bs-btn { background: var(--ink); color: var(--paper); transition: opacity 0.2s ease; }
+        .bs-btn:hover { opacity: 0.7; }
+        .bs-btn-line { border: 1px solid var(--outline); color: var(--ink); transition: border-color 0.2s ease; }
+        .bs-btn-line:hover { border-color: var(--ink); }
+        .bs-btn:focus-visible, .bs-btn-line:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+        .rise { opacity: 0; transform: translateY(12px); animation: rise 600ms cubic-bezier(0.2, 0.7, 0.2, 1) forwards; }
+        .rise-2 { animation-delay: 100ms; }
+        .rise-3 { animation-delay: 200ms; }
+        .rise-4 { animation-delay: 300ms; }
+        @keyframes rise { to { opacity: 1; transform: none; } }
+        @media (prefers-reduced-motion: reduce) { .rise { opacity: 1; transform: none; animation: none; } }
+
+        /* ---------- Simulator: controls (left) and results card (right, sticky) ---------- */
+        .bs-sim {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(400px, 40%);
+            gap: clamp(40px, 5vw, 96px);
+            padding: 0 var(--gutter) 160px;
+            scroll-margin-top: 80px;
+        }
+        .bs-controls { min-width: 0; }
+
+        .bs-step { margin: 0 0 120px; }
+        .bs-step:last-child { margin-bottom: 0; }
+        .bs-step-head {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px 24px;
+            padding-top: 20px;
+            border-top: 1px solid var(--ink);
+            margin-bottom: 40px;
+        }
+        .bs-step-num { display: block; font-family: var(--mono); font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+        .bs-h2 {
+            margin: 0;
+            font-size: clamp(28px, 2.8vw, 40px);
+            font-weight: 600;
+            letter-spacing: -0.03em;
+            line-height: 1.05;
+        }
+        .bs-sub { margin: 12px 0 0; max-width: 520px; font-size: 15px; line-height: 1.45; color: var(--muted); }
+
+        /* Battery sizes: five tiles, each with a small drawing of the stack. */
+        .bs-sizes {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 12px;
+        }
+        .bs-size {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 18px;
+            padding: 20px 18px 18px;
+            border: 1px solid var(--line);
+            border-radius: 4px;
+            background: none;
+            text-align: left;
+            cursor: pointer;
+            transition: border-color 0.2s ease, background-color 0.2s ease;
+        }
+        .bs-size:hover { border-color: var(--outline); }
+        .bs-size[aria-checked="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+        .bs-size:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+        .bs-glyph {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            width: 34px;
+            height: 76px;
+            justify-content: flex-end;
+        }
+        .bs-glyph i { display: block; height: 10px; border-radius: 2px; background: var(--outline); }
+        .bs-glyph i.head { height: 18px; background: var(--ink); }
+        .bs-size-kwh { font-size: clamp(26px, 2.4vw, 36px); font-weight: 500; letter-spacing: -0.03em; line-height: 1; }
+        .bs-size-kwh small { margin-left: 0.15em; font-size: 0.45em; letter-spacing: 0; }
+        .bs-size-name { margin-top: -10px; font-size: 13px; line-height: 1.3; color: var(--muted); }
+
+        /* Presets */
+        .bs-presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 48px; }
+        .bs-preset {
+            height: 32px;
+            padding: 0 14px;
+            border: 1px solid var(--outline);
+            border-radius: 4px;
+            background: none;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+        }
+        .bs-preset:hover { border-color: var(--ink); }
+        .bs-preset.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+        .bs-preset:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+        /* Appliance rows: icon, name and watts, options, then a ( − n + ) stepper. */
+        .bs-group { margin: 0 0 8px; padding: 32px 0 10px; font-size: 13px; font-weight: 500; color: var(--muted); }
+        .bs-group:first-child { padding-top: 0; }
+        .bs-list { list-style: none; margin: 0; padding: 0; }
+        .bs-row {
+            display: grid;
+            grid-template-columns: 40px minmax(0, 1fr) auto auto;
+            align-items: center;
+            gap: 16px;
+            padding: 16px 0;
+            border-bottom: 1px solid var(--line);
+        }
+        .bs-row:first-child { border-top: 1px solid var(--line); }
+        .bs-icon {
+            display: grid;
+            place-items: center;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: var(--soft);
+            font-size: 22px;
+            color: var(--muted);
+            transition: background-color 0.2s ease, color 0.2s ease;
+        }
+        .bs-row.on .bs-icon { background: var(--ink); color: var(--paper); }
+        .bs-name { display: block; font-size: 17px; font-weight: 500; }
+        .bs-watts { display: block; margin-top: 3px; font-size: 13px; line-height: 1.35; color: var(--muted); font-variant-numeric: tabular-nums; }
+        .bs-opts { display: flex; gap: 8px; }
+        .bs-select {
+            height: 34px;
+            padding: 0 30px 0 12px;
+            border: 1px solid var(--outline);
+            border-radius: 4px;
+            background: var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238A8A8A' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 11px center;
+            font-size: 13px;
+            font-weight: 500;
+            appearance: none;
+            -webkit-appearance: none;
+            cursor: pointer;
+        }
+        .bs-select:hover { border-color: var(--ink); }
+        .bs-select:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+        .bs-stepper {
+            display: inline-flex;
+            align-items: center;
+            height: 36px;
+            border: 1px solid var(--outline);
+            border-radius: 999px;
+        }
+        .bs-stepper button {
+            display: grid;
+            color: inherit;
+            place-items: center;
+            width: 36px;
+            height: 34px;
+            border: 0;
+            background: none;
+            cursor: pointer;
+            font-size: 18px;
+            border-radius: 999px;
+        }
+        .bs-stepper button:disabled { opacity: 0.3; cursor: default; }
+        .bs-stepper button:not(:disabled):hover { background: var(--soft); }
+        .bs-stepper button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+        .bs-stepper output { min-width: 22px; text-align: center; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+        /* ---------- Results card (black, like the landing pages' band) ---------- */
+        .bs-results {
+            position: sticky;
+            top: 96px;
+            align-self: start;
+            padding: 40px 36px 32px;
+            border-radius: 4px;
+            background: #000;
+            color: #FFF;
+            scroll-margin-top: 80px;
+        }
+        .bs-r-label { margin: 0; font-size: 15px; font-weight: 500; color: #8A8A8A; }
+        .bs-r-value {
+            margin: 10px 0 0;
+            font-size: clamp(48px, 5vw, 80px);
+            font-weight: 500;
+            letter-spacing: -0.03em;
+            line-height: 1;
+            font-variant-numeric: tabular-nums;
+        }
+        .bs-r-value small { margin: 0 0.25em 0 0.12em; font-size: 0.45em; letter-spacing: 0; }
+        .bs-r-value small:last-child { margin-right: 0; }
+        .bs-r-sub { margin: 14px 0 0; min-height: 2.9em; font-size: 15px; line-height: 1.45; color: #B5B5B5; text-wrap: pretty; }
+        .bs-results.over .bs-r-value { color: var(--red); }
+
+        .bs-load { margin-top: 28px; }
+        .bs-load-text { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: #8A8A8A; font-variant-numeric: tabular-nums; }
+        .bs-load-text strong { color: #FFF; font-weight: 500; }
+        .bs-meter { position: relative; height: 4px; margin-top: 10px; border-radius: 2px; background: #2A2A2A; overflow: hidden; }
+        .bs-meter span { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 2px; background: #FFF; transition: width 0.35s ease, background-color 0.3s ease; }
+        .bs-meter.warn span { background: var(--amber); }
+        .bs-meter.over span { background: var(--red); }
+
+        .bs-chart { display: block; width: 100%; height: 210px; margin: 32px 0 8px; overflow: visible; }
+        .bs-chart text { font-family: var(--sans); }
+        .bs-chart .bs-line.draw { animation: bs-draw 0.9s cubic-bezier(0.4, 0, 0.2, 1) both; }
+        .bs-chart .bs-area.draw, .bs-chart .bs-end.draw { animation: bs-fade 0.5s ease 0.55s both; }
+        @keyframes bs-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+        @keyframes bs-fade { from { opacity: 0; } to { opacity: 1; } }
+        @media (prefers-reduced-motion: reduce) {
+            .bs-chart .draw { animation: none !important; }
+            .bs-meter span { transition: none; }
+        }
+
+        .bs-compare { margin-top: 28px; padding-top: 20px; border-top: 1px solid #2A2A2A; }
+        .bs-compare-title { margin: 0 0 12px; font-size: 13px; color: #8A8A8A; }
+        .bs-bar {
+            display: grid;
+            grid-template-columns: 56px minmax(0, 1fr) 84px;
+            align-items: center;
+            gap: 12px;
+            width: 100%;
+            padding: 6px 0;
+            border: 0;
+            background: none;
+            color: #8A8A8A;
+            font-size: 13px;
+            text-align: left;
+            cursor: pointer;
+            font-variant-numeric: tabular-nums;
+        }
+        .bs-bar:hover { color: #D0D0D0; }
+        .bs-bar.on { color: #FFF; }
+        .bs-bar:focus-visible { outline: 2px solid #FFF; outline-offset: 2px; }
+        .bs-bar-track { height: 6px; border-radius: 3px; background: #1C1C1C; overflow: hidden; }
+        .bs-bar-fill { display: block; height: 100%; width: 0; border-radius: 3px; background: #4A4A4A; transition: width 0.4s ease, background-color 0.3s ease; }
+        .bs-bar.on .bs-bar-fill { background: var(--blue); }
+        .bs-bar-val { text-align: right; }
+        @media (prefers-reduced-motion: reduce) { .bs-bar-fill { transition: none; } }
+
+        .bs-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 28px 0 0; padding-top: 20px; border-top: 1px solid #2A2A2A; }
+        .bs-facts div { display: flex; flex-direction: column-reverse; gap: 4px; }
+        .bs-facts dt { font-size: 12px; color: #8A8A8A; }
+        .bs-facts dd { margin: 0; font-size: 20px; font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+        .bs-facts dd small { margin-left: 0.15em; font-size: 0.6em; letter-spacing: 0; }
+
+        /* ---------- Call to action and notes ---------- */
+        .bs-cta {
+            padding: 140px var(--gutter) 120px;
+            border-top: 1px solid var(--line);
+            text-align: center;
+        }
+        .bs-cta .bs-h2 { font-size: clamp(32px, 4vw, 56px); }
+        .bs-cta p { margin: 20px auto 0; max-width: 560px; font-size: 17px; line-height: 1.45; color: var(--muted); }
+        .bs-cta-links { display: inline-grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 40px; }
+        .bs-cta-links .bs-btn, .bs-cta-links .bs-btn-line { height: 44px; font-size: 14px; }
+        .bs-cta .bs-note { max-width: 820px; margin-top: 96px; font-size: 13px; line-height: 1.55; text-align: left; }
+
+        /* ---------- Phones: a summary bar pinned to the bottom ---------- */
+        .bs-dock { display: none; }
+
+        @media (max-width: 1100px) {
+            .bs-sim { grid-template-columns: minmax(0, 1fr) minmax(340px, 44%); }
+            .bs-sizes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            .bs-row { grid-template-columns: 40px minmax(0, 1fr) auto; }
+            .bs-opts { grid-column: 2 / 3; grid-row: 2; }
+            .bs-stepper { grid-column: 3; grid-row: 1; }
+        }
+
+        @media (max-width: 767px) {
+            :root { --gutter: 20px; }
+            .bs-hero { min-height: 0; padding: 22vh var(--gutter) 72px; }
+            .bs-headline { margin: 8px 0 40px; font-size: 44px; }
+            .bs-info { grid-template-columns: 1fr; row-gap: 12px; }
+            .bs-info-a, .bs-info-b, .bs-links { grid-column: 1 / -1; }
+            .bs-links { justify-self: stretch; margin-top: 40px; }
+            .bs-links a { height: 44px; min-width: 0; }
+
+            .bs-sim { grid-template-columns: 1fr; gap: 96px; padding-bottom: 96px; }
+            .bs-step { margin-bottom: 96px; }
+            .bs-sizes { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+            .bs-size { align-items: center; gap: 12px; padding: 14px 4px 12px; text-align: center; }
+            .bs-size-kwh { font-size: 22px; }
+            .bs-size-kwh small { display: block; margin: 4px 0 0; font-size: 12px; }
+            .bs-size-name { display: none; }
+            .bs-glyph { width: 26px; height: 62px; }
+            .bs-glyph i { height: 8px; }
+            .bs-glyph i.head { height: 14px; }
+
+            .bs-row { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px; }
+            .bs-icon { width: 36px; height: 36px; font-size: 20px; }
+            .bs-name { font-size: 16px; }
+            .bs-opts { grid-column: 2 / -1; }
+
+            .bs-results { position: static; padding: 32px 22px 24px; }
+            .bs-bar { grid-template-columns: 48px minmax(0, 1fr) 76px; }
+            .bs-facts dd { font-size: 17px; }
+
+            .bs-cta { padding: 96px var(--gutter) 120px; }
+            .bs-cta-links { display: grid; grid-template-columns: 1fr; }
+            .bs-cta .bs-note { margin-top: 64px; }
+
+            .bs-dock {
+                position: fixed;
+                left: 12px;
+                right: 12px;
+                bottom: calc(12px + env(safe-area-inset-bottom));
+                z-index: 50;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                padding: 10px 10px 10px 18px;
+                border: 0;
+                border-radius: 4px;
+                background: #000;
+                color: #FFF;
+                font-family: var(--sans);
+                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+                text-align: left;
+                cursor: pointer;
+                transform: translateY(calc(100% + 24px));
+                transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
+            }
+            .bs-dock.show { transform: none; }
+            .bs-dock-label { display: block; font-size: 12px; color: #8A8A8A; }
+            .bs-dock-value { display: block; margin-top: 2px; font-size: 20px; font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+            .bs-dock.over .bs-dock-value { color: var(--red); }
+            .bs-dock-go { display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border-radius: 4px; background: #FFF; color: #000; font-size: 13px; font-weight: 500; }
+            .menu-open .bs-dock { display: none; }
+        }
+        @media (max-width: 767px) and (prefers-reduced-motion: reduce) { .bs-dock { transition: none; } }
+        .bs-row-plain .bs-stepper { grid-column: -2; }
+        .bs-note a:link, .bs-note a:visited { color: var(--ink); text-decoration: underline !important; }
+        @media (max-width: 1100px) { .bs-row-plain .bs-stepper { grid-column: 3; } }
+    </style>
+</head>
+<body>
+
+    <div class="desktop">
+        <div class="top-blur"></div>
+
+        <div class="nav-bar">
+            <div class="item-container">
+                <a href="../../home/index.html">
+                    <div class="logo">
+                        <img src="../../global-elements/HPH Renewable Black.png" alt="" class="img">
+                    </div>
+                </a>
+
+                <div class="nav-group">
+                    <div class="text-container">
+                        <div class="nav-item">
+                            <a href="">
+                                <div class="nav-title">Discover</div>
+                            </a>
+                        </div>
+
+                        <div class="nav-item">
+                            <a href="">
+                                <div class="nav-title">Products</div>
+                            </a>
+                        </div>
+
+                        <div class="nav-item">
+                            <a href="">
+                                <div class="nav-title">Support</div>
+                            </a>
+                        </div>
+                    </div>
+
+                    <a href="../../portfolio/index.html" class="nav-link">Portfolio</a>
+                </div>
+
+                <a href="../../schedule-a-visit/index.html">
+                    <div class="schedule-btn">
+                        Schedule a Visit
+                    </div>
+                </a>
+
+                <div class="nav-overlay"></div>
+
+                <div class="mega-panel">
+                    <div class="mega-panel-inner">
+                        <div class="mega-content mega-content-about active">
+                            <div class="mega-col">
+                                <div class="mega-heading">Discover</div>
+                                <a href="../../about/index.html" class="mega-link">About Us</a>
+                                <a href="../../our-advocacy/index.html" class="mega-link">Our Advocacy</a>
+                                <a href="../../our-process/index.html" class="mega-link">Our Process</a>
+                            </div>
+                            <div class="mega-col">
+                                <div class="mega-heading">Youtube Videos</div>
+                                <a href="https://youtu.be/Px5OuYUTYLQ" class="mega-link">How We’re Changing The Country</a>
+                                <a href="#" class="mega-link">Why Micro Inverter’s Are The Way To Go</a>
+                                <a href="#" class="mega-link">A Look Into The Future</a>
+                            </div>
+                            <div class="mega-col">
+                                <div class="mega-heading">Simulations</div>
+                                <a href="../../simulations/how-solar-panels-work/index.html" class="mega-link">How Solar Panels Work</a>
+                                <a href="../../simulations/panel-angle-and-direction/index.html" class="mega-link">Panel Angle and Direction</a>
+                                <a href="../../simulations/inverter-failure/index.html" class="mega-link">Micro vs String Inverter: Failure</a>
+                                <a href="../../simulations/brownout-backup/index.html" class="mega-link">Brownout Backup Simulator</a>
+                                <a href="../../simulations/battery-simulator/index.html" class="mega-link">Battery Simulator</a>
+                            </div>
+                            <div class="mega-col">
+                                <div class="mega-heading">Legal Policies</div>
+                                <a href="../../legal-policies/terms-and-conditions/index.html" class="mega-link">Terms and Conditions</a>
+                                <a href="../../legal-policies/privacy-policy/index.html" class="mega-link">Privacy Policy</a>
+                                <a href="../../legal-policies/return-and-refund-policy/index.html" class="mega-link">Return and Refund Policy</a>
+                                <a href="../../legal-policies/confidentiality-agreement/index.html" class="mega-link">Confidentiality Agreement (NDA)</a>
+                            </div>
+                        </div>
+
+                        <div class="mega-content mega-content-mission">
+                            <div class="mega-col">
+                                <div class="mega-heading">Portable Battery</div>
+                                <a href="../../power-pack/index.html" class="mega-link">Power Pack</a>
+                                <div class="mega-heading" style="margin-top: 24px;">Micro Inverter</div>
+                                <a href="../../mx2250/index.html" class="mega-link">MX2250</a>
+                                <div class="mega-heading" style="margin-top: 24px;">Micro-Hybrid Storage Unit</div>
+                                <a href="../../msu4000-elite/index.html" class="mega-link">MSU4000 Elite</a>
+                                <div class="mega-heading" style="margin-top: 24px;">AC Coupled Unit</div>
+                                <a href="../../products/product-pages/coming-soon/sigenstor-neo/index.html" class="mega-link">SigenStor Neo <span class="product-tag product-tag-soon">Coming Soon</span></a>
+                                <a href="../../products/product-pages/content1/page3/index.html" class="mega-link">MAU5000 Elite <span class="product-tag product-tag-soon">Coming Soon</span></a>
+
+                                <div class="mega-heading" style="margin-top: 32px;">Battery Expansion</div>
+                                <a href="../../products/product-pages/content2/page1/index.html" class="mega-link">B4000 Elite <span class="product-tag">For MSU4000 Elite</span></a>
+                                <a href="../../products/product-pages/content2/page2/index.html" class="mega-link">B5000 Elite <span class="product-tag">For MAU5000 Elite</span></a>
+                            </div>
+                            <div class="mega-col">
+                                <div class="mega-heading">Youtube Videos</div>
+                                <a href="#" class="mega-link">Meet The MX2250</a>
+                                <a href="https://youtu.be/FcEKftBwtGI?si=ZNtmDQpuAWwM-RW-" class="mega-link">Meet The MSU4000 Elite</a>
+                                <a href="https://youtu.be/HGjHCflvIZs?si=UQK0lXUT7w8jleX_" class="mega-link">Meet The MAU5000 Elite</a>
+                                <a href="#" class="mega-link">How Micro Inverters Work</a>
+                                <a href="https://youtu.be/6uRuMsGQtxo" class="mega-link">Solar Panels 101</a>
+                                <a href="https://youtu.be/6uRuMsGQtxo" class="mega-link">How Solar Panels Are Wired</a>
+                                <a href="#" class="mega-link">Solar Only Or Solar + Battery</a>
+                            </div>
+                            <div class="mega-col">
+                                <div class="mega-heading">Product Data Sheets</div>
+                                <a href="../../product-data-sheets/TSUN Product DataSheet MX2250.pdf" class="mega-link">MX2250 Micro Inverter</a>
+                                <a href="../../product-data-sheets/TSUN Product DataSheet MSU4000 Elite And B4000 Elite.pdf" class="mega-link">MSU4000 Elite Micro Hybrid Storage Unit</a>
+                                <a href="../../product-data-sheets/TSUN Product DataSheet MAU5000 Elite And B5000 Elite.pdf" class="mega-link">MAU5000 Elite AC Coupled Unit</a>
+                            </div>
+                            <div class="mega-col">
+                                <div class="mega-heading">TSUN Smart App</div>
+                                <a href="https://play.google.com/store/apps/details?id=com.tsuntalent.home&pcampaignid=web_share" class="mega-link">Google Play Store (Android)</a>
+                                <a href="https://apps.apple.com/us/app/tsun-smart/id6468031219" class="mega-link">Apple App Store (IOS)</a>
+                                <a href="#" class="mega-link">TSUN Smart App Setup Guide</a>
+                            </div>
+                        </div>
+
+                        <div class="mega-content mega-content-contact">
+                            <div class="mega-col">
+                                <div class="mega-heading">Office Address</div>
+                                <a href="https://maps.app.goo.gl/okz2G6zCGjfVaTua7" class="mega-link">Unit 111 17 Vatican Building, <br>BF ResortVillage, Talon Dos, <br>Laspinas City</a>
+
+                                <div class="mega-heading" style="margin-top: 32px;">Support</div>
+                                <a href="../../faq/index.html" class="mega-link">Frequently Asked Questions</a>
+                                <a href="../../download-center/index.html" class="mega-link">Download Center</a>
+                            </div>
+                            <div class="mega-col">
+                                <div class="mega-heading">Contact Number</div>
+                                <a href="#" class="mega-link copy-contact" role="button" tabindex="0">(+63) 2 880 84735</a>
+                                <a href="#" class="mega-link copy-contact" role="button" tabindex="0">(+63) 2 852 31142</a>
+                            </div>
+                            <div class="mega-col">
+                                <div class="mega-heading">Support Email</div>
+                                <a href="https://mail.google.com/mail/?view=cm&fs=1&to=inquiries@hphtechsolutions.com" target="_blank" rel="noopener" class="mega-link">inquiries@hphtechsolutions.com</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="mobile">
+        <div class="mobile-nav">
+            <a href="../../home/index.html" class="mobile-logo">
+                <img src="../../global-elements/HPH Renewable White.png" alt="HPH Renewable" class="img">
+            </a>
+
+            <button type="button" class="menu" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">
+                <span class="menu-line"></span>
+                <span class="menu-line"></span>
+            </button>
+        </div>
+
+        <nav class="dropdown" id="mobile-menu" aria-label="Main menu">
+            <div class="dropdown-inner">
+                <details class="menu-group" name="mobile-menu">
+                    <summary class="menu-title">
+                        Discover
+                        <span class="material-symbols-rounded chevron">expand_more</span>
+                    </summary>
+                    <div class="menu-links">
+                        <a href="../../about/index.html" class="menu-link">About Us</a>
+                        <a href="../../our-advocacy/index.html" class="menu-link">Our Advocacy</a>
+                        <a href="../../our-process/index.html" class="menu-link">Our Process</a>
+
+                        <div class="menu-heading">Simulations</div>
+                        <a href="../../simulations/how-solar-panels-work/index.html" class="menu-link">How Solar Panels Work</a>
+                        <a href="../../simulations/panel-angle-and-direction/index.html" class="menu-link">Panel Angle and Direction</a>
+                        <a href="../../simulations/inverter-failure/index.html" class="menu-link">Micro vs String Inverter: Failure</a>
+                        <a href="../../simulations/brownout-backup/index.html" class="menu-link">Brownout Backup Simulator</a>
+                        <a href="../../simulations/battery-simulator/index.html" class="menu-link">Battery Simulator</a>
+
+                        <div class="menu-heading">Legal Policies</div>
+                        <a href="../../legal-policies/terms-and-conditions/index.html" class="menu-link">Terms and Conditions</a>
+                        <a href="../../legal-policies/privacy-policy/index.html" class="menu-link">Privacy Policy</a>
+                        <a href="../../legal-policies/return-and-refund-policy/index.html" class="menu-link">Return and Refund Policy</a>
+                        <a href="../../legal-policies/confidentiality-agreement/index.html" class="menu-link">Confidentiality Agreement (NDA)</a>
+                    </div>
+                </details>
+
+                <details class="menu-group" name="mobile-menu">
+                    <summary class="menu-title">
+                        Products
+                        <span class="material-symbols-rounded chevron">expand_more</span>
+                    </summary>
+                    <div class="menu-links">
+                        <div class="menu-heading">Portable Battery</div>
+                        <a href="../../products/product-pages/coming-soon/power-pack/index.html" class="menu-link">Power Pack</a>
+
+                        <div class="menu-heading">Micro Inverter</div>
+                        <a href="../../products/product-pages/content1/page1/index.html" class="menu-link">MX2250</a>
+
+                        <div class="menu-heading">Micro-Hybrid Storage Unit</div>
+                        <a href="../../products/product-pages/content1/page2/index.html" class="menu-link">MSU4000 Elite</a>
+
+                        <div class="menu-heading">AC Coupled Unit</div>
+                        <a href="../../products/product-pages/coming-soon/sigenstor-neo/index.html" class="menu-link">SigenStor Neo <span class="product-tag product-tag-soon">Coming Soon</span></a>
+                        <a href="../../products/product-pages/content1/page3/index.html" class="menu-link">MAU5000 Elite <span class="product-tag product-tag-soon">Coming Soon</span></a>
+
+                        <div class="menu-heading">Battery Expansion</div>
+                        <a href="../../products/product-pages/content2/page1/index.html" class="menu-link">B4000 Elite <span class="product-tag">For MSU4000 Elite</span></a>
+                        <a href="../../products/product-pages/content2/page2/index.html" class="menu-link">B5000 Elite <span class="product-tag">For MAU5000 Elite</span></a>
+
+                        <div class="menu-heading">Product Data Sheets</div>
+                        <a href="../../product-data-sheets/TSUN Product DataSheet MX2250.pdf" target="_blank" rel="noopener" class="menu-link">MX2250 Micro Inverter</a>
+                        <a href="../../product-data-sheets/TSUN Product DataSheet MSU4000 Elite And B4000 Elite.pdf" target="_blank" rel="noopener" class="menu-link">MSU4000 Elite Micro Hybrid Storage Unit</a>
+                        <a href="../../product-data-sheets/TSUN Product DataSheet MAU5000 Elite And B5000 Elite.pdf" target="_blank" rel="noopener" class="menu-link">MAU5000 Elite AC Coupled Unit</a>
+
+                        <div class="menu-heading">TSUN Smart App</div>
+                        <a href="https://play.google.com/store/apps/details?id=com.tsuntalent.home&pcampaignid=web_share" target="_blank" rel="noopener" class="menu-link">Google Play Store (Android)</a>
+                        <a href="https://apps.apple.com/us/app/tsun-smart/id6468031219" target="_blank" rel="noopener" class="menu-link">Apple App Store (iOS)</a>
+                    </div>
+                </details>
+
+                <details class="menu-group" name="mobile-menu">
+                    <summary class="menu-title">
+                        Support
+                        <span class="material-symbols-rounded chevron">expand_more</span>
+                    </summary>
+                    <div class="menu-links">
+                        <a href="../../contact/index.html" class="menu-link">Contact Us</a>
+                        <a href="../../faq/index.html" class="menu-link">Frequently Asked Questions</a>
+                        <a href="../../download-center/index.html" class="menu-link">Download Center</a>
+
+                        <div class="menu-heading">Contact Number</div>
+                        <a href="tel:+63288084735" class="menu-link">(+63) 2 880 84735</a>
+                        <a href="tel:+63285231142" class="menu-link">(+63) 2 852 31142</a>
+
+                        <div class="menu-heading">Support Email</div>
+                        <a href="mailto:inquiries@hphtechsolutions.com" class="menu-link">inquiries@hphtechsolutions.com</a>
+
+                        <div class="menu-heading">Office Address</div>
+                        <a href="https://maps.app.goo.gl/okz2G6zCGjfVaTua7" target="_blank" rel="noopener" class="menu-link">Unit 111 17 Vatican Building, BF Resort Village, Talon Dos, Las Piñas City</a>
+                    </div>
+                </details>
+
+                <a href="../../portfolio/index.html" class="menu-title">Portfolio</a>
+
+                <a href="../../schedule-a-visit/index.html" class="menu-cta">Schedule a Visit</a>
+            </div>
+        </nav>
+    </div>
+
+
+
+    <main class="bs-page">
+        <header class="bs-hero">
+            <p class="bs-eyebrow rise">Simulations</p>
+            <h1 class="bs-headline rise rise-2">Battery Simulator</h1>
+            <div class="bs-info">
+                <div class="bs-info-a rise rise-3">
+                    <p class="bs-info-label">4 kWh to 20 kWh</p>
+                </div>
+                <div class="bs-info-b rise rise-4">
+                    <p>Pick a battery size and the appliances you want to keep running, from inverter aircons to the TV, and see how long a full battery keeps your home powered when the grid goes down.</p>
+                </div>
+                <nav class="bs-links rise rise-4" aria-label="Battery Simulator">
+                    <a class="bs-btn-line" href="#bs-sim">Start</a>
+                    <a class="bs-btn" href="../../join-waitlist/index.html?product=MSU4000%20Elite">Join the Waitlist</a>
+                </nav>
+            </div>
+        </header>
+
+        <!-- Controls on the left, results card on the right (sticky on desktop).
+             Everything is drawn and recalculated by battery.js. -->
+        <section class="bs-sim" id="bs-sim" aria-label="Battery simulator">
+            <div class="bs-controls">
+                <div class="bs-step">
+                    <div class="bs-step-head">
+                        <div>
+                            <span class="bs-step-num">01</span>
+                            <h2 class="bs-h2" id="bs-size-title">Choose your battery</h2>
+                            <p class="bs-sub">The MSU4000 Elite has 4 kWh built in. Each B4000 Elite stacked under it adds 4 kWh, up to four, for 20 kWh.</p>
+                        </div>
+                    </div>
+                    <div class="bs-sizes" role="radiogroup" aria-labelledby="bs-size-title" data-sizes></div>
+                </div>
+
+                <div class="bs-step">
+                    <div class="bs-step-head">
+                        <div>
+                            <span class="bs-step-num">02</span>
+                            <h2 class="bs-h2">What you keep running</h2>
+                            <p class="bs-sub">Set how many of each you'd run through the brownout. Pick your aircon's size and type, and your TV's size.</p>
+                        </div>
+                    </div>
+                    <div class="bs-presets" role="group" aria-label="Quick setups" data-presets></div>
+                    <div data-appliances></div>
+                </div>
+            </div>
+
+            <aside class="bs-results" aria-live="polite" data-results>
+                <p class="bs-r-label" data-out="label">Your home stays powered for</p>
+                <p class="bs-r-value" data-out="value">0 h</p>
+                <p class="bs-r-sub" data-out="sub"></p>
+
+                <div class="bs-load">
+                    <div class="bs-load-text">
+                        <span><strong data-out="peak">0 W</strong> of 2,500 W backup output</span>
+                        <span data-out="load-state"></span>
+                    </div>
+                    <div class="bs-meter" aria-hidden="true" data-meter><span></span></div>
+                </div>
+
+                <svg class="bs-chart" data-chart role="img" aria-label="Battery charge over the brownout"></svg>
+
+                <div class="bs-compare">
+                    <p class="bs-compare-title">Same appliances, every size</p>
+                    <div data-compare></div>
+                </div>
+
+                <dl class="bs-facts">
+                    <div><dt>Average use</dt><dd><span data-out="avg">0</span><small>W</small></dd></div>
+                    <div><dt>Usable energy</dt><dd><span data-out="usable">0</span><small>kWh</small></dd></div>
+                    <div><dt>Switch-over</dt><dd>≤10<small>ms</small></dd></div>
+                </dl>
+            </aside>
+        </section>
+
+        <!-- Phones: the result stays in view while picking appliances; tap to see it all. -->
+        <button type="button" class="bs-dock" data-dock aria-label="See the full result">
+            <span>
+                <span class="bs-dock-label" data-out="dock-label">4 kWh battery</span>
+                <span class="bs-dock-value" data-out="dock-value">0 h</span>
+            </span>
+            <span class="bs-dock-go">See result</span>
+        </button>
+
+        <section class="bs-cta">
+            <h2 class="bs-h2">Find the right size for your home</h2>
+            <p>We'll check which circuits you want backed up, and how solar can recharge the battery during the day.</p>
+            <div class="bs-cta-links">
+                <a class="bs-btn-line" href="../../schedule-a-visit/index.html">Schedule a Visit</a>
+                <a class="bs-btn" href="../../join-waitlist/index.html?product=MSU4000%20Elite">Join the Waitlist</a>
+            </div>
+            <p class="bs-note">This simulation is simplified for illustration, not a quotation. It assumes the battery starts full, keeps 10% in reserve and loses 5% between the battery and your appliances, with no solar, and that everything you pick runs the whole time (in real life lights, fans and TVs get switched off, so the battery often lasts longer). An inverter aircon draws close to its full power for the first 30 minutes while it cools the room, then slows down to hold the temperature; a non-inverter aircon runs at full power most of the time and its compressor surges when it starts, which can trip the backup. Figures are typical for each size and vary by brand and room. The 2,500 W backup output and 4 kWh per unit are from the TSUN MSU4000 Elite and B4000 Elite data sheet. With solar panels, the battery lasts longer: <a href="../brownout-backup/index.html">try the Brownout Backup Simulator</a>.</p>
+        </section>
+    </main>
+
+    <!-- Site footer (desktop and phones), copied from Our Advocacy. -->
+    <div class="desktop">
+        <div class="bottom-content">
+            <div class="flex-box">
+                <div class="text-container">
+                    <div class="title">Product Pages</div>
+
+                    <div class="footer-nav">
+                        <a href="../../products/product-pages/coming-soon/power-pack/index.html" target="_blank" class="footer-link">Power Pack</a>
+                        <a href="../../products/product-pages/content1/page1/index.html" target="_blank" class="footer-link">MX2250</a>
+                        <a href="../../products/product-pages/content1/page2/index.html" target="_blank" class="footer-link">MSU4000 Elite</a>
+                        <a href="../../products/product-pages/coming-soon/sigenstor-neo/index.html" target="_blank" class="footer-link">SigenStor Neo</a>
+                        <a href="../../products/product-pages/content1/page3/index.html" target="_blank" class="footer-link">MAU5000 Elite</a>
+                    </div>
+
+                    <div class="title title-spaced">Product Data Sheets</div>
+
+                    <div class="footer-nav">
+                        <a href="../../product-data-sheets/Projoy Product DataSheet Power Pack.pdf" target="_blank" class="footer-link">Power Pack Portable Energy System</a>
+                        <a href="../../product-data-sheets/TSUN Product DataSheet MX2250.pdf" target="_blank" class="footer-link">MX2250 Micro Inverter</a>
+                        <a href="../../product-data-sheets/TSUN Product DataSheet MSU4000 Elite And B4000 Elite.pdf" target="_blank" class="footer-link">MSU4000 Elite Micro Hybrid Storage Unit</a>
+                        <a href="../../product-data-sheets/TSUN Product DataSheet MAU5000 Elite And B5000 Elite.pdf" target="_blank" class="footer-link">MAU5000 Elite AC Coupled Unit</a>
+                    </div>
+                </div>
+
+                <div class="text-container">
+                    <div class="title">Support Email</div>
+
+                    <div class="grid-box">
+                        <div class="link">
+                            <a href="https://mail.google.com/mail/?view=cm&fs=1&to=inquiries@hphtechsolutions.com" target="_blank" rel="noopener">
+                                <div class="details">inquiries@hphtechsolutions.com</div>
+                            </a>
+                        </div>
+                    </div>
+
+                    <div class="title title-spaced">Contact Number</div>
+
+                    <div class="grid-box">
+                        <div class="link">
+                            <div class="details copy-contact" role="button" tabindex="0">(+63) 2 880 84735</div>
+                            <div class="details copy-contact" role="button" tabindex="0">(+63) 2 852 31142</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="text-container">
+                    <div class="title">Legal Policies</div>
+
+                    <div class="footer-nav">
+                        <a href="../../legal-policies/terms-and-conditions/index.html" class="footer-link">Terms and Conditions</a>
+                        <a href="../../legal-policies/privacy-policy/index.html" class="footer-link">Privacy Policy</a>
+                        <a href="../../legal-policies/return-and-refund-policy/index.html" class="footer-link">Return and Refund Policy</a>
+                        <a href="../../legal-policies/confidentiality-agreement/index.html" class="footer-link">Confidentiality Agreement (NDA)</a>
+                    </div>
+                </div>
+
+                <div class="text-container">
+
+                    <div class="title">TSUN Smart App</div>
+
+                    <div class="footer-nav">
+                        <a href="https://play.google.com/store/apps/details?id=com.tsuntalent.home&pcampaignid=web_share" target="_blank" rel="noopener" class="footer-link">Google Playstore (Android)</a>
+                        <a href="https://apps.apple.com/us/app/tsun-smart/id6468031219" target="_blank" rel="noopener" class="footer-link">App Store (IOS)</a>
+                        <a href="#" class="footer-link">How to Setup the TSUN App</a>
+                    </div>
+
+                    <div class="title title-spaced">Keynote Presentations</div>
+
+                    <div class="footer-nav">
+                        <a href="#" class="footer-link">Sales Presentation</a>
+                    </div>
+                </div>
+
+                <div class="text-container">
+                    <div class="title">Navigation</div>
+
+                    <div class="footer-nav">
+                        <a href="../../about/index.html" class="footer-link">Discover</a>
+                        <a href="../../contact/index.html" class="footer-link">Support</a>
+                        <a href="../../portfolio/index.html" class="footer-link">Portfolio</a>
+                        <a  href="../../schedule-a-visit/index.html" class="footer-link">Schedule a Visit</a>
+                        <a href="../../admin/index.html" class="footer-link">Admin</a>
+                        <a href="../../event-signup/index.html" class="footer-link">Event Sign-up</a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bottom-bar">
+                <div class="copyright">&copy; 2026 HPH Renewable. All rights reserved.</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="mobile">
+        <footer class="mobile-footer">
+            <details class="mobile-footer-group" name="mobile-footer">
+                <summary class="mobile-footer-title">
+                    Products
+                    <span class="material-symbols-rounded chevron">expand_more</span>
+                </summary>
+                <div class="mobile-footer-links">
+                    <a href="../../products/product-pages/coming-soon/power-pack/index.html" class="mobile-footer-link">Power Pack</a>
+                    <a href="../../products/product-pages/content1/page1/index.html" class="mobile-footer-link">MX2250</a>
+                    <a href="../../products/product-pages/content1/page2/index.html" class="mobile-footer-link">MSU4000 Elite</a>
+                    <a href="../../products/product-pages/coming-soon/sigenstor-neo/index.html" class="mobile-footer-link">SigenStor Neo</a>
+                    <a href="../../products/product-pages/content1/page3/index.html" class="mobile-footer-link">MAU5000 Elite</a>
+                </div>
+            </details>
+
+            <details class="mobile-footer-group" name="mobile-footer">
+                <summary class="mobile-footer-title">
+                    Product Data Sheets
+                    <span class="material-symbols-rounded chevron">expand_more</span>
+                </summary>
+                <div class="mobile-footer-links">
+                    <a href="../../product-data-sheets/Projoy Product DataSheet Power Pack.pdf" target="_blank" rel="noopener" class="mobile-footer-link">Power Pack Portable Energy System</a>
+                    <a href="../../product-data-sheets/TSUN Product DataSheet MX2250.pdf" target="_blank" rel="noopener" class="mobile-footer-link">MX2250 Micro Inverter</a>
+                    <a href="../../product-data-sheets/TSUN Product DataSheet MSU4000 Elite And B4000 Elite.pdf" target="_blank" rel="noopener" class="mobile-footer-link">MSU4000 Elite Micro Hybrid Storage Unit</a>
+                    <a href="../../product-data-sheets/TSUN Product DataSheet MAU5000 Elite And B5000 Elite.pdf" target="_blank" rel="noopener" class="mobile-footer-link">MAU5000 Elite AC Coupled Unit</a>
+                </div>
+            </details>
+
+            <details class="mobile-footer-group" name="mobile-footer">
+                <summary class="mobile-footer-title">
+                    Contact
+                    <span class="material-symbols-rounded chevron">expand_more</span>
+                </summary>
+                <div class="mobile-footer-links">
+                    <a href="mailto:inquiries@hphtechsolutions.com" class="mobile-footer-link">inquiries@hphtechsolutions.com</a>
+                    <a href="tel:+63288084735" class="mobile-footer-link">(+63) 2 880 84735</a>
+                    <a href="tel:+63285231142" class="mobile-footer-link">(+63) 2 852 31142</a>
+                </div>
+            </details>
+
+            <details class="mobile-footer-group" name="mobile-footer">
+                <summary class="mobile-footer-title">
+                    Legal Policies
+                    <span class="material-symbols-rounded chevron">expand_more</span>
+                </summary>
+                <div class="mobile-footer-links">
+                    <a href="../../legal-policies/terms-and-conditions/index.html" class="mobile-footer-link">Terms and Conditions</a>
+                    <a href="../../legal-policies/privacy-policy/index.html" class="mobile-footer-link">Privacy Policy</a>
+                    <a href="../../legal-policies/return-and-refund-policy/index.html" class="mobile-footer-link">Return and Refund Policy</a>
+                    <a href="../../legal-policies/confidentiality-agreement/index.html" class="mobile-footer-link">Confidentiality Agreement (NDA)</a>
+                </div>
+            </details>
+
+            <details class="mobile-footer-group" name="mobile-footer">
+                <summary class="mobile-footer-title">
+                    TSUN Smart App
+                    <span class="material-symbols-rounded chevron">expand_more</span>
+                </summary>
+                <div class="mobile-footer-links">
+                    <a href="https://play.google.com/store/apps/details?id=com.tsuntalent.home&pcampaignid=web_share" target="_blank" rel="noopener" class="mobile-footer-link">Google Playstore (Android)</a>
+                    <a href="https://apps.apple.com/us/app/tsun-smart/id6468031219" target="_blank" rel="noopener" class="mobile-footer-link">App Store (iOS)</a>
+                </div>
+            </details>
+
+            <details class="mobile-footer-group" name="mobile-footer">
+                <summary class="mobile-footer-title">
+                    Navigation
+                    <span class="material-symbols-rounded chevron">expand_more</span>
+                </summary>
+                <div class="mobile-footer-links">
+                    <a href="../../about/index.html" class="mobile-footer-link">Discover</a>
+                    <a href="../../contact/index.html" class="mobile-footer-link">Support</a>
+                    <a href="../../portfolio/index.html" class="mobile-footer-link">Portfolio</a>
+                    <a href="../../schedule-a-visit/index.html" class="mobile-footer-link">Schedule a Visit</a>
+                    <a href="../../admin/index.html" class="mobile-footer-link">Admin</a>
+                    <a href="../../event-signup/index.html" class="mobile-footer-link">Event Sign-up</a>
+                </div>
+            </details>
+
+            <div class="mobile-copyright">&copy; 2026 HPH Renewable. All rights reserved.</div>
+        </footer>
+    </div>
+
+    <script>
+        const navItems = document.querySelectorAll(".nav-bar .nav-item");
+        const megaContents = document.querySelectorAll(".nav-bar .mega-content");
+        const megaInner = document.querySelector(".nav-bar .mega-panel-inner");
+
+        function activateContent(index) {
+            const next = megaContents[index];
+            if (next.classList.contains("active")) return;
+
+            const startHeight = megaInner.getBoundingClientRect().height;
+            megaInner.style.height = startHeight + "px";
+            megaInner.offsetHeight;
+
+            megaContents.forEach((content) => content.classList.remove("active"));
+            next.classList.add("active");
+            next.style.opacity = "0";
+            next.offsetHeight;
+
+            megaInner.style.height = "auto";
+            const endHeight = megaInner.getBoundingClientRect().height;
+            megaInner.style.height = startHeight + "px";
+            megaInner.offsetHeight;
+
+            requestAnimationFrame(() => {
+                megaInner.style.height = endHeight + "px";
+                next.style.opacity = "1";
+            });
+        }
+
+        megaInner.addEventListener("transitionend", (e) => {
+            if (e.propertyName === "height") {
+                megaInner.style.height = "auto";
+            }
+        });
+
+        navItems.forEach((item, i) => {
+            item.addEventListener("mouseenter", () => activateContent(i));
+
+            const link = item.querySelector("a");
+            if (link) link.addEventListener("click", (e) => e.preventDefault());
+        });
+
+        document.querySelectorAll(".mega-panel .mega-link").forEach((link) => {
+            const href = link.getAttribute("href");
+            if (!href || href === "#") return;
+
+            const isPdf = href.toLowerCase().endsWith(".pdf");
+            let isExternal = false;
+            try {
+                isExternal = new URL(href, window.location.href).hostname !== window.location.hostname;
+            } catch (e) {}
+
+            if (isPdf || isExternal) {
+                link.setAttribute("target", "_blank");
+                link.setAttribute("rel", "noopener");
+            }
+        });
+
+        document.querySelectorAll(".copy-contact").forEach((el) => {
+            const originalText = el.textContent;
+
+            function copyNumber(e) {
+                e.preventDefault();
+                navigator.clipboard.writeText(originalText.trim()).then(() => {
+                    el.textContent = "Copied!";
+                    setTimeout(() => { el.textContent = originalText; }, 1200);
+                });
+            }
+
+            el.addEventListener("click", copyNumber);
+            el.addEventListener("keydown", (e) => {
+                if (e.key === "Enter" || e.key === " ") copyNumber(e);
+            });
+        });
+        // ===== MOBILE MENU =====
+        // Mobile menu: app.js toggles the open/active classes; this keeps the
+        // button's accessible state in sync and lets Escape close the menu.
+        const mobileMenuBtn = document.querySelector(".mobile .menu");
+
+        mobileMenuBtn.addEventListener("click", () => {
+            const open = mobileMenuBtn.getAttribute("aria-expanded") !== "true";
+            mobileMenuBtn.setAttribute("aria-expanded", open);
+            mobileMenuBtn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+        });
+
+        document.addEventListener("keydown", (e) => {
+            if (e.key === "Escape" && mobileMenuBtn.getAttribute("aria-expanded") === "true") {
+                mobileMenuBtn.click();
+            }
+        });
+        // ===== END MOBILE MENU =====
+    </script>
+
+    <script>
+        // Hide the nav while scrolling down, show it again on any scroll up.
+        // It always shows near the top, and never hides while the mega panel
+        // (hovered) or the phone menu (body.menu-open) is open.
+        (function () {
+            const navBar = document.querySelector(".desktop .nav-bar");
+            const SHOW_ZONE = 80;   // px from the top where the nav always shows
+            const NUDGE = 6;        // ignore tiny scroll jitter
+            let lastY = window.scrollY;
+            let ticking = false;
+
+            function update() {
+                ticking = false;
+                const y = window.scrollY;
+                const body = document.body;
+                const busy = body.classList.contains("menu-open") || (navBar && navBar.matches(":hover"));
+
+                if (y <= SHOW_ZONE || busy) {
+                    body.classList.remove("nav-hidden");
+                } else if (y > lastY + NUDGE) {
+                    body.classList.add("nav-hidden");
+                } else if (y < lastY - NUDGE) {
+                    body.classList.remove("nav-hidden");
+                } else {
+                    return; // too small a move: keep lastY so slow scrolls add up
+                }
+                lastY = y;
+            }
+
+            window.addEventListener("scroll", () => {
+                if (!ticking) { ticking = true; requestAnimationFrame(update); }
+            }, { passive: true });
+        })();
+    </script>
+
+</body>
+</html>
