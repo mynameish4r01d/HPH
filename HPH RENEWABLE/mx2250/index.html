@@ -1857,10 +1857,10 @@
         })();
 
         // ===== Design / Grow slide (desktop) =====
-        // The merged card pins while .pp-merge-runway scrolls past. Once 40% of
+        // The merged card pins while .pp-merge-runway scrolls past. Once 10% of
         // the runway has gone by, Design slides out to the left and Grow in from
         // the right (SLIDE_MS each, like the MX2250 product page's specs and
-        // form); scrolling back above that point reverses it. A slide always
+        // form); scrolling back 10% up from the runway's end reverses it. A slide always
         // finishes, then the card catches up with the scroll if it has moved on.
         // Reduced motion just swaps them. Phones show both pages.
         (function () {
@@ -1872,13 +1872,18 @@
             const desktop = window.matchMedia("(min-width: 768px)");
             const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
             const SLIDE_MS = 320;   // keep in step with .pp-out-* / .pp-in-* (0.32s)
-            const AT = 0.4;         // share of the runway scrolled when it switches
+            // Switch points with hysteresis: on Design it goes to Grow once 10% of the
+            // runway has gone by; on Grow it goes back once you're 10% up from the end.
+            // So the slide starts right away in the direction you scroll, and the
+            // "Settle on cards" script then finishes the scroll to that page.
+            const TO_GROW = 0.1, TO_DESIGN = 0.9;
             let busy = false;
 
             function wanted() {
                 if (!desktop.matches || !runway.offsetHeight) return false;
                 const top = runway.getBoundingClientRect().top;
-                return (window.innerHeight - top) / runway.offsetHeight > AT;
+                const progress = (window.innerHeight - top) / runway.offsetHeight;
+                return merge.classList.contains("grow") ? progress > TO_DESIGN : progress > TO_GROW;
             }
             function set(toGrow) {
                 merge.classList.toggle("grow", toGrow);
@@ -2175,9 +2180,28 @@
                 })(start);
             }
 
+            // The Design / Grow card's two stops: D (Design fills the screen) and G
+            // (the runway's end, Grow). Stopped anywhere between them, it settles on
+            // the page that's showing, so it never slides one way and then back.
+            const merge = document.querySelector("[data-merge]");
+            const mergeSnap = merge && merge.previousElementSibling;
+            const runway = document.querySelector(".pp-merge-runway");
+            const growSnap = runway && runway.nextElementSibling;
+            function mergeStops() {
+                if (!merge || !mergeSnap || !growSnap || !runway.offsetHeight) return null;
+                const D = mergeSnap.getBoundingClientRect().top + window.scrollY;
+                const G = growSnap.getBoundingClientRect().top + window.scrollY - window.innerHeight;
+                return G > D ? { D, G } : null;
+            }
+
             function settle() {
                 if (!desktop.matches || reduced.matches || gliding) return;
                 const y = window.scrollY;
+                const stops = mergeStops();
+                if (stops && y > stops.D + 2 && y < stops.G - 2) {
+                    glide(merge.classList.contains("grow") ? stops.G : stops.D);
+                    return;
+                }
                 const reach = window.innerHeight * REACH;
                 let best = null;
                 for (const p of points()) {
@@ -2193,9 +2217,64 @@
                 idle = setTimeout(settle, IDLE_MS);
             }, { passive: true });
 
-            // The visitor takes over: stop gliding straight away.
+            // One step per swipe on the Design / Grow card (wheel and trackpad). A
+            // swipe that starts on Design and moves down STEP goes to Grow; one that
+            // starts on Grow and moves up STEP goes back to Design; a swipe coming in
+            // from above or below stops on the card (D or G) instead of running past.
+            // Then the page glides to that stop and the rest of the swipe, its
+            // momentum included, is swallowed until the wheel goes quiet (QUIET_MS),
+            // so it neither overshoots nor stops short.
+            const STEP = 0.08;          // share of a screen that counts as a swipe
+            const QUIET_MS = 200;       // a pause this long ends a swipe
+            let locked = false, lastWheel = 0, startY = 0, release = null;
+            function lockTo(target) {
+                locked = true;
+                clearTimeout(idle);
+                stop();
+                glide(target);
+            }
+            function scheduleRelease() {
+                clearTimeout(release);
+                release = setTimeout(function check() {
+                    if (gliding) { release = setTimeout(check, 50); return; }
+                    locked = false;
+                }, QUIET_MS);
+            }
+            window.addEventListener("wheel", (e) => {
+                const now = performance.now();
+                const fresh = now - lastWheel > QUIET_MS;
+                lastWheel = now;
+                if (locked) { e.preventDefault(); scheduleRelease(); return; }
+                if (!desktop.matches || reduced.matches || e.ctrlKey) return;
+                const stops = mergeStops();
+                if (!stops) return;
+                const y = window.scrollY;
+                if (fresh || gliding) startY = y;
+                const next = y + e.deltaY;
+                const step = window.innerHeight * STEP;
+                const { D, G } = stops;
+                let target = null;
+                if (e.deltaY > 0) {
+                    if (startY < D - 2 && next >= D) target = D;                    // arriving from above
+                    else if (startY >= D - 2 && startY < G - 2 && next >= startY + step) target = G;
+                } else if (e.deltaY < 0) {
+                    if (startY > G + 2 && next <= G) target = G;                    // arriving from below
+                    else if (startY <= G + 2 && startY > D + 2 && next <= startY - step) target = D;
+                }
+                if (target === null) return;
+                e.preventDefault();
+                lockTo(target);
+                scheduleRelease();
+            }, { passive: false });
+
+            // The visitor takes over: stop gliding straight away (not while a swipe
+            // is locked to a stop on the Design / Grow card).
             ["wheel", "touchstart", "keydown", "mousedown"].forEach((type) =>
-                window.addEventListener(type, () => { clearTimeout(idle); stop(); }, { passive: true }));
+                window.addEventListener(type, () => {
+                    if (locked && type === "wheel") return;
+                    clearTimeout(idle);
+                    stop();
+                }, { passive: true }));
         })();
 
         // Nav colours: .nav-on-dark while a data-nav="dark" section is what shows
