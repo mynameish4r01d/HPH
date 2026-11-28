@@ -220,6 +220,12 @@
         }
         .bs-preset:hover { border-color: var(--ink); }
         .bs-preset.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+        /* Clear all: at the end of the presets row, set apart, with a reset icon. */
+        .bs-clear { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding-left: 10px; color: var(--muted); }
+        .bs-clear .material-symbols-rounded { font-size: 18px; }
+        .bs-clear:hover:not(:disabled) { color: var(--ink); }
+        .bs-clear:disabled { opacity: 0.4; cursor: default; }
+        .bs-clear:disabled:hover { border-color: var(--outline); }
         .bs-preset:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 
         /* Appliance rows: icon, name and watts, options, then a ( − n + ) stepper. */
@@ -451,6 +457,45 @@
         }
         @media (max-width: 767px) and (prefers-reduced-motion: reduce) { .bs-dock { transition: none; } }
         .bs-row-plain .bs-stepper { grid-column: -2; }
+
+        /* Mode: power outage or grid-tie, two tiles like the battery sizes. */
+        .bs-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+        .bs-mode {
+            display: grid;
+            grid-template-columns: auto 1fr;
+            column-gap: 14px;
+            row-gap: 6px;
+            align-items: center;
+            padding: 22px 22px 20px;
+            border: 1px solid var(--line);
+            border-radius: 4px;
+            background: none;
+            text-align: left;
+            cursor: pointer;
+            transition: border-color 0.2s ease;
+        }
+        .bs-mode:hover { border-color: var(--outline); }
+        .bs-mode[aria-checked="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+        .bs-mode:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+        .bs-mode-icon {
+            display: grid;
+            place-items: center;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: var(--soft);
+            color: var(--muted);
+            font-size: 20px;
+            transition: background-color 0.2s ease, color 0.2s ease;
+        }
+        .bs-mode[aria-checked="true"] .bs-mode-icon { background: var(--ink); color: var(--paper); }
+        .bs-mode-name { font-size: 20px; font-weight: 500; letter-spacing: -0.01em; }
+        .bs-mode-desc { grid-column: 1 / -1; margin-top: 8px; font-size: 14px; line-height: 1.45; color: var(--muted); }
+        @media (max-width: 767px) {
+            .bs-modes { grid-template-columns: 1fr; gap: 8px; }
+            .bs-mode { padding: 18px; }
+            .bs-mode-name { font-size: 18px; }
+        }
         .bs-note a:link, .bs-note a:visited { color: var(--ink); text-decoration: underline !important; }
         @media (max-width: 1100px) { .bs-row-plain .bs-stepper { grid-column: 3; } }
     </style>
@@ -710,7 +755,7 @@
                     <p class="bs-info-label">4 kWh to 20 kWh</p>
                 </div>
                 <div class="bs-info-b rise rise-4">
-                    <p>Pick a battery size and the appliances you want to keep running, from inverter aircons to the TV, and see how long a full battery keeps your home powered when the grid goes down.</p>
+                    <p>Pick a battery size and the appliances you want to run, from inverter aircons to the TV, and see how long a full battery powers your home in a power outage, or with the grid on.</p>
                 </div>
                 <nav class="bs-links rise rise-4" aria-label="Battery Simulator">
                     <a class="bs-btn-line" href="#bs-sim">Start</a>
@@ -727,8 +772,30 @@
                     <div class="bs-step-head">
                         <div>
                             <span class="bs-step-num">01</span>
+                            <h2 class="bs-h2" id="bs-mode-title">Is the grid on?</h2>
+                            <p class="bs-sub">The battery works both ways. Pick how you want to see it.</p>
+                        </div>
+                    </div>
+                    <div class="bs-modes" role="radiogroup" aria-labelledby="bs-mode-title">
+                        <button type="button" class="bs-mode" role="radio" aria-checked="true" data-mode="outage">
+                            <span class="bs-mode-icon material-symbols-rounded" aria-hidden="true">power_off</span>
+                            <span class="bs-mode-name">Power outage</span>
+                            <span class="bs-mode-desc">The grid is down. The battery runs your home on its own, up to 2,500&nbsp;W at once.</span>
+                        </button>
+                        <button type="button" class="bs-mode" role="radio" aria-checked="false" data-mode="grid">
+                            <span class="bs-mode-icon material-symbols-rounded" aria-hidden="true">electrical_services</span>
+                            <span class="bs-mode-name">Grid-tie</span>
+                            <span class="bs-mode-desc">The grid is on. The battery powers your home first, up to 2,500&nbsp;W, and the grid covers the rest.</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bs-step">
+                    <div class="bs-step-head">
+                        <div>
+                            <span class="bs-step-num">02</span>
                             <h2 class="bs-h2" id="bs-size-title">Choose your battery</h2>
-                            <p class="bs-sub">The MSU4000 Elite has 4 kWh built in. Each B4000 Elite stacked under it adds 4 kWh, up to four, for 20 kWh.</p>
+                            <p class="bs-sub">Start with one 4 kWh battery and stack up to four more, 4 kWh each, for 20 kWh. More batteries make it last longer, but every size can power up to 2,500&nbsp;W at once.</p>
                         </div>
                     </div>
                     <div class="bs-sizes" role="radiogroup" aria-labelledby="bs-size-title" data-sizes></div>
@@ -737,9 +804,9 @@
                 <div class="bs-step">
                     <div class="bs-step-head">
                         <div>
-                            <span class="bs-step-num">02</span>
+                            <span class="bs-step-num">03</span>
                             <h2 class="bs-h2">What you keep running</h2>
-                            <p class="bs-sub">Set how many of each you'd run through the brownout. Pick your aircon's size and type, and your TV's size.</p>
+                            <p class="bs-sub">Set how many of each you'd run on the battery. Pick your aircon's size and type, and your TV's size.</p>
                         </div>
                     </div>
                     <div class="bs-presets" role="group" aria-label="Quick setups" data-presets></div>
@@ -754,7 +821,7 @@
 
                 <div class="bs-load">
                     <div class="bs-load-text">
-                        <span><strong data-out="peak">0 W</strong> of 2,500 W backup output</span>
+                        <span><strong data-out="peak">0 W</strong><span data-out="limit-text"> of 2,500 W backup output</span></span>
                         <span data-out="load-state"></span>
                     </div>
                     <div class="bs-meter" aria-hidden="true" data-meter><span></span></div>
@@ -763,14 +830,14 @@
                 <svg class="bs-chart" data-chart role="img" aria-label="Battery charge over the brownout"></svg>
 
                 <div class="bs-compare">
-                    <p class="bs-compare-title">Same appliances, every size</p>
+                    <p class="bs-compare-title" data-out="compare-title">Same appliances, every size</p>
                     <div data-compare></div>
                 </div>
 
                 <dl class="bs-facts">
                     <div><dt>Average use</dt><dd><span data-out="avg">0</span><small>W</small></dd></div>
                     <div><dt>Usable energy</dt><dd><span data-out="usable">0</span><small>kWh</small></dd></div>
-                    <div><dt>Switch-over</dt><dd>≤10<small>ms</small></dd></div>
+                    <div><dt data-out="fact-label">Switch-over</dt><dd><span data-out="fact-value">≤10</span><small data-out="fact-unit">ms</small></dd></div>
                 </dl>
             </aside>
         </section>
@@ -791,7 +858,7 @@
                 <a class="bs-btn-line" href="../../schedule-a-visit/index.html">Schedule a Visit</a>
                 <a class="bs-btn" href="../../join-waitlist/index.html?product=MSU4000%20Elite">Join the Waitlist</a>
             </div>
-            <p class="bs-note">This simulation is simplified for illustration, not a quotation. It assumes the battery starts full, keeps 10% in reserve and loses 5% between the battery and your appliances, with no solar, and that everything you pick runs the whole time (in real life lights, fans and TVs get switched off, so the battery often lasts longer). An inverter aircon draws close to its full power for the first 30 minutes while it cools the room, then slows down to hold the temperature; a non-inverter aircon runs at full power most of the time and its compressor surges when it starts, which can trip the backup. Figures are typical for each size and vary by brand and room. The 2,500 W backup output and 4 kWh per unit are from the TSUN MSU4000 Elite and B4000 Elite data sheet. With solar panels, the battery lasts longer: <a href="../brownout-backup/index.html">try the Brownout Backup Simulator</a>.</p>
+            <p class="bs-note">This simulation is simplified for illustration, not a quotation. It assumes the battery starts full, keeps 10% in reserve and loses 5% between the battery and your appliances, with no solar, and that everything you pick runs the whole time (in real life lights, fans and TVs get switched off, so the battery often lasts longer). In a power outage, the battery runs your home alone and switches off above 2,500&nbsp;W. With the grid on (grid-tie), the battery gives up to 2,500&nbsp;W and the grid supplies the rest; "Grid power replaced" is the energy a full battery gives your home, at ₱16 per kWh. An inverter aircon draws close to its full power for the first 30 minutes while it cools the room, then slows down to hold the temperature; a non-inverter aircon runs at full power most of the time and its compressor surges when it starts, which can trip the backup. Figures are typical for each size and vary by brand and room. The 2,500 W backup output and 4 kWh per unit are from the TSUN data sheet. With solar panels, the battery lasts longer: <a href="../brownout-backup/index.html">try the Brownout Backup Simulator</a>.</p>
         </section>
     </main>
 
