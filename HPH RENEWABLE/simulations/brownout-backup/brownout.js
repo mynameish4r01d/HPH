@@ -1,18 +1,26 @@
 // "Brownout backup simulator".
 //
-// How long an MSU4000 Elite or MAU5000 Elite (plus extension batteries) keeps
-// a home running through a brownout, with optional solar panels recharging it
-// in daytime. Backup limits and switch time are from the TSUN data sheets in
-// product-data-sheets/: 2,500 W off-grid output (MSU4000 Elite), 6,000 W
-// (MAU5000 Elite, Pro version, which is what we sell), switch time ≤10 ms.
+// How long an MSU4000 Elite or a SigenStor Neo (plus its batteries) keeps a
+// home running through a brownout, with optional solar panels recharging it
+// in daytime. Backup limits and switch times are from the data sheets in
+// product-data-sheets/: the MSU4000 Elite (TSUN) has 4 kWh built in, takes up
+// to 4 B4000 Elite and gives 2,500 W off-grid, switching in ≤10 ms. The
+// SigenStor Neo (Sigenergy) has no battery of its own: it takes 1–6 Sigen
+// Battery 8.0 modules (7.52 kWh), each giving up to 4,800 W, capped at
+// 12,000 W by the 12 kW controller, and switches in 0 ms. (The MAU5000 Elite
+// was here until TSUN stopped carrying it.)
 // Illustrative only (see the page footnote).
 
 (function () {
+    // baseKwh: the capacity with no extension batteries (the MSU4000 Elite's own
+    // 4 kWh; the SigenStor Neo's first battery). maxW(n): the backup limit with n
+    // batteries in all. packs: whether the first battery is its own block in the
+    // scene (the SigenStor Neo's controller isn't a battery).
     const SYSTEMS = {
-        msu: { name: "MSU4000 Elite", battery: "B4000 Elite", baseKwh: 4, addKwh: 4, maxW: 2500 },
-        mau: { name: "MAU5000 Elite", battery: "B5000 Elite", baseKwh: 5.024, addKwh: 5.024, maxW: 6000 },
+        msu: { name: "MSU4000 Elite", short: "MSU4000", battery: "B4000 Elite", baseKwh: 4, addKwh: 4, maxExtra: 4, maxW: () => 2500, switchMs: "≤10", firstIsPack: false },
+        neo: { name: "SigenStor Neo", short: "SigenStor", battery: "Sigen Battery", baseKwh: 7.52, addKwh: 7.52, maxExtra: 5, maxW: (n) => Math.min(12000, 4800 * n), switchMs: "0", firstIsPack: true },
     };
-    const MAX_EXTRA = 4;
+    const maxWFor = (s) => SYSTEMS[s.system].maxW(1 + s.extra);
     const USABLE = 0.9;      // 10% kept in reserve to protect the battery
     const EFF = 0.95;        // battery <-> appliances, each way
     const RESTART = 0.2;     // after running out, restarts at 20% usable charge
@@ -71,7 +79,7 @@
         const sys = SYSTEMS[s.system];
         const capWh = capacityKwh(s) * 1000 * USABLE;
         const load = totalLoad(s);
-        const overload = load > sys.maxW;
+        const overload = load > maxWFor(s);
         const steps = Math.round(s.hours / STEP_H);
         let e = capWh;
         let on = !overload;
@@ -117,7 +125,7 @@
 
     // Fewest extra extension batteries that cover the whole brownout, if any.
     function batteriesNeeded(s) {
-        for (let n = s.extra + 1; n <= MAX_EXTRA; n++) {
+        for (let n = s.extra + 1; n <= SYSTEMS[s.system].maxExtra; n++) {
             if (simulate({ ...s, extra: n }).covered) return n;
         }
         return null;
@@ -218,17 +226,19 @@
     function buildSetup() {
         const sys = SYSTEMS[state.system];
         scene.battery.replaceChildren();
-        // Extension batteries stack under the head unit, as installed.
+        // Extension batteries stack under the head unit, as installed (the SigenStor
+        // Neo's controller sits on all its batteries, the first included).
         const x = 578, w = 70;
-        for (let j = 0; j < state.extra; j++) {
+        const packs = state.extra + (sys.firstIsPack ? 1 : 0);
+        for (let j = 0; j < packs; j++) {
             const y = GROUND - (j + 1) * 30 + 3;
             svg("rect", { x, y, width: w, height: 27, rx: 5, class: "bk-pack" }, scene.battery);
         }
-        const unitY = GROUND - state.extra * 30 - 46;
+        const unitY = GROUND - packs * 30 - 46;
         svg("rect", { x, y: unitY, width: w, height: 46, rx: 6, class: "bk-unit" }, scene.battery);
         scene.led = svg("path", { d: `M${x + 14} ${unitY + 12}h${w - 28}`, class: "bk-unit-led" }, scene.battery);
         const name = svg("text", { x: x + w / 2, y: unitY + 32, class: "bk-unit-name" }, scene.battery);
-        name.textContent = sys.name.split(" ")[0];
+        name.textContent = sys.short;
         const stackTop = unitY;
 
         scene.panels.replaceChildren();
@@ -242,7 +252,7 @@
         scene.flowsG.replaceChildren();
         flows.length = 0;
         // Power to the home leaves from the head unit, wherever it sits.
-        addFlow(state.extra
+        addFlow(packs
             ? `M${x} ${unitY + 26}H540V${GROUND - 20}H498`
             : `M${x} ${GROUND - 20}H498`, "home");
         if (state.panels) addFlow(`M450 ${state.panels === 8 ? 152 : 180}H613V${stackTop}`, "solar");
@@ -572,10 +582,15 @@
         });
     }
     radioGroup("system", "system", String);
+    // Each system takes its own number of extension batteries.
+    document.querySelectorAll("button[data-system]").forEach((b) => b.addEventListener("click", () => {
+        state.extra = Math.min(state.extra, SYSTEMS[state.system].maxExtra);
+        update();
+    }));
     radioGroup("panels", "panels", Number);
     radioGroup("weather", "weather", String);
     document.querySelectorAll("[data-extra-step]").forEach((b) => b.addEventListener("click", () => {
-        state.extra = clamp(state.extra + Number(b.dataset.extraStep), 0, MAX_EXTRA);
+        state.extra = clamp(state.extra + Number(b.dataset.extraStep), 0, SYSTEMS[state.system].maxExtra);
         update();
     }));
 
@@ -604,12 +619,16 @@
         document.querySelectorAll("button[data-weather]").forEach((b) => { b.disabled = !state.panels; });
         $("[data-weather-field]").classList.toggle("bk-disabled", !state.panels);
 
-        setOut("system-help", `${num(sys.baseKwh, 0)} kWh built in, up to ${num(sys.maxW)} W during a brownout. Expands with the ${sys.battery} only.`);
-        setOut("extra", state.extra);
+        setOut("system-help", state.system === "neo"
+            ? "7.5 kWh per battery, from 1 up to 6. Each battery adds up to 4,800 W of backup power, up to 12,000 W in all, and it switches over in 0 ms."
+            : `${num(sys.baseKwh, 0)} kWh built in, up to ${num(maxWFor(state))} W during a brownout. Expands with the ${sys.battery} only.`);
+        setOut("extra-label", state.system === "neo" ? "Batteries" : "Extension batteries");
+        setOut("switch", sys.switchMs);
+        setOut("extra", state.extra + (sys.firstIsPack ? 1 : 0));
         setOut("extra-name", `× ${sys.battery}`);
         setOut("extra-detail", `${num(capacityKwh(state), 1)} kWh in total`);
         document.querySelector('[data-extra-step="-1"]').disabled = state.extra === 0;
-        document.querySelector('[data-extra-step="1"]').disabled = state.extra === MAX_EXTRA;
+        document.querySelector('[data-extra-step="1"]').disabled = state.extra === sys.maxExtra;
 
         startSelect.value = state.start;
         hoursInput.value = state.hours;
@@ -624,11 +643,12 @@
         });
         const load = totalLoad(state);
         setOut("load-total", `${num(load)} W`);
-        setOut("load-max", `${num(sys.maxW)} W`);
+        const maxW = maxWFor(state);
+        setOut("load-max", `${num(maxW)} W`);
         const fill = $(".bk-meter-fill");
-        fill.style.width = `${clamp((load / sys.maxW) * 100, 0, 100)}%`;
-        fill.classList.toggle("bk-meter-high", load > sys.maxW * 0.8 && load <= sys.maxW);
-        fill.classList.toggle("bk-meter-over", load > sys.maxW);
+        fill.style.width = `${clamp((load / maxW) * 100, 0, 100)}%`;
+        fill.classList.toggle("bk-meter-high", load > maxW * 0.8 && load <= maxW);
+        fill.classList.toggle("bk-meter-over", load > maxW);
 
         document.querySelectorAll("[data-preset]").forEach((b) => {
             const p = PRESETS[b.dataset.preset];
@@ -644,7 +664,7 @@
         if (r.overload) {
             label = "Backup can't start";
             value = "Overloaded";
-            sub = `Your appliances need ${num(r.load)} W, more than the ${sys.name}'s ${num(sys.maxW)} W backup limit. Turn something off.`;
+            sub = `Your appliances need ${num(r.load)} W, more than the ${sys.name}'s ${num(maxWFor(state))} W backup limit. Turn something off.`;
         } else if (r.load === 0) {
             label = "Your home stays powered for";
             value = `${duration(total)}`;
@@ -672,14 +692,25 @@
 
         let advice = "";
         if (r.overload) {
-            advice = state.system === "msu" && r.load <= SYSTEMS.mau.maxW
-                ? `The MAU5000 Elite can run up to ${num(SYSTEMS.mau.maxW)} W, enough for this setup.`
-                : "Big loads like aircon use the most power. Try running fewer at once.";
+            // The SigenStor Neo's limit grows with its batteries (4,800 W each, 12,000 W at most).
+            const neo = SYSTEMS.neo;
+            const fitN = Array.from({ length: neo.maxExtra + 1 }, (_, i) => i + 1).find((n) => r.load <= neo.maxW(n));
+            if (state.system === "neo" && fitN) {
+                const add = fitN - (state.extra + 1);
+                advice = `Add ${add} more Sigen Batter${add > 1 ? "ies" : "y"} to raise the limit to ${num(neo.maxW(fitN))} W, enough for this setup.`;
+            } else if (state.system === "msu" && fitN) {
+                advice = `The SigenStor Neo can run up to ${num(neo.maxW(fitN))} W with ${fitN} batter${fitN > 1 ? "ies" : "y"}, enough for this setup.`;
+            } else {
+                advice = "Big loads like aircon use the most power. Try running fewer at once.";
+            }
         } else if (!r.covered && r.load > 0) {
             const need = batteriesNeeded(state);
             const add = need === null ? 0 : need - state.extra;
-            if (need !== null) advice = `Add ${add} ${state.extra ? "more " : ""}${sys.battery}${add > 1 ? "s" : ""}${state.extra ? ` (${need} in total)` : ""} to cover the whole brownout.`;
-            else if (!state.panels) advice = "Even with four extension batteries this brownout is too long. Add solar panels to recharge during the day, or keep fewer appliances running.";
+            // The SigenStor Neo always has one battery, so its counts include it.
+            const have = state.extra + (sys.firstIsPack ? 1 : 0);
+            const plural = add > 1 ? sys.battery.replace(/y$/, "ie") + "s" : sys.battery;
+            if (need !== null) advice = `Add ${add} ${have ? "more " : ""}${plural}${have ? ` (${need + (sys.firstIsPack ? 1 : 0)} in total)` : ""} to cover the whole brownout.`;
+            else if (!state.panels) advice = `Even with ${state.system === "neo" ? "six batteries" : "four extension batteries"} this brownout is too long. Add solar panels to recharge during the day, or keep fewer appliances running.`;
             else advice = "Keep fewer appliances running, or add more batteries and panels, to cover the whole brownout.";
         }
         const adviceEl = $(".bk-advice");

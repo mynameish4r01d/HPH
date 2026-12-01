@@ -1591,3 +1591,225 @@ body.menu-open{
         color: #FF6961;
     }
 }
+
+/* ===== Products mega panel (cards) =====
+   Styled after Tesla's Vehicles panel: a card per product (photo, name, then
+   "Learn" and its main action), four a row with any more on the next row, and after a thin divider the other links in
+   two short columns. The thumbnails are cropped, transparent copies in
+   global-elements/mega/. The same block is at the end of every page's styles.css. */
+.desktop .nav-bar .mega-panel .mega-content-products.active {
+    display: flex !important;   /* some pages nest the base .mega-content.active rule deeper */
+    align-items: flex-start;
+    gap: 0 !important;
+}
+.desktop .nav-bar .mega-panel .mega-content-products {
+    .mega-products {
+        flex: 1;
+        display: grid;
+        /* Four products a row; a fifth and later ones start the next row. Cards
+           are at most 190px wide, 40px apart, and the row is centred in its area, so the
+           products sit close together instead of spreading across the width
+           (owner's request). */
+        grid-template-columns: repeat(4, minmax(0, 190px));
+        justify-content: center;
+        gap: 40px 40px;
+        padding-right: 64px;   /* room before the divider */
+    }
+    .mega-product {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+    }
+    .mega-product-main {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: 100%;
+        text-decoration: none;
+    }
+    .mega-product-photo {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 110px;   /* fits the tallest photo; keeps the names lined up */
+        margin-bottom: 14px;
+    }
+    /* Each photo's height is a share of the 110px box (--s on the img, 1 = full
+       height), set so every product covers about the same area (about 90 ×
+       90px): wide ones are shorter, tall ones narrower, and none looks bigger
+       than the rest (owner's request). The SigenStor Neo gets ~12% more because
+       its bottom fades out. A new photo: --s = sqrt(8100 / aspect) / 110. */
+    .mega-product-photo img {
+        display: block;
+        height: calc(var(--s, 1) * 100%);
+        width: auto;
+        max-width: 92%;
+        object-fit: contain;
+        transition: transform 0.35s cubic-bezier(0.28, 0.11, 0.32, 1);
+    }
+    .mega-product-main:hover .mega-product-photo img { transform: scale(1.04); }
+    /* A photo cut off at the bottom (the SigenStor Neo close-up) fades out
+       there instead of ending in a hard edge: opaque to 45%, gone by 100%. */
+    .mega-product-photo img.mega-product-fade {
+        -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
+        mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
+    }
+    .mega-product-name {
+        font-family: inter;
+        font-size: 17px;
+        font-weight: 500;
+        letter-spacing: -0.01em;
+        color: #1A1A1A;
+        white-space: nowrap;
+    }
+    .mega-product-name .product-tag { margin-left: 4px; }
+    .mega-product-links {
+        display: flex;
+        justify-content: center;
+        gap: 14px;
+        margin-top: 8px;
+    }
+    .mega-product-links .mega-link {
+        font-family: inter;
+        font-size: 13px;
+        font-weight: 400;
+        color: #5C5C5C;
+        /* !important: the site's a:link { text-decoration: none !important } would remove it. */
+        text-decoration: underline !important;
+        text-underline-offset: 3px;
+        transition: color 0.2s ease;
+    }
+    .mega-product-links .mega-link:hover { color: #1A1A1A; }
+
+    .mega-side {
+        display: flex;
+        gap: 48px;
+        padding-left: 64px;
+        border-left: 1px solid #E5E5E5;
+    }
+    .mega-side-col {
+        display: grid;
+        gap: 12px;
+        align-content: start;
+    }
+    .mega-side .mega-heading {
+        font-family: inter;
+        font-size: 12px;
+        font-weight: 400;
+        color: #7D8187;
+        margin-bottom: 4px;
+    }
+    .mega-side .mega-heading-spaced { margin-top: 32px; }   /* TSUN Smart App, apart from the data sheets */
+    .mega-side .mega-link {
+        display: block;
+        font-family: inter;
+        font-size: 13px;
+        font-weight: 500;
+        color: #1A1A1A;
+        white-space: nowrap;
+        transition: color 0.2s ease;
+    }
+    .mega-side .mega-link:hover { color: #757575; text-decoration: underline; }
+}
+
+/* Narrower screens: still four cards a row, with less room around them. */
+@media (max-width: 1280px) {
+    .desktop .nav-bar .mega-panel .mega-content-products {
+        .mega-products { padding-right: 48px; }
+        .mega-side { flex-direction: column; gap: 0; padding-left: 48px; }
+        .mega-side-col + .mega-side-col { margin-top: 20px; }
+    }
+}
+
+@media (prefers-color-scheme: dark) {
+    .desktop .nav-bar .mega-panel .mega-content-products {
+        .mega-product-name { color: #EBEBEB; }
+        .mega-product-links .mega-link { color: #ADADAD !important; }
+        .mega-product-links .mega-link:hover { color: #FFFFFF !important; }
+        .mega-side { border-left-color: #2A2A2A; }
+        .mega-side .mega-heading { color: #9E9E9E; }
+    }
+}
+
+/* ===== Active menu name (Tesla-style pill) =====
+   While a mega panel is open, its name at the top (Discover, Products or
+   Support, .nav-item.is-active, set by activateContent() in the page script)
+   gets a light grey rounded background, so it's clear which menu is showing.
+   The padding is cancelled by an equal negative margin, so names don't move.
+   On every page with the mega panel. */
+.desktop .nav-bar .nav-group .text-container .nav-title {
+    padding: 6px 12px !important;
+    margin: -6px -12px;
+    border-radius: 4px;
+    transition: color 0.3s ease, background-color 0.2s ease;
+}
+.desktop .nav-bar:has(.nav-item:hover, .mega-panel:hover) .nav-item.is-active .nav-title {
+    background-color: rgba(0, 0, 0, 0.06);
+}
+@media (prefers-color-scheme: dark) {
+    .desktop .nav-bar:has(.nav-item:hover, .mega-panel:hover) .nav-item.is-active .nav-title {
+        background-color: rgba(255, 255, 255, 0.12);
+    }
+}
+
+/* ===== Phone menu products =====
+   The phone menu's Products section shows a row per product, like Tesla's
+   phone menu: the photo on the left (the same thumbnails as the desktop
+   cards, global-elements/mega/, sized to about the same area each with --s,
+   a share of the 80px box), then the name, and under it Learn and the main
+   action side by side. On every page with the phone menu. */
+.mobile .dropdown .menu-links .menu-product {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+    align-items: center;
+    gap: 20px;
+    padding: 6px 0;
+}
+.mobile .dropdown .menu-links .menu-product + .menu-product { margin-top: 6px; }
+.mobile .dropdown .menu-links .menu-product-photo {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 80px;
+}
+.mobile .dropdown .menu-links .menu-product-photo img {
+    display: block;
+    height: calc(var(--s, 1) * 100%);
+    width: auto;
+    max-width: 100%;
+    object-fit: contain;
+}
+.mobile .dropdown .menu-links .menu-product-photo img.menu-product-fade {
+    -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
+}
+/* The name on its own line, then Learn and the action side by side. */
+.mobile .dropdown .menu-links .menu-product-text {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 16px;
+}
+.mobile .dropdown .menu-links .menu-product-name {
+    flex-basis: 100%;
+    margin-bottom: 2px;
+    font-size: 17px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    color: #1A1A1A;
+}
+.mobile .dropdown .menu-links .menu-product-link {
+    font-size: 14px;
+    color: #5C5C5C;
+    text-decoration: underline !important;
+    text-underline-offset: 3px;
+}
+/* The data sheets heading after the products keeps its usual group spacing. */
+.mobile .dropdown .menu-links .menu-product + .menu-heading { margin-top: 32px; }
+
+@media (prefers-color-scheme: dark) {
+    .mobile .dropdown .menu-links .menu-product-name { color: #EBEBEB; }
+    .mobile .dropdown .menu-links .menu-product-link { color: #ADADAD; }
+}

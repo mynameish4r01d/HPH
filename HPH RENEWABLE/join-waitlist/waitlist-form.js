@@ -6,8 +6,9 @@
 // waitlist/<sign-up id>/. Sign-ups show on the admin page (../admin/).
 // Security rules: /firestore.rules and /storage.rules.
 //
-// There are two systems, each a unit plus its own extension battery, and the
-// SigenStor Neo, which is coming soon: units only, with no price yet (see
+// There's one system with its own extension battery (the MSU4000 Elite; the
+// MAU5000 Elite was removed when TSUN stopped carrying it), and the SigenStor
+// Neo, which is coming soon: units only, with no price yet (see
 // SYSTEMS). People choose how many of each product in one system. Product
 // pages link here with ?product=<name>: that picks the system, hides the
 // system choice (so unrelated products never show) and starts that product
@@ -42,7 +43,6 @@ const SHRINKABLE_TYPE = /^image\/(jpeg|png|webp)$/;
 // opened from its page, its own heading (SOON_TITLE).
 const SYSTEMS = {
     "MSU4000 Elite": { unit: "MSU4000 Elite", battery: "B4000 Elite" },
-    "MAU5000 Elite": { unit: "MAU5000 Elite", battery: "B5000 Elite" },
     "SigenStor Neo": { unit: "SigenStor Neo", battery: null, soon: true },
 };
 const SOON_TITLE = (name) => `Join the ${name} Waitlist`;
