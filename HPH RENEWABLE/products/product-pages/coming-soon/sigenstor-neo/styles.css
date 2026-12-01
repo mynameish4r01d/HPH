@@ -1560,17 +1560,23 @@ body.menu-open{
 .desktop .nav-bar .mega-panel .mega-content-products {
     .mega-products {
         flex: 1;
-        display: grid;
-        /* Four products a row; a fifth and later ones start the next row. Cards
-           are at most 190px wide, 40px apart, and the row is centred in its area, so the
-           products sit close together instead of spreading across the width
-           (owner's request). */
-        grid-template-columns: repeat(4, minmax(0, 190px));
+        display: flex;
+        flex-wrap: wrap;
+        /* Up to four products a row (max-width fits four 190px cards and their gaps);
+           a fifth and later ones start the next row. Cards are at most 190px wide, 40px
+           apart, and every row is centred, so three cards (or a short last row) sit in
+           the middle, not to the left (owner's request). */
         justify-content: center;
+        align-content: flex-start;
+        box-sizing: content-box;
+        max-width: 880px;
+        margin: 0 auto;
         gap: 40px 40px;
         padding-right: 64px;   /* room before the divider */
     }
     .mega-product {
+        flex: 0 1 190px;
+        min-width: 0;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -1585,7 +1591,7 @@ body.menu-open{
     }
     .mega-product-photo {
         display: flex;
-        align-items: center;
+        align-items: flex-end;   /* products sit on a common baseline (owner's request) */
         justify-content: center;
         width: 100%;
         height: 110px;   /* fits the tallest photo; keeps the names lined up */
@@ -1725,7 +1731,7 @@ body.menu-open{
 .mobile .dropdown .menu-links .menu-product + .menu-product { margin-top: 6px; }
 .mobile .dropdown .menu-links .menu-product-photo {
     display: flex;
-    align-items: center;
+    align-items: flex-end;   /* bottom-aligned, like the desktop cards */
     justify-content: center;
     height: 80px;
 }
