@@ -1693,11 +1693,14 @@ body.menu-open{
 .desktop .nav-bar .mega-panel .mega-content-products.active {
     display: flex !important;   /* some pages nest the base .mega-content.active rule deeper */
     align-items: flex-start;
+    justify-content: center;   /* cards, divider and the side column centred as one group (owner's request) */
     gap: 0 !important;
 }
 .desktop .nav-bar .mega-panel .mega-content-products {
     .mega-products {
-        flex: 1;
+        flex: 0 1 auto;
+        width: max-content;   /* as wide as its cards side by side (up to four), so the whole group can centre */
+        min-width: 0;
         display: flex;
         flex-wrap: wrap;
         /* Up to four products a row (max-width fits four 190px cards and their gaps);
@@ -1708,13 +1711,12 @@ body.menu-open{
         align-content: flex-start;
         box-sizing: content-box;
         max-width: 880px;
-        margin: 0 auto;
         gap: 40px 40px;
         padding-right: 64px;   /* room before the divider */
     }
     .mega-product {
-        flex: 0 1 190px;
-        min-width: 0;
+        flex: none;
+        width: 190px;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -1772,7 +1774,7 @@ body.menu-open{
     }
     .mega-product-links .mega-link {
         font-family: inter;
-        font-size: 13px;
+        font-size: 12px;     /* same as the Discover panel's links (owner's request) */
         font-weight: 400;
         color: #5C5C5C;
         /* !important: the site's a:link { text-decoration: none !important } would remove it. */
@@ -1804,8 +1806,8 @@ body.menu-open{
     .mega-side .mega-link {
         display: block;
         font-family: inter;
-        font-size: 13px;
-        font-weight: 500;
+        font-size: 12px;     /* same as the Discover panel's links (owner's request) */
+        font-weight: 400;
         color: #1A1A1A;
         white-space: nowrap;
         transition: color 0.2s ease;
