@@ -181,3 +181,7 @@ a:link{
     }
 }
 
+/* Site-wide: no bold anywhere, semi-bold (600) at most. Headings, <strong>,
+   <b> and table headers are bold by default in browsers; this makes them
+   semi-bold without overriding any weight a rule sets (zero specificity). */
+:where(b, strong, h1, h2, h3, h4, h5, h6, th) { font-weight: 600; }

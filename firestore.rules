@@ -31,13 +31,43 @@ service cloud.firestore {
         || (can('installs', 2) && isValidCopiedVisit(request.resource.data))
         || (can('visits', 2) && can('waitlist', 1) && isValidWaitlistVisit(requestId, request.resource.data))
         || (can('visits', 2) && isValidStaffVisit(request.resource.data))
-        || (isOwner() && isValidOpenSolarVisit(requestId, request.resource.data));
+        || (isOwner() && isValidOpenSolarVisit(requestId, request.resource.data))
+        || (isOwner() && isRestoredVisit(requestId));
       allow read: if can('visits', 1) || canChecklists(2);
-      allow update: if (isOwner() && (isValidStatusChange() || isValidOpenSolarSync()))
+      allow update: if (isOwner() && (isValidStatusChange() || isValidOpenSolarSync() || isValidVisitMerge()))
         || (can('visits', 2)
             && (isValidStageChange(['new', 'contacted', 'scheduled', 'visited', 'quoted', 'installing', 'installed'])
                 || isValidVisitEdit()));
       allow delete: if can('visits', 3);
+    }
+
+    // Alerts page (owners). visitMerges/{removed visit's ID}: a full copy of an
+    // entry that was combined into another, for Undo. alertChoices: "Not the
+    // same" and "Ignore" answers. syncState/opensolarReview: OpenSolar clients
+    // the automatic sync couldn't place (written by functions/opensolar.js).
+    match /visitMerges/{visitId} {
+      allow read: if isOwner();
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['keptId', 'keptName', 'removed', 'before', 'after', 'checklists',
+                                                 'reasons', 'auto', 'createdAt', 'createdBy'])
+        && isText(request.resource.data.keptId, 1, 200)
+        && request.resource.data.keptId != visitId
+        && request.resource.data.removed == get(/databases/$(database)/documents/visitRequests/$(visitId)).data
+        && !existsAfter(/databases/$(database)/documents/visitRequests/$(visitId))
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.createdBy == request.auth.token.email;
+      allow delete: if can('visits', 3);
+    }
+    match /alertChoices/{key} {
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['choice', 'createdAt', 'createdBy'])
+        && request.resource.data.choice in ['different', 'ignore']
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.createdBy == request.auth.token.email;
+    }
+    match /syncState/opensolarReview {
+      allow read: if isOwner();
     }
 
     // "Share Your Experience" feedback from the website (HPH RENEWABLE/feedback/).
@@ -586,6 +616,33 @@ service cloud.firestore {
         && (!('addressPlace' in data) || isAddressPlace(data.addressPlace))
         && data.attachments is list
         && data.attachments.size() <= 10
+        && data.editedAt == request.time
+        && data.editedBy == request.auth.token.email;
+    }
+
+    // Alerts page: undoing a combine puts the removed entry back exactly as it
+    // was copied to visitMerges.
+    function isRestoredVisit(requestId) {
+      return exists(/databases/$(database)/documents/visitMerges/$(requestId))
+        && request.resource.data == get(/databases/$(database)/documents/visitMerges/$(requestId)).data.removed;
+    }
+
+    // Alerts page: another entry's information added to this one (combineVisits()
+    // in admin.js), or taken back (Undo).
+    function isValidVisitMerge() {
+      let data = request.resource.data;
+      return data.diff(resource.data).affectedKeys()
+               .hasOnly(['name', 'phone', 'email', 'address', 'propertyType', 'product', 'monthlyBill',
+                         'preferredDate', 'preferredTime', 'usagePattern', 'referralCode', 'aircons',
+                         'installId', 'waitlistId', 'addressPlace', 'roofPin', 'attachments', 'roofPhotos',
+                         'openSolarIds', 'openSolarStage', 'openSolarLast', 'openSolarSyncedAt', 'mergedIds',
+                         'message', 'stage', 'stageUpdatedAt', 'stageUpdatedBy', 'editedAt', 'editedBy'])
+        && data.diff(resource.data).affectedKeys().hasAny(['mergedIds'])
+        && isText(data.name, 1, 100)
+        && isText(data.message, 0, 2000)
+        && data.get('attachments', []).size() <= 10
+        && data.get('mergedIds', []).size() <= 50
+        && data.get('stage', 'new') in ['new', 'contacted', 'scheduled', 'visited', 'quoted', 'installing', 'installed']
         && data.editedAt == request.time
         && data.editedBy == request.auth.token.email;
     }
