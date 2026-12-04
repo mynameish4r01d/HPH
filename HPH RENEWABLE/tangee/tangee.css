@@ -1,0 +1,247 @@
+/* ===== Tangee chat — HPH Renewable =====
+   Colours follow the admin page's tokens (--admin-*), so light/dark mode match it;
+   the values after the commas are used on pages without them. */
+.tg-root, .tg-embedded{
+  --tg-accent:#1f74ff;
+  --tg-bg:var(--admin-bg,#fff);
+  --tg-text:var(--admin-text,#1a1a1a);
+  --tg-muted:var(--admin-muted,#757575);
+  --tg-border:var(--admin-border,#e5e5e7);
+  --tg-surface:var(--admin-surface,#f5f5f7);
+  --tg-field:var(--admin-field,#fff);
+  font-family:inter,-apple-system,BlinkMacSystemFont,"Helvetica Neue",Helvetica,Arial,sans-serif;
+  color:var(--tg-text); -webkit-font-smoothing:antialiased; font-size:14.5px;
+}
+@media (prefers-color-scheme:dark){
+  .tg-root, .tg-embedded{
+    --tg-bg:var(--admin-bg,#0f0f10); --tg-text:var(--admin-text,#f2f2f2); --tg-muted:var(--admin-muted,#a1a1a6);
+    --tg-border:var(--admin-border,#2c2c2e); --tg-surface:var(--admin-surface,#1c1c1e); --tg-field:var(--admin-field,#1c1c1e);
+    --tg-accent:#3d86ff;
+  }
+}
+.tg-root *, .tg-embedded *{box-sizing:border-box}
+
+/* ---------- Floating bubble ---------- */
+.tg-root{position:fixed; right:24px; bottom:24px; z-index:2000}
+.tg-launcher{
+  position:relative; width:60px; height:60px; border-radius:50%; padding:0; cursor:pointer; border:0;
+  background:#f3f2ee; box-shadow:0 8px 24px rgba(0,0,0,.2); display:grid; place-items:center;
+  transition:transform .2s ease, box-shadow .2s ease;
+}
+.tg-launcher:hover{transform:translateY(-2px); box-shadow:0 12px 28px rgba(0,0,0,.26)}
+.tg-launcher:focus-visible{outline:2px solid var(--tg-accent); outline-offset:3px}
+.tg-launcher .tg-mascot{width:78%; height:78%}
+.tg-dot{position:absolute; right:2px; bottom:2px; width:13px; height:13px; border-radius:50%; background:#3ddc84; border:2px solid #fff}
+.tg-hello{
+  position:absolute; right:72px; bottom:12px; white-space:nowrap; color:var(--tg-text);
+  background:var(--tg-bg); border:1px solid var(--tg-border); border-radius:14px; padding:8px 12px; font-size:13px;
+  box-shadow:0 8px 24px rgba(0,0,0,.12); opacity:0; transform:translateX(6px); pointer-events:none; transition:.3s ease;
+}
+.tg-hello.show{opacity:1; transform:none}
+.tg-root.open .tg-hello{display:none}
+
+/* The mascot, with no circle behind it */
+.tg-mascot{display:block; object-fit:contain}
+.tg-mascot img, .tg-mascot video{width:100%; height:100%; object-fit:contain; display:block}
+
+/* ---------- Panel (shared) ---------- */
+.tg-panel{display:flex; flex-direction:column; background:var(--tg-bg); color:var(--tg-text); overflow:hidden; min-height:0}
+.tg-root .tg-panel{
+  position:absolute; right:0; bottom:76px; width:min(390px,calc(100vw - 32px)); height:min(600px,calc(100vh - 110px));
+  border:1px solid var(--tg-border); border-radius:20px; box-shadow:0 24px 60px rgba(0,0,0,.18);
+  opacity:0; transform:translateY(12px) scale(.98); transform-origin:bottom right; pointer-events:none;
+  transition:opacity .2s ease, transform .2s ease;
+}
+.tg-root.open .tg-panel{opacity:1; transform:none; pointer-events:auto}
+
+.tg-head{display:flex; align-items:center; gap:10px; padding:12px 12px 12px 16px; border-bottom:1px solid var(--tg-border)}
+.tg-head .tg-mascot{width:30px; height:30px; flex:none}
+.tg-head-text{flex:1; min-width:0; line-height:1.25}
+.tg-name{font-weight:600; font-size:15px}
+.tg-status{font-size:12px; color:var(--tg-muted); display:flex; align-items:center; gap:5px}
+.tg-status::before{content:""; width:7px; height:7px; border-radius:50%; background:#3ddc84}
+.tg-icon-btn{background:none; border:0; color:var(--tg-muted); cursor:pointer; width:34px; height:34px; border-radius:10px; display:grid; place-items:center}
+.tg-icon-btn:hover{background:var(--tg-surface); color:var(--tg-text)}
+.tg-icon-btn svg{width:18px; height:18px}
+
+.tg-body{flex:1; overflow-y:auto; min-height:0; scroll-behavior:smooth}
+.tg-thread{max-width:760px; margin:0 auto; padding:20px 16px 8px; display:flex; flex-direction:column; gap:18px}
+
+/* ---------- Welcome (centred in the empty chat) ---------- */
+.tg-thread.tg-empty{min-height:100%; justify-content:center}
+.tg-welcome{display:flex; flex-direction:column; align-items:center; text-align:center; padding:28px 8px 8px}
+.tg-welcome .tg-mascot{width:84px; height:84px; margin-bottom:10px}
+.tg-welcome h2{margin:0 0 6px; font-size:20px; font-weight:600; letter-spacing:-.01em}
+.tg-welcome p{margin:0 auto; max-width:440px; color:var(--tg-muted); font-size:14px; line-height:1.5}
+
+/* The Tangee that flies from the welcome screen to the first reply */
+.tg-fly{position:fixed; z-index:3000; transform-origin:0 0; pointer-events:none; object-fit:contain}
+
+/* ---------- Messages ---------- */
+.tg-row{display:flex; gap:10px; animation:tg-in .2s ease}
+.tg-row.user{justify-content:flex-end}
+.tg-row .tg-mascot{width:26px; height:26px; flex:none; margin-top:1px}
+.tg-bubble{
+  max-width:80%; background:var(--tg-surface); padding:10px 14px; border-radius:18px; border-bottom-right-radius:6px;
+  line-height:1.5; white-space:pre-wrap; word-wrap:break-word;
+}
+/* Replies keep to a comfortable line length (about 75 characters). */
+.tg-content{flex:1; min-width:0; max-width:560px; padding-top:3px}
+.tg-md{line-height:1.6; word-wrap:break-word}
+.tg-md > :first-child{margin-top:0} .tg-md > :last-child{margin-bottom:0}
+.tg-md p{margin:0 0 10px}
+.tg-md ul, .tg-md ol{margin:0 0 10px; padding-left:22px}
+.tg-md li{margin:3px 0}
+.tg-md h4{margin:14px 0 6px; font-size:14.5px; font-weight:600}
+.tg-md code{background:var(--tg-surface); border-radius:5px; padding:1px 5px; font-size:.92em}
+.tg-md a{color:var(--tg-accent)}
+.tg-md .tg-subject{display:inline-block; font-weight:600}
+.tg-actions{display:flex; gap:4px; margin-top:6px; opacity:.85}
+.tg-act{display:inline-flex; align-items:center; gap:5px; background:none; border:0; border-radius:8px; padding:4px 7px; color:var(--tg-muted); font:inherit; font-size:12px; cursor:pointer}
+.tg-act:hover{background:var(--tg-surface); color:var(--tg-text)}
+.tg-act svg{width:14px; height:14px}
+.tg-err{color:var(--admin-error,#e0483e)}
+.tg-thinking{display:inline-flex; align-items:center; gap:8px; color:var(--tg-muted); font-size:13px}
+.tg-dots{display:inline-flex; gap:4px}
+.tg-dots i{width:6px; height:6px; border-radius:50%; background:var(--tg-accent); opacity:.4; animation:tg-b 1s infinite}
+.tg-dots i:nth-child(2){animation-delay:.15s}.tg-dots i:nth-child(3){animation-delay:.3s}
+@keyframes tg-b{0%,80%,100%{opacity:.3; transform:none}40%{opacity:1; transform:translateY(-3px)}}
+@keyframes tg-in{from{opacity:0; transform:translateY(4px)}to{opacity:1; transform:none}}
+
+/* ---------- Replying to an earlier message ---------- */
+/* In a sent message: the quoted reply, which goes back to the original. */
+.tg-quote{
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden;
+  max-width:340px; margin:2px 0 8px; padding:0 0 0 10px; border:0; border-left:2px solid var(--tg-accent); border-radius:0;
+  background:none; color:var(--tg-muted); font:inherit; font-size:13px; line-height:1.4; text-align:left; white-space:normal; cursor:pointer;
+}
+.tg-quote:disabled{cursor:default}
+@media (hover:hover){ .tg-quote:hover:not(:disabled){color:var(--tg-text)} }
+.tg-quote:focus-visible{outline:2px solid var(--tg-accent); outline-offset:2px}
+/* Above the message box while writing the reply. */
+.tg-quoting{max-width:760px; margin:0 auto 8px; padding:0 6px 0 16px; display:flex; align-items:center; gap:8px}
+.tg-quoting[hidden]{display:none}
+.tg-quoting-text{flex:1; min-width:0; padding-left:10px; border-left:2px solid var(--tg-accent); font-size:13px; line-height:1.4}
+.tg-quoting-text strong{display:block; font-weight:500}
+.tg-quoting-text span{display:block; overflow:hidden; color:var(--tg-muted); text-overflow:ellipsis; white-space:nowrap}
+.tg-flash{border-radius:8px; animation:tg-flash 1.8s ease}
+@keyframes tg-flash{0%,45%{background:color-mix(in srgb,var(--tg-accent) 14%,transparent); box-shadow:0 0 0 6px color-mix(in srgb,var(--tg-accent) 14%,transparent)}100%{background:transparent; box-shadow:0 0 0 6px transparent}}
+
+/* ---------- Composer ---------- */
+.tg-dock{padding:8px 12px 10px}
+.tg-composer{
+  max-width:760px; margin:0 auto; display:flex; align-items:flex-end; gap:8px;
+  background:var(--tg-field); border:1px solid var(--tg-border); border-radius:22px; padding:6px 6px 6px 16px;
+  box-shadow:0 2px 10px rgba(0,0,0,.04);
+}
+.tg-input{
+  flex:1; resize:none; border:0; outline:none; background:transparent; color:var(--tg-text);
+  font:inherit; font-size:14.5px; line-height:1.45; padding:8px 0; min-height:24px; max-height:160px;
+}
+.tg-input::placeholder{color:var(--tg-muted)}
+.tg-send{
+  width:36px; height:36px; flex:none; border-radius:50%; border:0; cursor:pointer; display:grid; place-items:center;
+  background:var(--tg-accent); color:#fff; transition:opacity .15s, transform .15s;
+}
+.tg-send svg{width:18px; height:18px}
+.tg-send:hover:not(:disabled){transform:scale(1.05)}
+.tg-send:disabled{opacity:.35; cursor:default}
+/* Suggestions: one per line above the message box, each with a thin outline
+   icon, no box (like Gemini's suggested prompts). */
+.tg-suggest{max-width:760px; margin:0 auto 14px; padding:0 4px; display:flex; flex-direction:column; align-items:flex-start; gap:2px}
+.tg-suggest[hidden]{display:none}
+.tg-suggestion{
+  display:flex; align-items:center; gap:18px; background:none; border:0; border-radius:14px;
+  padding:11px 16px 11px 12px; font:inherit; font-size:16px; line-height:1.3; color:var(--tg-text);
+  cursor:pointer; text-align:left; transform-origin:left center; transition:transform .2s ease;
+}
+@media (hover:hover){ .tg-suggestion:hover{transform:scale(1.03)} }
+.tg-suggestion:focus-visible{outline:2px solid var(--tg-accent); outline-offset:1px}
+.tg-suggestion-icon{display:grid; place-items:center; flex:none; width:24px; height:24px; color:var(--tg-muted)}
+.tg-suggestion-icon svg{width:24px; height:24px}
+.tg-root .tg-suggest{margin-bottom:8px; padding:0}
+.tg-root .tg-suggestion{font-size:14px; gap:14px; padding:8px 12px 8px 8px}
+.tg-root .tg-suggestion-icon, .tg-root .tg-suggestion-icon svg{width:20px; height:20px}
+.tg-foot{max-width:760px; margin:6px auto 0; font-size:11.5px; color:var(--tg-muted); opacity:.8; text-align:center}
+
+/* Compact welcome in the floating window */
+.tg-root .tg-welcome{padding:0 4px 12px}
+.tg-root .tg-welcome .tg-mascot{width:56px; height:56px; margin-bottom:6px}
+.tg-root .tg-welcome h2{font-size:17px; margin-bottom:4px}
+.tg-root .tg-welcome p{font-size:13px}
+
+/* ---------- Embedded (the admin's Tangee page) ---------- */
+.tg-embedded{height:100%}
+.tg-embedded .tg-panel{height:100%}
+.tg-embedded .tg-thread{max-width:808px; padding:8px 24px; gap:22px}
+.tg-embedded .tg-dock{padding:10px 24px 0}
+.tg-embedded .tg-welcome{padding:0 0 4vh}
+.tg-embedded .tg-welcome .tg-mascot{width:190px; height:190px; margin-bottom:4px}
+.tg-embedded .tg-welcome h2{font-size:26px}
+.tg-embedded .tg-row .tg-mascot{width:30px; height:30px}
+
+/* Phones: the page already has side padding. */
+@media (max-width:750px){
+  .tg-embedded .tg-thread{padding:8px 4px}
+  .tg-embedded .tg-dock{padding:10px 0 0}
+}
+/* Space between the last message and the message box. */
+.tg-panel .tg-thread:not(.tg-empty){padding-bottom:36px}
+@media (max-width:480px){
+  .tg-root{right:16px; bottom:16px}
+  .tg-root.open .tg-panel{position:fixed; inset:0; width:100%; height:100%; border-radius:0; bottom:0}
+  .tg-hello{display:none}
+}
+@media (prefers-reduced-motion:reduce){.tg-root *,.tg-embedded *{transition:none!important; animation:none!important}}
+
+/* Site-wide: no bold anywhere, semi-bold (600) at most. Headings, <strong>,
+   <b> and table headers are bold by default in browsers; this makes them
+   semi-bold without overriding any weight a rule sets (zero specificity). */
+:where(b, strong, h1, h2, h3, h4, h5, h6, th) { font-weight: 600; }
+
+/* ---------- Saved chats list (Tangee.mountHistory) ---------- */
+.tg-history{
+  --tg-text:var(--admin-text,#1a1a1a); --tg-muted:var(--admin-muted,#757575);
+  --tg-surface:var(--admin-surface,#f5f5f7); --tg-border:var(--admin-border,#e5e5e7);
+  position:relative; display:flex; flex-direction:column; height:100%; min-height:0; color:var(--tg-text);
+  font-family:inter,-apple-system,BlinkMacSystemFont,"Helvetica Neue",Helvetica,Arial,sans-serif;
+}
+.tg-history *{box-sizing:border-box}
+.tg-history-head{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:0 8px 8px 12px}
+.tg-history-head h2{margin:0; font-size:22px; font-weight:600; letter-spacing:-.02em}
+.tg-history-new{
+  position:absolute; right:8px; bottom:16px; z-index:1; width:48px; height:48px; padding:0; border:0; border-radius:50%;
+  display:grid; place-items:center; background:#1f74ff; color:#fff; cursor:pointer;
+  box-shadow:0 4px 14px rgba(0,0,0,.18); transition:transform .15s ease;
+}
+@media (hover:hover){ .tg-history-new:hover{transform:scale(1.05)} }
+.tg-history-new:focus-visible{outline:2px solid var(--admin-mark,#1f74ff); outline-offset:2px}
+.tg-history-new svg{width:24px; height:24px}
+@media (prefers-reduced-motion:reduce){ .tg-history-new{transition:none} }
+/* Room at the end so the last chat scrolls clear of the + button. */
+.tg-history-list{flex:1; min-height:0; overflow-y:auto; padding-bottom:80px}
+/* Today, Yesterday, Previous 7 days, Older */
+.tg-history-label{margin:0; padding:16px 12px 6px; font-size:12px; font-weight:500; color:var(--tg-muted)}
+.tg-history-item{position:relative; border-radius:8px}
+.tg-history-item + .tg-history-item{margin-top:2px}
+.tg-history-item:hover{background:color-mix(in srgb,var(--tg-surface) 55%,transparent)}
+.tg-history-item.active{background:var(--tg-surface)}
+.tg-history-item.loading{opacity:.6}
+.tg-history-open{
+  display:block; width:100%; padding:9px 12px; border:0; border-radius:8px; background:none;
+  color:var(--tg-text); font:inherit; font-size:13.5px; line-height:18px; text-align:left; cursor:pointer;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.tg-history-item.active .tg-history-open{font-weight:500}
+.tg-history-item:is(:hover,:focus-within) .tg-history-open{padding-right:38px}
+:is(.tg-history-open,.tg-history-del):focus-visible{outline:2px solid var(--admin-mark,#1f74ff); outline-offset:-2px}
+.tg-history-del{
+  position:absolute; right:4px; top:4px; width:28px; height:28px; padding:0; border:0; border-radius:8px;
+  background:none; color:var(--tg-muted); display:grid; place-items:center; cursor:pointer; opacity:0;
+}
+.tg-history-item:hover .tg-history-del, .tg-history-del:focus-visible{opacity:1}
+.tg-history-del:hover{color:var(--admin-error,#e0483e)}
+.tg-history-del svg{width:16px; height:16px}
+.tg-history-note{padding:8px 12px; font-size:12.5px; color:var(--tg-muted)}
+.tg-history-note:empty{display:none}
+@media (hover:none){ .tg-history-del{opacity:1} .tg-history-open{padding-right:38px} }

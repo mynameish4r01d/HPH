@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+    <link rel="stylesheet" href="styles.css">
+
+    <!--GOOGLE ICONS MATERIAL ROUNDED-->
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,1,0" rel="stylesheet">
+
+    <!--INTER FONT FAMILY-->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap" rel="stylesheet">
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- A booth page: shared by link or QR code at events, not listed on the site. -->
+    <meta name="robots" content="noindex, nofollow">
+
+    <link rel="icon" type="image/x-icon" href="../global-elements/favicon.png">
+
+    <title>Stay in Touch | HPH Renewable</title>
+
+    <script type="module" src="event-form.js"></script>
+
+</head>
+<body>
+
+    <!-- Event sign-up (convention booth): name, mobile and email, so the team can
+         reach out after the event. Open it on a tablet at the booth, or share it as
+         a QR code. ?event=<name> records which event each contact came from, e.g.
+         event-signup/?event=Solar%20Expo%202026. No nav or footer, so visitors stay on
+         the form; after each sign-up it resets itself for the next person.
+         event-form.js saves to Firestore (eventContacts, isValidEventContact in
+         /firestore.rules); the admin page's Event Contacts tab lists them. -->
+    <main class="visit-page visit-page-slim event-page">
+        <!-- The logo goes back: to the page they came from on this site, else Home
+             (event-form.js). -->
+        <a href="../home/" class="event-logo-link" aria-label="Back">
+            <img src="../global-elements/HPH Renewable Black.png" alt="HPH Renewable" class="event-logo">
+        </a>
+
+        <section class="visit-hero">
+            <p class="event-name" hidden></p>
+            <h1 class="visit-title">Stay in Touch</h1>
+            <p class="visit-intro">Leave your details and our team will reach out about solar and battery storage for your home.</p>
+        </section>
+
+        <form class="visit-form" novalidate>
+            <div class="visit-grid">
+                <label class="visit-field">
+                    <span class="visit-label">Full name</span>
+                    <input type="text" name="name" autocomplete="name" required maxlength="100">
+                    <span class="visit-hint"></span>
+                </label>
+
+                <label class="visit-field">
+                    <span class="visit-label">Mobile number</span>
+                    <input type="tel" name="phone" autocomplete="tel" inputmode="tel" placeholder="09XX XXX XXXX" required pattern="[0-9+\(\)\-\s]{7,30}" maxlength="30">
+                    <span class="visit-hint"></span>
+                </label>
+
+                <label class="visit-field">
+                    <span class="visit-label">Email address</span>
+                    <input type="email" name="email" autocomplete="email" required maxlength="200">
+                    <span class="visit-hint"></span>
+                </label>
+            </div>
+
+            <!-- Spam trap: hidden from people, often filled in by bots. -->
+            <input type="text" name="website" class="visit-trap" tabindex="-1" autocomplete="off" aria-hidden="true">
+
+            <label class="visit-consent">
+                <input type="checkbox" name="consent" required>
+                <span>I agree to HPH Renewable contacting me about its products and services, as described in the <a href="../legal-policies/privacy-policy/" target="_blank" rel="noopener">Privacy Policy</a>.</span>
+            </label>
+
+            <p class="visit-error" role="alert" hidden></p>
+
+            <button type="submit" class="visit-submit">Send</button>
+        </form>
+
+        <div class="visit-success" hidden>
+            <span class="material-symbols-rounded visit-success-icon">check_circle</span>
+            <h2 class="visit-success-title">Thank you!</h2>
+            <p class="visit-success-text">We've got your details, and our team will reach out to you soon.</p>
+            <button type="button" class="visit-submit visit-home event-next">Next person</button>
+            <p class="event-reset-note" aria-live="polite"></p>
+        </div>
+    </main>
+
+</body>
+</html>
