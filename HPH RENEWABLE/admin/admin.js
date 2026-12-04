@@ -99,8 +99,14 @@ try {
 
 const app = appSdk.initializeApp(firebaseConfig);
 const auth = authSdk.getAuth(app);
-// Tangee (the chat bubble) sends this token so its server knows the user is staff.
+// Tangee (the AI assistant) sends this token so its server knows the user is staff.
 window.tangeeIdToken = () => auth.currentUser ? auth.currentUser.getIdToken() : null;
+// Tells Tangee who is signed in, so the next person on a shared computer starts
+// with a clean chat (Tangee.setUser), whenever tangee.js has loaded.
+function tangeeUser(email) {
+    if (window.Tangee) window.Tangee.setUser(email);
+    else document.addEventListener("tangee:ready", () => window.Tangee.setUser(email), { once: true });
+}
 const db = firestore.getFirestore(app);
 
 // Signed out when the browser tab is closed.
@@ -248,6 +254,7 @@ authSdk.onAuthStateChanged(auth, async (user) => {
         currentEmail = "";
         delete document.body.dataset.role;
         delete document.body.dataset.view;
+        tangeeUser(null);
         setMenu(false);
         closeEntry();
         show(loginSection);
@@ -270,6 +277,7 @@ authSdk.onAuthStateChanged(auth, async (user) => {
 
     loginError.hidden = true;
     currentEmail = user.email.toLowerCase();
+    tangeeUser(currentEmail);
     // Users: CSS hides the overview; applyAccess() hides the pages they can't see.
     document.body.dataset.role = role;
     applyAccess();
@@ -5571,8 +5579,7 @@ navAlerts.addEventListener("click", showAlerts);
 
 // ------------------------------------------------------------------- Tangee
 // The AI assistant's own page. The chat is drawn by ../tangee/tangee.js
-// (window.Tangee.mount) and shares its conversation with the corner bubble,
-// which hides on this page (inline style in index.html).
+// (window.Tangee.mount).
 const navTangee = document.querySelector(".admin-nav-tangee");
 const tangeePane = document.querySelector(".admin-tangee");
 
@@ -5588,7 +5595,6 @@ function showTangee() {
     setView("tangee");
     markSelected();
     const mount = () => {
-        window.Tangee.closeBubble();
         window.Tangee.mountHistory(tangeePane.querySelector(".admin-tangee-side"));
         window.Tangee.mount(tangeePane.querySelector(".admin-tangee-chat")).focus();
     };

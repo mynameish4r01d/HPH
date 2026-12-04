@@ -657,14 +657,14 @@
         </section>
     </main>
 
-    <!-- Tangee AI assistant (bottom-right bubble). Only shown once signed in; admin.js supplies the sign-in token. -->
+    <!-- Tangee AI assistant, on its own page only (showTangee() in admin.js, which also supplies the sign-in token). -->
     <link rel="stylesheet" href="../tangee/tangee.css">
-    <style>body:not([data-role]) .tg-root, body[data-view="tangee"] .tg-root { display: none; }</style>
     <script>
         window.TANGEE_CONFIG = {
             endpoint: "https://us-central1-hphrenewable-7c146.cloudfunctions.net/tangee",
             avatar: "../tangee/tangee-avatar.png",
             avatarVideo: "../tangee/tangee-avatar.webm",
+            avatarVideoSafari: "../tangee/tangee-avatar.mov",
             status: "HPH staff assistant",
             title: "Hi, I'm Tangee",
             greeting: "Your HPH assistant. How can I help today?",
