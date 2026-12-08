@@ -3,6 +3,7 @@
 <head>
 
     <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="planner.css">
 
     <!--GOOGLE ICONS MATERIAL ROUNDED-->
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,0" rel="stylesheet">
@@ -140,6 +141,17 @@
                         <span class="admin-tab-icon admin-nav-tangee-icon" aria-hidden="true"></span>
                         <span class="admin-tab-label">Tangee</span>
                     </button>
+                    <!-- To-do (everyone, personal) and Calendar (shared; the Calendar page in
+                         Accounts): their own pages, drawn by planner.js (showPlanner() in admin.js). -->
+                    <button type="button" class="admin-nav-item admin-nav-todo" data-nav="todo">
+                        <span class="material-symbols-rounded admin-tab-icon">checklist</span>
+                        <span class="admin-tab-label">To-do</span>
+                        <span class="admin-tab-count" data-count="todo"></span>
+                    </button>
+                    <button type="button" class="admin-nav-item admin-nav-calendar" data-nav="calendar">
+                        <span class="material-symbols-rounded admin-tab-icon">calendar_month</span>
+                        <span class="admin-tab-label">Calendar</span>
+                    </button>
 
                     <div class="admin-nav-group" data-group="clients">
                         <button type="button" class="admin-nav-heading" aria-expanded="true" aria-controls="admin-nav-clients">
@@ -241,31 +253,138 @@
             </nav>
 
             <div class="admin-main">
+                <!-- The overview (owners). Organised as: Needs attention, headline
+                     tiles, then Sales, Installations, Operations and Feedback &
+                     contacts. The charts and tiles are drawn by the "overview
+                     dashboard" section of admin.js (renderDashboard()); the live
+                     portfolio counters by ../portfolio-counters.js. -->
                 <div class="admin-overview">
                     <div class="admin-heading">
-                        <h1 class="admin-title">Overview</h1>
+                        <div class="admin-ov-titles">
+                            <h1 class="admin-title">Overview</h1>
+                            <p class="admin-ov-date"></p>
+                        </div>
                         <button type="button" class="admin-refresh" title="Refresh">
                             <span class="material-symbols-rounded">refresh</span>
                             Refresh
                         </button>
                     </div>
 
-                    <!-- Phones: what's waiting on you (no contact 48h+, restocks, jobs
-                         installing without a checklist), each opening its list. Filled in
-                         by renderAttention() in admin.js; hidden when there's nothing. -->
-                    <section class="admin-attention" aria-label="Needs attention" hidden>
-                        <div class="admin-attention-title">
-                            <span class="material-symbols-rounded">notifications_active</span>
-                            Needs attention
+                    <!-- What's waiting on you (no contact 48h+, alerts, restocks,
+                         jobs installing without a checklist), each opening its list.
+                         Filled in by renderAttention(); hidden when there's nothing. -->
+                    <section class="admin-attention" aria-labelledby="admin-attention-title" hidden>
+                        <div class="admin-attention-head">
+                            <h2 class="admin-attention-title" id="admin-attention-title">Needs attention</h2>
+                            <!-- Closes it until the page is reloaded or you sign in again. -->
+                            <button class="admin-attention-close" type="button" aria-label="Close Needs attention" title="Close until the page reloads">
+                                <span class="material-symbols-rounded" aria-hidden="true">close</span>
+                            </button>
                         </div>
                         <ul class="admin-attention-list"></ul>
                     </section>
 
-                    <!-- Live portfolio counters, filled in by ../portfolio-counters.js
-                         (same Google Sheet as the Home and Portfolio pages). -->
+                    <!-- Tangee's read of the whole admin page (renderBrief() in admin.js, the
+                         "brief" action in functions/tangee.js, kept 3 hours). -->
+                    <section class="admin-ov-card admin-brief" aria-labelledby="admin-brief-title">
+                        <!-- A live Tangee (window.Tangee.mascot()), put in by renderBrief(). -->
+                        <div class="admin-brief-face" aria-hidden="true"></div>
+                        <div class="admin-brief-main">
+                            <div class="admin-brief-head">
+                                <h2 class="admin-brief-title" id="admin-brief-title">Tangee's summary</h2>
+                                <span class="admin-brief-when"></span>
+                                <button type="button" class="admin-brief-refresh" title="Write a new summary" aria-label="Write a new summary">
+                                    <span class="material-symbols-rounded" aria-hidden="true">refresh</span>
+                                </button>
+                            </div>
+                            <div class="admin-brief-body" aria-live="polite"></div>
+                            <button type="button" class="admin-brief-ask">
+                                Ask Tangee about it
+                                <span class="material-symbols-rounded" aria-hidden="true">arrow_forward</span>
+                            </button>
+                        </div>
+                    </section>
+
+                    <!-- Headline tiles with a 12-week trend (renderKpis()). -->
+                    <div class="admin-kpis"></div>
+
+                    <!-- ===== Sales ===== -->
+                    <h2 class="admin-ov-heading">Sales</h2>
+
                     <!-- data-collapse: on phones the section folds to its head (see
                          setupCollapsibles() in admin.js). -->
-                    <section class="admin-portfolio" aria-label="Installed portfolio" data-collapse="portfolio">
+                    <section class="admin-ov-card admin-leads" aria-label="New leads" data-collapse="leads">
+                        <div class="admin-portfolio-head">
+                            <span class="admin-portfolio-title">New leads</span>
+                            <span class="admin-pipeline-hint admin-leads-total"></span>
+                            <span class="admin-ov-tools">
+                                <span class="admin-seg" role="group" aria-label="Show leads per">
+                                    <button type="button" data-leads="week" aria-pressed="true">Weeks</button>
+                                    <button type="button" data-leads="month" aria-pressed="false">Months</button>
+                                </span>
+                            </span>
+                            <span class="admin-sec-sum"></span>
+                            <span class="material-symbols-rounded admin-sec-chevron" aria-hidden="true">expand_more</span>
+                        </div>
+                        <div class="admin-chart" data-chart="leads"></div>
+                    </section>
+
+                    <!-- Pipeline: a bar per stage, per tab (renderPipeline()). -->
+                    <section class="admin-ov-card admin-pipeline" aria-label="Pipeline" data-collapse="pipeline">
+                        <div class="admin-portfolio-head">
+                            <span class="admin-portfolio-title">Pipeline</span>
+                            <span class="admin-pipeline-hint">Click a stage to list who's in it.</span>
+                            <span class="admin-sec-sum"></span>
+                            <span class="material-symbols-rounded admin-sec-chevron" aria-hidden="true">expand_more</span>
+                        </div>
+                        <div class="admin-pipeline-groups"></div>
+                    </section>
+
+                    <div class="admin-ov-grid admin-ov-grid-3">
+                        <section class="admin-ov-card" aria-label="Where leads come from" data-collapse="sources">
+                            <div class="admin-portfolio-head">
+                                <span class="admin-portfolio-title">Where leads come from</span>
+                                <span class="admin-sec-sum"></span>
+                                <span class="material-symbols-rounded admin-sec-chevron" aria-hidden="true">expand_more</span>
+                            </div>
+                            <div class="admin-hbars" data-chart="sources"></div>
+                        </section>
+                        <section class="admin-ov-card" aria-label="Interested in" data-collapse="interests">
+                            <div class="admin-portfolio-head">
+                                <span class="admin-portfolio-title">Interested in</span>
+                                <span class="admin-sec-sum"></span>
+                                <span class="material-symbols-rounded admin-sec-chevron" aria-hidden="true">expand_more</span>
+                            </div>
+                            <div class="admin-hbars" data-chart="interests"></div>
+                        </section>
+                        <section class="admin-ov-card" aria-label="Monthly electricity bill" data-collapse="bills">
+                            <div class="admin-portfolio-head">
+                                <span class="admin-portfolio-title">Monthly electricity bill</span>
+                                <span class="admin-sec-sum"></span>
+                                <span class="material-symbols-rounded admin-sec-chevron" aria-hidden="true">expand_more</span>
+                            </div>
+                            <div class="admin-hbars" data-chart="bills"></div>
+                        </section>
+                    </div>
+
+                    <!-- Referral leaderboard: visit requests grouped by referral code,
+                         ranked by installs, then referrals. -->
+                    <details class="admin-referrals" open hidden>
+                        <summary>
+                            <span class="material-symbols-rounded">emoji_events</span>
+                            <span class="admin-referrals-title">Referral leaderboard</span>
+                            <span class="admin-referrals-count"></span>
+                            <span class="material-symbols-rounded admin-chevron">expand_more</span>
+                        </summary>
+                        <div class="admin-referrals-list"></div>
+                    </details>
+
+                    <!-- ===== Installations ===== -->
+                    <h2 class="admin-ov-heading">Installations</h2>
+
+                    <!-- Live portfolio counters, filled in by ../portfolio-counters.js.
+                         The two charts come from the Installs tab (renderInstallCharts()). -->
+                    <section class="admin-ov-card admin-portfolio" aria-label="Installed portfolio" data-collapse="portfolio">
                         <div class="admin-portfolio-head">
                             <span class="admin-portfolio-title">Installed portfolio</span>
                             <span class="admin-portfolio-status">
@@ -293,15 +412,41 @@
                                 <span class="admin-portfolio-label">Total solar capacity</span>
                             </div>
                         </div>
-                        <!-- Install goal: GOALS in ../portfolio-counters.js. -->
-                        <div class="admin-goal" data-portfolio-goal="inverters" role="progressbar" aria-label="MX2250 installs toward the goal of 1,000" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="0">
-                            <div class="admin-goal-head">
-                                <span class="admin-goal-title">Goal: 1,000 MX2250 installs</span>
-                                <span class="admin-goal-text" data-portfolio-goal-text>&mdash;</span>
+                        <div class="admin-ov-charts">
+                            <div class="admin-ov-chart-box">
+                                <div class="admin-ov-chart-title">MX2250s installed per month</div>
+                                <div class="admin-chart" data-chart="installs"></div>
                             </div>
-                            <div class="admin-goal-track"><div class="admin-goal-fill"></div></div>
+                            <div class="admin-ov-chart-box">
+                                <div class="admin-ov-chart-title">Solar capacity installed, running total</div>
+                                <div class="admin-chart" data-chart="capacity"></div>
+                            </div>
                         </div>
-                        <!-- Phones: Customer impact as one line (its own box is hidden there). -->
+                        <div class="admin-ov-foot">
+                            <!-- Install goal: GOALS in ../portfolio-counters.js, drawn as a ring from --progress. -->
+                            <div class="admin-goal" data-portfolio-goal="inverters" role="progressbar" aria-label="MX2250 installs toward the goal of 1,000" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="0">
+                                <div class="admin-goal-ring" aria-hidden="true"></div>
+                                <div class="admin-goal-head">
+                                    <span class="admin-goal-title">Goal: 1,000 MX2250 installs</span>
+                                    <span class="admin-goal-text" data-portfolio-goal-text>&mdash;</span>
+                                </div>
+                                <div class="admin-goal-track"><div class="admin-goal-fill"></div></div>
+                            </div>
+                            <!-- Customer impact: installed MX2250s × SAVINGS_PER_MX2250_YEAR in
+                                 ../portfolio-counters.js (currently ₱49,600 a year; may change). -->
+                            <div class="admin-impact">
+                                <div class="admin-portfolio-item">
+                                    <span class="admin-portfolio-value loading" data-portfolio-count="yearly-savings">&mdash;</span>
+                                    <span class="admin-portfolio-label">Customer savings per year, all installs</span>
+                                </div>
+                                <div class="admin-portfolio-item">
+                                    <span class="admin-portfolio-value loading" data-portfolio-count="lifetime-savings">&mdash;</span>
+                                    <span class="admin-portfolio-label">Customer savings over 25 years</span>
+                                </div>
+                                <p class="admin-impact-note">Estimate: about ₱49,600 a year per MX2250. This rate may change.</p>
+                            </div>
+                        </div>
+                        <!-- Phones: Customer impact as one line. -->
                         <p class="admin-portfolio-savings">
                             Customer savings: <strong data-portfolio-count="yearly-savings">&mdash;</strong> a year
                             · <strong data-portfolio-count="lifetime-savings">&mdash;</strong> over 25 years
@@ -309,83 +454,12 @@
                         <div class="admin-portfolio-error" data-portfolio-error></div>
                     </section>
 
-                    <!-- Customer impact: installed MX2250s × SAVINGS_PER_MX2250_YEAR in
-                         ../portfolio-counters.js (currently ₱49,600 a year; may change). -->
-                    <section class="admin-impact" aria-label="Customer impact">
-                        <div class="admin-portfolio-head">
-                            <span class="admin-portfolio-title">Customer impact</span>
-                            <span class="admin-impact-note">Estimate: about ₱49,600 a year per MX2250. This rate may change.</span>
-                        </div>
-                        <div class="admin-impact-grid">
-                            <div class="admin-portfolio-item">
-                                <span class="admin-portfolio-value loading" data-portfolio-count="yearly-savings">&mdash;</span>
-                                <span class="admin-portfolio-label">Customer savings per year, all installs</span>
-                            </div>
-                            <div class="admin-portfolio-item">
-                                <span class="admin-portfolio-value loading" data-portfolio-count="lifetime-savings">&mdash;</span>
-                                <span class="admin-portfolio-label">Customer savings over 25 years</span>
-                            </div>
-                        </div>
-                    </section>
+                    <!-- ===== Operations ===== -->
+                    <h2 class="admin-ov-heading">Operations</h2>
 
-                    <div class="admin-stats">
-                        <div class="admin-stat">
-                            <span class="admin-stat-value" data-stat="visits-open">–</span>
-                            <span class="admin-stat-label">Ocular site visit requests</span>
-                        </div>
-                        <div class="admin-stat">
-                            <span class="admin-stat-value" data-stat="waitlist">–</span>
-                            <span class="admin-stat-label">Waitlist sign-ups</span>
-                        </div>
-                        <div class="admin-stat">
-                            <span class="admin-stat-value" data-stat="feedback">–</span>
-                            <span class="admin-stat-label">Feedback</span>
-                        </div>
-                        <div class="admin-stat">
-                            <span class="admin-stat-value" data-stat="rating">–</span>
-                            <span class="admin-stat-label">Average rating</span>
-                        </div>
-                        <div class="admin-stat">
-                            <span class="admin-stat-value" data-stat="referrals">–</span>
-                            <span class="admin-stat-label">Referred visits</span>
-                        </div>
-                        <div class="admin-stat">
-                            <span class="admin-stat-value" data-stat="nda">–</span>
-                            <span class="admin-stat-label">NDA agreements</span>
-                        </div>
-                        <div class="admin-stat">
-                            <span class="admin-stat-value" data-stat="events">–</span>
-                            <span class="admin-stat-label">Event contacts</span>
-                        </div>
-                        <div class="admin-stat">
-                            <span class="admin-stat-value" data-stat="wishlist">–</span>
-                            <span class="admin-stat-label">Open wishlist items</span>
-                        </div>
-                        <!-- Opens the Accounts section. -->
-                        <button type="button" class="admin-stat admin-stat-link" data-open-tab="accounts">
-                            <span class="admin-stat-value" data-stat="accounts">–</span>
-                            <span class="admin-stat-label">Staff accounts <span class="material-symbols-rounded" aria-hidden="true">chevron_right</span></span>
-                        </button>
-                    </div>
-
-                    <!-- Stale alert: open visit requests / waitlist sign-ups with no
-                         contact after STALE_WARN_HOURS (admin.js). Filled in by admin.js. -->
-                    <div class="admin-stale" role="status" hidden></div>
-
-                    <!-- Pipeline: how many entries are at each stage. Filled in by admin.js. -->
-                    <section class="admin-pipeline" aria-label="Pipeline" data-collapse="pipeline">
-                        <div class="admin-portfolio-head">
-                            <span class="admin-portfolio-title">Pipeline</span>
-                            <span class="admin-pipeline-hint">Click a stage to list who's in it.</span>
-                            <span class="admin-sec-sum"></span>
-                            <span class="material-symbols-rounded admin-sec-chevron" aria-hidden="true">expand_more</span>
-                        </div>
-                        <div class="admin-pipeline-groups"></div>
-                    </section>
-
-                    <!-- Installer checklists (admins): how far each job's site inspection
-                         and commissioning are. Filled in by admin.js. -->
-                    <section class="admin-checklists" aria-label="Installer checklists" data-collapse="checklists" hidden>
+                    <!-- Installer checklists: where each job is. Filled in by
+                         renderChecklistOverview() in admin.js. -->
+                    <section class="admin-ov-card admin-checklists" aria-label="Installer checklists" data-collapse="checklists" hidden>
                         <div class="admin-portfolio-head">
                             <span class="admin-portfolio-title">Installer checklists</span>
                             <span class="admin-pipeline-hint">Click a job to open its checklist.</span>
@@ -393,35 +467,68 @@
                             <span class="material-symbols-rounded admin-sec-chevron" aria-hidden="true">expand_more</span>
                         </div>
                         <div class="admin-checklists-summary"></div>
-                        <div class="admin-checklists-alert" role="status" hidden></div>
                         <div class="admin-checklists-table"></div>
                     </section>
 
-                    <!-- Inventory (admins): the same "Stock on hand" summary as the installer
-                         sees. Filled in by renderInventoryOverview() in admin.js. -->
-                    <section class="admin-inventory-box" aria-label="Inventory" data-collapse="inventory" hidden>
-                        <div class="admin-portfolio-head">
-                            <span class="admin-portfolio-title">Inventory</span>
-                            <span class="admin-pipeline-hint admin-inventory-box-hint"></span>
-                            <span class="admin-sec-sum"></span>
-                            <span class="material-symbols-rounded admin-sec-chevron" aria-hidden="true">expand_more</span>
+                    <div class="admin-ov-grid admin-ov-grid-2">
+                        <!-- Inventory: stock health, by category, and what to restock
+                             (renderInventoryOverview()). -->
+                        <section class="admin-ov-card admin-inventory-box" aria-label="Inventory" data-collapse="inventory" hidden>
+                            <div class="admin-portfolio-head">
+                                <span class="admin-portfolio-title">Inventory</span>
+                                <span class="admin-pipeline-hint admin-inventory-box-hint"></span>
+                                <span class="admin-sec-sum"></span>
+                                <span class="material-symbols-rounded admin-sec-chevron" aria-hidden="true">expand_more</span>
+                            </div>
+                            <div class="admin-inventory-box-body"></div>
+                        </section>
+                        <!-- Wishlist: open items and their total (renderWishOverview()). -->
+                        <section class="admin-ov-card admin-wish-box" aria-label="Wishlist" data-collapse="wishlist">
+                            <div class="admin-portfolio-head">
+                                <span class="admin-portfolio-title">Wishlist</span>
+                                <span class="admin-sec-sum"></span>
+                                <span class="material-symbols-rounded admin-sec-chevron" aria-hidden="true">expand_more</span>
+                            </div>
+                            <div class="admin-wish-box-body"></div>
+                        </section>
+                    </div>
+
+                    <!-- ===== Feedback & contacts ===== -->
+                    <h2 class="admin-ov-heading">Feedback &amp; contacts</h2>
+                    <div class="admin-ov-grid admin-ov-grid-2">
+                        <section class="admin-ov-card admin-rating-box" aria-label="Feedback" data-collapse="feedback">
+                            <div class="admin-portfolio-head">
+                                <span class="admin-portfolio-title">Feedback</span>
+                                <span class="admin-sec-sum"></span>
+                                <span class="material-symbols-rounded admin-sec-chevron" aria-hidden="true">expand_more</span>
+                            </div>
+                            <div class="admin-rating-body"></div>
+                        </section>
+                        <div class="admin-stats">
+                            <button type="button" class="admin-stat" data-open-tab="nda">
+                                <span class="material-symbols-rounded admin-stat-icon" aria-hidden="true">contract</span>
+                                <span class="admin-stat-value" data-stat="nda">–</span>
+                                <span class="admin-stat-label">NDA agreements</span>
+                            </button>
+                            <button type="button" class="admin-stat" data-open-tab="events">
+                                <span class="material-symbols-rounded admin-stat-icon" aria-hidden="true">badge</span>
+                                <span class="admin-stat-value" data-stat="events">–</span>
+                                <span class="admin-stat-label">Event contacts</span>
+                            </button>
+                            <button type="button" class="admin-stat" data-open-tab="waitlist">
+                                <span class="material-symbols-rounded admin-stat-icon" aria-hidden="true">hourglass_top</span>
+                                <span class="admin-stat-value" data-stat="waitlist">–</span>
+                                <span class="admin-stat-label">Waitlist sign-ups</span>
+                            </button>
+                            <!-- Opens the Accounts section. -->
+                            <button type="button" class="admin-stat admin-stat-link" data-open-tab="accounts">
+                                <span class="material-symbols-rounded admin-stat-icon" aria-hidden="true">group</span>
+                                <span class="admin-stat-value" data-stat="accounts">–</span>
+                                <span class="admin-stat-label">Staff accounts</span>
+                            </button>
                         </div>
-                        <div class="admin-inventory-box-body"></div>
-                    </section>
-
-                    <!-- Referral leaderboard: visit requests grouped by referral code,
-                         ranked by installs, then referrals. -->
-                    <details class="admin-referrals" open hidden>
-                        <summary>
-                            <span class="material-symbols-rounded">emoji_events</span>
-                            <span class="admin-referrals-title">Referral leaderboard</span>
-                            <span class="admin-referrals-count"></span>
-                            <span class="material-symbols-rounded admin-chevron">expand_more</span>
-                        </summary>
-                        <div class="admin-referrals-list"></div>
-                    </details>
+                    </div>
                 </div>
-
                 <div class="admin-detail-pane" hidden>
                     <!-- Stays pinned at the top while the entry scrolls. The title
                          is a copy of the entry's summary line, filled in by showEntry(). -->
@@ -446,44 +553,81 @@
                         <h1 class="admin-title">Settings</h1>
                     </div>
 
-                    <section class="admin-settings-card" aria-label="Your account">
+                    <!-- The signed-in account: no box, a large avatar, the email, a role
+                         badge and Sign out (filled in by fillNavAccount() in admin.js). -->
+                    <section class="admin-settings-profile" aria-label="Your account">
                         <span class="admin-settings-avatar" aria-hidden="true"></span>
                         <span class="admin-settings-who">
-                            <span class="admin-settings-role"></span>
                             <span class="admin-settings-email"></span>
+                            <span class="admin-settings-role"></span>
                         </span>
-                        <button type="button" class="admin-refresh admin-settings-signout">
-                            <span class="material-symbols-rounded">logout</span>
+                        <button type="button" class="admin-settings-signout">
+                            <span class="material-symbols-rounded" aria-hidden="true">logout</span>
                             Sign out
                         </button>
                     </section>
 
-                    <!-- Owners only (hidden for others by showSettings()). -->
-                    <section class="admin-settings-group" data-settings="admin">
-                        <div class="admin-settings-heading">Administration</div>
-                        <button type="button" class="admin-settings-row" data-open-tab="accounts">
-                            <span class="material-symbols-rounded admin-settings-icon">manage_accounts</span>
-                            <span class="admin-settings-text">
-                                <span class="admin-settings-name">Accounts</span>
-                                <span class="admin-settings-desc">Who can use this page, and which pages each person can view or edit</span>
-                            </span>
-                            <span class="admin-settings-count" data-settings-count="accounts"></span>
-                            <span class="material-symbols-rounded admin-settings-chevron" aria-hidden="true">chevron_right</span>
-                        </button>
+                    <!-- Rows are flat, with a thin outlined icon and hairlines between
+                         them. Information rows are plain <div>s; rows that open a page
+                         are buttons with a chevron. -->
+                    <section class="admin-settings-group" aria-labelledby="admin-settings-account">
+                        <h2 class="admin-settings-heading" id="admin-settings-account">Account</h2>
+                        <div class="admin-settings-list">
+                            <div class="admin-settings-row admin-settings-info">
+                                <span class="admin-settings-tile" aria-hidden="true">
+                                    <span class="material-symbols-rounded">verified_user</span>
+                                </span>
+                                <span class="admin-settings-text">
+                                    <span class="admin-settings-name">Your access</span>
+                                    <span class="admin-settings-desc admin-settings-access"></span>
+                                </span>
+                            </div>
+                            <div class="admin-settings-row admin-settings-info">
+                                <span class="admin-settings-tile" aria-hidden="true">
+                                    <span class="material-symbols-rounded">timer</span>
+                                </span>
+                                <span class="admin-settings-text">
+                                    <span class="admin-settings-name">Automatic sign-out</span>
+                                    <span class="admin-settings-desc">After 15 minutes away from this page, or when the browser tab is closed</span>
+                                </span>
+                            </div>
+                        </div>
                     </section>
 
-                    <!-- Anyone who can edit the inventory (hidden for others by showSettings()). -->
-                    <section class="admin-settings-group" data-settings="inventory">
-                        <div class="admin-settings-heading">Inventory</div>
-                        <button type="button" class="admin-settings-row admin-settings-open-suppliers">
-                            <span class="material-symbols-rounded admin-settings-icon">local_shipping</span>
-                            <span class="admin-settings-text">
-                                <span class="admin-settings-name">Suppliers</span>
-                                <span class="admin-settings-desc">Supplier profiles: contact person, phone, email and address, and the items you buy from each</span>
-                            </span>
-                            <span class="admin-settings-count" data-settings-count="suppliers"></span>
-                            <span class="material-symbols-rounded admin-settings-chevron" aria-hidden="true">chevron_right</span>
-                        </button>
+                    <!-- Owners only (hidden for others by showSettings()). -->
+                    <section class="admin-settings-group" data-settings="admin" aria-labelledby="admin-settings-admin">
+                        <h2 class="admin-settings-heading" id="admin-settings-admin">Administration</h2>
+                        <div class="admin-settings-list">
+                            <button type="button" class="admin-settings-row" data-open-tab="accounts">
+                                <span class="admin-settings-tile" aria-hidden="true">
+                                    <span class="material-symbols-rounded">manage_accounts</span>
+                                </span>
+                                <span class="admin-settings-text">
+                                    <span class="admin-settings-name">Accounts</span>
+                                    <span class="admin-settings-desc">Who can use this page, and which pages each person can view or edit</span>
+                                </span>
+                                <span class="admin-settings-count" data-settings-count="accounts"></span>
+                                <span class="material-symbols-rounded admin-settings-chevron" aria-hidden="true">chevron_right</span>
+                            </button>
+                        </div>
+                    </section>
+
+                    <!-- Anyone who can see the inventory (hidden for others by showSettings()). -->
+                    <section class="admin-settings-group" data-settings="inventory" aria-labelledby="admin-settings-inventory">
+                        <h2 class="admin-settings-heading" id="admin-settings-inventory">Inventory</h2>
+                        <div class="admin-settings-list">
+                            <button type="button" class="admin-settings-row admin-settings-open-suppliers">
+                                <span class="admin-settings-tile" aria-hidden="true">
+                                    <span class="material-symbols-rounded">local_shipping</span>
+                                </span>
+                                <span class="admin-settings-text">
+                                    <span class="admin-settings-name">Suppliers</span>
+                                    <span class="admin-settings-desc">Contact person, phone, email and address, and the items you buy from each</span>
+                                </span>
+                                <span class="admin-settings-count" data-settings-count="suppliers"></span>
+                                <span class="material-symbols-rounded admin-settings-chevron" aria-hidden="true">chevron_right</span>
+                            </button>
+                        </div>
                     </section>
                     </div>
 
@@ -505,15 +649,23 @@
                 <!-- Tangee (everyone signed in): the AI assistant's chat, filled in by
                      ../tangee/tangee.js (window.Tangee.mount) when the page opens. -->
                 <div class="admin-tangee" role="region" aria-label="Tangee" hidden>
-                    <!-- Saved chats (Tangee.mountHistory): New chat + the list. On phones it
-                         folds behind the "Chats" button. -->
-                    <aside class="admin-tangee-side" aria-label="Your Tangee chats"></aside>
-                    <button type="button" class="admin-tangee-chats-btn" aria-expanded="false">
+                    <!-- Saved chats (Tangee.mountHistory): New chat + the list. On phones it's
+                         a drawer from the left, 75% of the screen wide, opened with the
+                         "Chats" button or a swipe to the right, closed with a swipe left, a
+                         tap on the dimmed backdrop or by picking a chat (the "Tangee chats
+                         drawer" code in admin.js). -->
+                    <aside class="admin-tangee-side" id="admin-tangee-side" aria-label="Your Tangee chats"></aside>
+                    <div class="admin-tangee-scrim" aria-hidden="true"></div>
+                    <button type="button" class="admin-tangee-chats-btn" aria-expanded="false" aria-controls="admin-tangee-side">
                         <span class="material-symbols-rounded" aria-hidden="true">history</span>
                         <span>Chats</span>
                     </button>
                     <div class="admin-tangee-chat"></div>
                 </div>
+
+                <!-- To-do (personal) and Calendar (shared), filled in by planner.js. -->
+                <div class="admin-todo" role="region" aria-label="To-do" hidden></div>
+                <div class="admin-calendar" role="region" aria-label="Calendar" hidden></div>
 
                 <!-- Desktop, list view with nothing open (shown by CSS when both the
                      overview and the detail pane are hidden). -->

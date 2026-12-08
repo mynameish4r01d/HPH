@@ -27,6 +27,7 @@ import { CHECKLISTS, CHECKLIST_TABS, CHECKLIST_VERSION, SYSTEMS } from "./checkl
 import { findReferrer } from "../referral-codes.js";
 import { tidyName, tidyAddress } from "../text-format.js";
 import { GOOGLE_MAPS_API_KEY } from "../maps-config.js";
+import { initPlanner, showTodo, showCalendar, loadTodos, resetPlanner } from "./planner.js";
 
 const FIREBASE_VERSION = "12.3.0";
 // Owners: permanent admins, fixed in code so nobody can be locked out. Keep
@@ -44,14 +45,15 @@ const OWNER_EMAILS = [
 const ACCESS_PAGES = [
     ["visits", "Ocular Visits"], ["waitlist", "Waitlist"], ["feedback", "Feedback"], ["nda", "NDA"],
     ["events", "Event Contacts"], ["installs", "Installs"], ["checklists", "Checklists"], ["inventory", "Inventory"], ["wishlist", "Wishlist"],
+    ["calendar", "Calendar"],
 ];
 const ACCESS_LEVELS = ["view", "edit", "delete"];
 const LEVEL_LABELS = { off: "Off", view: "View", edit: "Edit", delete: "Edit + delete" };
 // The original Team Workspace and installer accounts keep this access until
 // they're given an entry in the Accounts section (the rules do the same).
 const LEGACY_ACCESS = {
-    "inquiries@hphtechsolutions.com": { visits: "edit", waitlist: "edit", installs: "edit", inventory: "edit", wishlist: "edit" },
-    "hphrenewable@gmail.com": { checklists: "edit", inventory: "edit" },
+    "inquiries@hphtechsolutions.com": { visits: "edit", waitlist: "edit", installs: "edit", inventory: "edit", wishlist: "edit", calendar: "edit" },
+    "hphrenewable@gmail.com": { checklists: "edit", inventory: "edit", calendar: "edit" },
 };
 // Accounts set up before the one Checklists page had Inspection and
 // Commissioning instead: they get the higher of the two (the rules do the same).
@@ -153,7 +155,6 @@ const loadError = document.querySelector(".admin-load-error");
 const search = document.querySelector(".admin-search");
 const statusFilter = document.querySelector(".admin-status-filter");
 const refreshButton = document.querySelector(".admin-refresh");
-const staleAlert = document.querySelector(".admin-stale");
 const referrals = document.querySelector(".admin-referrals");
 const sourceFilter = document.querySelector(".admin-source-filter");
 const productFilter = document.querySelector(".admin-product-filter");
@@ -245,6 +246,9 @@ function show(section) {
 
 // ------------------------------------------------------------------- auth
 
+// Needs attention's close button (see renderAttention()): memory only.
+let attentionClosed = false;
+
 authSdk.onAuthStateChanged(auth, async (user) => {
     if (!user) {
         account.hidden = true;
@@ -255,6 +259,9 @@ authSdk.onAuthStateChanged(auth, async (user) => {
         delete document.body.dataset.role;
         delete document.body.dataset.view;
         tangeeUser(null);
+        resetPlanner();
+        attentionClosed = false;
+        brief = null;
         setMenu(false);
         closeEntry();
         show(loginSection);
@@ -286,13 +293,14 @@ authSdk.onAuthStateChanged(auth, async (user) => {
     buildMenu();
     show(dashboard);
     if (role === "user") {
-        selectTab(visiblePages()[0]);
+        openUserHome();
     } else {
         selectTab(activeTab);
         // Admins start on the overview (desktop: the list column hides).
         setView("overview");
     }
     loadSubmissions();
+    loadTodos();
 });
 
 // What the account may use: owners are admins ({ role: "admin" }); anyone
@@ -323,6 +331,15 @@ function applyAccess() {
     for (const group of document.querySelectorAll(".admin-nav-group")) {
         group.hidden = ![...group.querySelectorAll(".admin-tab")].some((tab) => !tab.hidden);
     }
+    // The shared Calendar is a page in Accounts; the To-do list is everyone's own.
+    document.querySelector(".admin-nav-calendar").hidden = !can("calendar");
+}
+
+// A user's first page: their first list, or the Calendar if that's all they have.
+function openUserHome() {
+    const first = visiblePages().find((key) => key !== "calendar");
+    if (first) selectTab(first);
+    else showPlanner("calendar");
 }
 
 function showLoginError(message) {
@@ -507,6 +524,11 @@ function setView(view) {
     tangeePane.hidden = view !== "tangee";
     navTangee.classList.toggle("active", view === "tangee");
     navTangee.setAttribute("aria-current", String(view === "tangee"));
+    for (const page of ["todo", "calendar"]) {
+        plannerPanes[page].hidden = view !== page;
+        plannerNav[page].classList.toggle("active", view === page);
+        plannerNav[page].setAttribute("aria-current", String(view === page));
+    }
     markProfile();
     markMenuTab();
     if (view === "overview" && role === "admin") {
@@ -835,7 +857,7 @@ function drawSupplierList() {
     search.placeholder = "Search suppliers, contacts or items";
     search.setAttribute("aria-label", "Search suppliers");
     search.value = supplierSearch;
-    const list = el("div", "admin-suppliers-list");
+    const list = el("div", "admin-suppliers-list admin-settings-list");
     const fill = () => {
         const term = supplierSearch.trim().toLowerCase();
         const shown = [...suppliers].sort(bySupplierName).filter((s) => !term
@@ -853,7 +875,9 @@ function drawSupplierList() {
             text.append(el("span", "admin-settings-name", s.name),
                 el("span", "admin-settings-desc", [s.contactPerson, s.phone || s.email].filter(Boolean).join(" · ") || "No contact details yet"));
             const count = itemsOfSupplier(s.id).length;
-            row.append(el("span", "material-symbols-rounded admin-settings-icon", "storefront"), text,
+            const tile = el("span", "admin-settings-tile");
+            tile.append(el("span", "material-symbols-rounded", "storefront"));
+            row.append(tile, text,
                 el("span", "admin-settings-count", count ? plural(count, ["item", "items"]) : ""),
                 el("span", "material-symbols-rounded admin-settings-chevron", "chevron_right"));
             row.addEventListener("click", () => showSuppliers({ page: "profile", id: s.id }));
@@ -1189,6 +1213,10 @@ function fillNavAccount() {
     settingsPane.querySelector(".admin-settings-avatar").textContent = initials.toUpperCase();
     settingsPane.querySelector(".admin-settings-role").textContent = role === "admin" ? "Main admin" : "User";
     settingsPane.querySelector(".admin-settings-email").textContent = currentEmail;
+    // Settings → Your access: every page for owners, else this account's pages and levels.
+    settingsPane.querySelector(".admin-settings-access").textContent = role === "admin"
+        ? "Every page, including Accounts and the overview"
+        : accessSummary({ access });
 }
 
 document.querySelector(".admin-nav-signout").addEventListener("click", () => authSdk.signOut(auth));
@@ -1206,8 +1234,11 @@ function buildMenu() {
     navOverview.title = "Overview";
     navAlerts.title = "Alerts";
     navTangee.title = "Tangee";
-    // Admins: Overview first, its own page (body[data-view="overview"]). Tangee is for everyone.
-    const tabs = role === "admin" ? [["overview", "Overview"], ["alerts", "Alerts"], ["tangee", "Tangee"], ...MENU_TABS.admin] : [["tangee", "Tangee"], ...MENU_TABS.admin.filter(([key]) => can(key))];
+    plannerNav.todo.title = "To-do";
+    plannerNav.calendar.title = "Calendar";
+    // Admins: Overview first, its own page (body[data-view="overview"]). Tangee and To-do are for everyone.
+    const planner = [["todo", "To-do"], ...(can("calendar") ? [["calendar", "Calendar"]] : [])];
+    const tabs = role === "admin" ? [["overview", "Overview"], ["alerts", "Alerts"], ["tangee", "Tangee"], ...planner, ...MENU_TABS.admin] : [["tangee", "Tangee"], ...planner, ...MENU_TABS.admin.filter(([key]) => can(key))];
     // The phone menu's small heading names the workspace.
     menu.querySelector(".admin-menu-title").textContent = role === "admin" ? "Admin Overview" : "Workspace";
     menu.querySelector(".admin-menu-email").textContent = currentEmail;
@@ -1229,6 +1260,8 @@ function buildMenu() {
                 showAlerts();
             } else if (key === "tangee") {
                 showTangee();
+            } else if (key === "todo" || key === "calendar") {
+                showPlanner(key);
             } else {
                 document.querySelector(`.admin-tab[data-tab="${key}"]`).click();
             }
@@ -1267,7 +1300,7 @@ function buildMenu() {
 
 function markMenuTab() {
     const view = document.body.dataset.view;
-    const page = view === "overview" || view === "alerts" || view === "tangee" ? view : activeTab;
+    const page = ["overview", "alerts", "tangee", "todo", "calendar"].includes(view) ? view : activeTab;
     for (const button of menuPages()) {
         const active = button.dataset.tab === page;
         button.classList.toggle("active", active);
@@ -1284,7 +1317,7 @@ document.querySelector(".admin-bar .admin-logo").addEventListener("click", (e) =
     if (!role) return;
     setMenu(false);
     if (role === "admin") setView("overview");
-    else selectTab(visiblePages()[0]);
+    else openUserHome();
     window.scrollTo({ top: 0 });
 });
 menu.querySelector(".admin-menu-signout").addEventListener("click", () => { setMenu(false); authSdk.signOut(auth); });
@@ -1725,33 +1758,6 @@ function plural(count, [one, many]) {
     return `${count} ${count === 1 ? one : many}`;
 }
 
-// Banner above the tabs: how many entries are still at "New" past 48 h, per
-// tab, each a link that shows them.
-function renderStaleAlert() {
-    const parts = ["visits", "waitlist"]
-        .map((tab) => ({ tab, entries: data[tab].filter((e) => isStale(tab, e)) }))
-        .filter(({ entries }) => entries.length);
-    if (!parts.length) {
-        staleAlert.hidden = true;
-        return;
-    }
-    const total = parts.reduce((sum, { entries }) => sum + entries.length, 0);
-    const late = parts.reduce((sum, { tab, entries }) => sum + entries.filter((e) => hoursWaiting(tab, e) >= STALE_HOURS).length, 0);
-
-    const text = el("span", "admin-stale-text");
-    text.append(el("strong", "", `${total} waiting over ${STALE_WARN_HOURS} hours with no contact`));
-    if (late) text.append(` (${late} over ${STALE_HOURS} hours)`);
-    const links = el("span", "admin-stale-links");
-    for (const { tab, entries } of parts) {
-        const link = el("button", "admin-stale-link", plural(entries.length, TABS[tab].pipeline.noun));
-        link.type = "button";
-        link.addEventListener("click", () => showStage(tab, "stale"));
-        links.append(link);
-    }
-    staleAlert.replaceChildren(el("span", "material-symbols-rounded", "schedule"), text, links);
-    staleAlert.hidden = false;
-}
-
 // Switches the sidebar to `tab`, filtered to one stage (or "stale"/"all").
 function showStage(tab, value) {
     selectTab(tab);
@@ -1780,59 +1786,57 @@ function pastInstallsNotInVisits() {
     });
 }
 
-// Overview "Pipeline" box: how many entries sit at each stage, per tab, with
-// a bar for each stage's share. Clicking a stage lists those entries.
-// The visits row's Installed box also counts past installs from the Installs
-// tab (pastInstallsNotInVisits()); its conversion line stays visits only.
+// Overview "Pipeline" box: a bar per stage, per tab (Ocular visits and the
+// Waitlist side by side on desktop), each as long as its share of the largest
+// stage. Clicking a stage lists those entries.
+// The visits' Installed bar also counts past installs from the Installs tab
+// (pastInstallsNotInVisits()); its conversion line stays visits only.
 function renderPipeline() {
     const groups = ["visits", "waitlist"].map((tab) => {
         const { name, stages, won } = TABS[tab].pipeline;
         const total = data[tab].length;
-        const counts = stages.map((stage) => ({
-            stage,
-            count: data[tab].filter((e) => stageOf(tab, e) === stage.key).length,
-        }));
-        const wins = counts.find(({ stage }) => stage.key === won).count;
         const past = tab === "visits" ? pastInstallsNotInVisits().length : 0;
-        // Bar shares are out of everything in the row, past installs included.
-        const barTotal = total + past;
+        const counts = stages.map((stage) => {
+            const count = data[tab].filter((e) => stageOf(tab, e) === stage.key).length;
+            const extra = stage.key === won ? past : 0;
+            return { stage, count, extra, shown: count + extra };
+        });
+        const wins = counts.find(({ stage }) => stage.key === won).count;
+        const open = data[tab].filter((e) => !isClosed(tab, e)).length;
+        const max = Math.max(1, ...counts.map((c) => c.shown));
 
         const head = el("div", "admin-pipeline-head");
         head.append(
             el("span", "admin-pipeline-name", name),
             el("span", "admin-pipeline-sub", total
-                ? `${wins} of ${total} ${stageInfo(tab, won).label.toLowerCase()} · ${Math.round((wins / total) * 100)}%`
+                ? `${fmt(open)} open · ${Math.round((wins / total) * 100)}% ${stageInfo(tab, won).label.toLowerCase()}`
                 : "Nothing yet"),
         );
 
-        const row = el("div", "admin-pipeline-stages");
-        row.style.setProperty("--stages", stages.length);
-        for (const { stage, count } of counts) {
-            const cell = el("button", stage.offPath ? "admin-pipeline-stage admin-pipeline-off" : "admin-pipeline-stage");
-            cell.type = "button";
-            cell.title = `List ${stage.label.toLowerCase()} ${TABS[tab].pipeline.noun[1]}`;
-            const extra = stage.key === won ? past : 0;
-            const shown = count + extra;
-            const bar = el("span", "admin-pipeline-bar");
-            bar.style.setProperty("--share", barTotal ? shown / barTotal : 0);
-            cell.append(
-                el("span", "admin-pipeline-count", String(shown)),
-                el("span", "admin-pipeline-label", stage.label),
-            );
+        const list = el("div", "admin-pipeline-stages");
+        for (const { stage, count, extra, shown } of counts) {
+            const row = el("button", stage.offPath ? "admin-pipeline-stage admin-pipeline-off" : "admin-pipeline-stage");
+            row.type = "button";
+            row.title = `List ${stage.label.toLowerCase()} ${TABS[tab].pipeline.noun[1]}`;
+            const label = el("span", "admin-pipeline-label", stage.label);
             if (extra) {
                 // "3 visits + 20 past installs"; clicking still lists the visits.
-                cell.append(el("span", "admin-pipeline-note", `${plural(count, ["visit", "visits"])} + ${extra} past ${extra === 1 ? "install" : "installs"}`));
-                cell.title = `${plural(count, ["visit request", "visit requests"])} at Installed, plus ${extra} past ${extra === 1 ? "install" : "installs"} from the Installs tab. Click to list the visit requests.`;
+                label.append(el("span", "admin-pipeline-note", `${plural(count, ["visit", "visits"])} + ${extra} past ${extra === 1 ? "install" : "installs"}`));
+                row.title = `${plural(count, ["visit request", "visit requests"])} at Installed, plus ${extra} past ${extra === 1 ? "install" : "installs"} from the Installs tab. Click to list the visit requests.`;
             }
-            cell.append(bar);
+            const bar = el("span", "admin-pipeline-bar");
+            const fill = el("span", "admin-pipeline-fill");
+            fill.style.width = `${(shown / max) * 100}%`;
+            bar.append(fill);
+            row.append(label, bar, el("span", "admin-pipeline-count", fmt(shown)));
             // Phones hide empty stages.
-            if (!shown) cell.classList.add("admin-pipeline-empty");
-            cell.addEventListener("click", () => showStage(tab, stage.key));
-            row.append(cell);
+            if (!shown) row.classList.add("admin-pipeline-empty");
+            row.addEventListener("click", () => showStage(tab, stage.key));
+            list.append(row);
         }
 
         const group = el("div", "admin-pipeline-group");
-        group.append(head, row);
+        group.append(head, list);
         return group;
     });
     document.querySelector(".admin-pipeline-groups").replaceChildren(...groups);
@@ -1863,31 +1867,43 @@ function renderReferrals() {
     referrals.querySelector(".admin-referrals-count").textContent =
         `${plural(board.length, ["code", "codes"])} · ${plural(referred, ["referred visit", "referred visits"])} · ${installs} installed`;
 
+    const most = Math.max(...board.map(({ list }) => list.length));
     const rows = board.map(({ code, list, wins }, i) => {
         const row = el("div", "admin-referral");
         const rank = el("span", i < 3 && wins ? `admin-referral-rank admin-referral-top` : "admin-referral-rank", String(i + 1));
         rank.setAttribute("aria-label", `Rank ${i + 1}`);
         const person = findReferrer(code);
-        const codeButton = el("button", "admin-referral-code", person ? `${person.name} · ${code}` : `${code} · Unknown code`);
+        const codeButton = el("button", "admin-referral-code");
+        codeButton.append(el("strong", "", person ? person.name : code), el("span", "", person ? code : "Unknown code"));
         codeButton.type = "button";
         codeButton.title = `Show visit requests referred by ${person ? person.name : code}`;
         codeButton.addEventListener("click", () => {
             search.value = code;
             showStage("visits", "all");
         });
+        // Referrals as a bar, the installed part solid.
+        const bar = el("span", "admin-referral-bar");
+        bar.style.setProperty("--len", list.length / most);
+        bar.style.setProperty("--won", list.length ? wins / list.length : 0);
+        bar.setAttribute("aria-hidden", "true");
+        bar.append(el("i"));
         const stats = el("span", "admin-referral-stats");
         stats.append(
             el("strong", "", `${wins} installed`),
-            ` · ${plural(list.length, ["referral", "referrals"])} · ${Math.round((wins / list.length) * 100)}% converted`,
+            ` of ${plural(list.length, ["referral", "referrals"])} · ${Math.round((wins / list.length) * 100)}%`,
         );
-        const people = el("ul", "admin-referral-people");
-        people.append(...list.map((v) => {
+        // Who they referred, folded away.
+        const people = el("details", "admin-referral-people");
+        people.append(el("summary", "", `Show ${plural(list.length, ["person", "people"])}`));
+        const ul = el("ul");
+        ul.append(...list.map((v) => {
             const item = el("li");
             item.append(el("span", "", v.name || "(no name)"));
             item.append(el("span", "admin-muted", ` · ${formatDate(toDate(v.createdAt))} · ${stageInfo("visits", stageOf("visits", v)).label}`));
             return item;
         }));
-        row.append(rank, codeButton, stats, people);
+        people.append(ul);
+        row.append(rank, codeButton, bar, stats, people);
         return row;
     });
     const list = referrals.querySelector(".admin-referrals-list");
@@ -1895,17 +1911,18 @@ function renderReferrals() {
     capRows(list, rows);
 }
 
-// ---- the overview on phones
-// Desktop is unchanged; on phones (styles.css hides or reshapes the rest):
-//   - "Needs attention" at the top lists what's waiting (renderAttention()).
+// ---- the overview: Needs attention, and folding on phones
+// "Needs attention" at the top lists what's waiting (renderAttention()), on
+// desktop and phones. On phones (the "Overview dashboard" block in styles.css):
 //   - Sections with data-collapse fold to their head, which shows a one-line
-//     summary (setupCollapsibles(), updateFoldSums()); the folded portfolio
-//     keeps its 2 headline numbers instead. Only the Pipeline starts open;
-//     what you open or close is remembered on the phone.
+//     summary (setupCollapsibles(), updateFoldSums(), and setSum() in the
+//     overview dashboard section); the folded portfolio keeps its 2 headline
+//     numbers instead. Only New leads and the Pipeline start open; what you
+//     open or close is remembered on the phone.
 //   - Long lists show 3 rows and "Show all" (capRows()).
 
 const FOLD_KEY = "hph-admin-overview-open";
-const FOLD_OPEN_DEFAULT = ["pipeline"];
+const FOLD_OPEN_DEFAULT = ["leads", "pipeline"];
 const CAP_ROWS = 3;
 
 function foldState() {
@@ -1983,24 +2000,32 @@ function updateFoldSums() {
     setSum("checklists", `${going} in progress`);
     const low = data.inventory.filter(needsRestock).length;
     setSum("inventory", low ? `${low} to restock` : plural(data.inventory.length, ["item", "items"]));
+    const since = new Date(Date.now() - 30 * DAY_MS);
+    setSum("leads", `${leadEvents().filter((e) => e.date >= since).length} in 30 days`);
 }
 
-// What's waiting on you, each line opening the list it's about.
+// What's waiting on you, one tile per kind, each opening the list it's about.
+// The close button hides it only until the page is reloaded or someone signs
+// in again (attentionClosed lives in memory and is reset on sign-out).
+
 function renderAttention() {
     const box = document.querySelector(".admin-attention");
-    if (role !== "admin") {
+    if (role !== "admin" || attentionClosed) {
         box.hidden = true;
         return;
     }
+    // Each item: a short label, the count, and a small note under it (like
+    // the headline tiles below), with an outlined "Late" / "Out of stock" tag.
     const items = [];
     for (const tab of ["visits", "waitlist"]) {
         const stale = data[tab].filter((e) => isStale(tab, e));
         if (!stale.length) continue;
-        const late = stale.some((e) => hoursWaiting(tab, e) >= STALE_HOURS);
+        const late = stale.filter((e) => hoursWaiting(tab, e) >= STALE_HOURS).length;
         items.push({
             icon: "schedule",
-            tone: late ? "stale" : "warn",
-            text: `${plural(stale.length, TABS[tab].pipeline.noun)} with no contact for ${STALE_WARN_HOURS} h+`,
+            label: tab === "visits" ? "Visit requests" : "Waitlist",
+            count: stale.length,
+            note: late ? `No contact · ${late} over 72 h` : "No contact for 48 h+",
             go: () => showStage(tab, "stale"),
         });
     }
@@ -2008,17 +2033,20 @@ function renderAttention() {
     if (questions) {
         items.push({
             icon: "notifications",
-            tone: "warn",
-            text: `${plural(questions, ["alert needs", "alerts need"])} your answer`,
+            label: "Alerts",
+            count: questions,
+            note: "Need your answer",
             go: showAlerts,
         });
     }
     const low = data.inventory.filter(needsRestock);
     if (low.length) {
+        const out = low.filter((i) => stockState(i) === "out").length;
         items.push({
             icon: "inventory_2",
-            tone: low.some((i) => stockState(i) === "out") ? "stale" : "warn",
-            text: `${plural(low.length, ["item needs", "items need"])} restocking`,
+            label: "To restock",
+            count: low.length,
+            note: out ? `${out} out of stock` : "Running low",
             go: () => {
                 lowOnly = true;
                 selectTab("inventory");
@@ -2031,26 +2059,58 @@ function renderAttention() {
     if (missing.length) {
         items.push({
             icon: "construction",
-            tone: "warn",
-            text: `${plural(missing.length, ["job", "jobs"])} installing without a checklist`,
+            label: "No checklist",
+            count: missing.length,
+            note: "Jobs at Installing",
             go: () => showStage("visits", "installing"),
         });
     }
     box.hidden = !items.length;
     box.querySelector(".admin-attention-list").replaceChildren(...items.map((item) => {
         const li = el("li");
-        const button = el("button", `admin-attention-item admin-attention-${item.tone}`);
+        const button = el("button", "admin-attention-item");
         button.type = "button";
+        const head = el("span", "admin-attention-label");
+        const icon = el("span", "material-symbols-rounded admin-attention-icon", item.icon);
+        icon.setAttribute("aria-hidden", "true");
+        const go = el("span", "material-symbols-rounded admin-attention-go", "arrow_forward");
+        go.setAttribute("aria-hidden", "true");
+        head.append(icon, el("span", "", item.label), go);
         button.append(
-            el("span", "material-symbols-rounded admin-attention-icon", item.icon),
-            el("span", "admin-attention-text", item.text),
-            el("span", "material-symbols-rounded admin-attention-go", "chevron_right"),
+            head,
+            el("span", "admin-attention-count", String(item.count)),
+            el("span", "admin-attention-note", item.note),
         );
         button.addEventListener("click", item.go);
         li.append(button);
         return li;
     }));
 }
+
+// Close: fades and folds away (instantly with reduced motion), then stays
+// hidden until a reload or the next sign-in.
+// Tangee's summary card under it (renderBrief()) closes with it.
+document.querySelector(".admin-attention-close").addEventListener("click", () => {
+    const boxes = [document.querySelector(".admin-attention"), briefCard].filter((box) => box && !box.hidden);
+    attentionClosed = true;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        boxes.forEach((box) => { box.hidden = true; });
+        return;
+    }
+    boxes.forEach((box) => {
+        box.style.height = `${box.offsetHeight}px`;
+        box.getBoundingClientRect();
+        box.classList.add("admin-attention-closing");
+        box.style.height = "0px";
+    });
+    setTimeout(() => {
+        boxes.forEach((box) => {
+            box.hidden = true;
+            box.classList.remove("admin-attention-closing");
+            box.style.height = "";
+        });
+    }, 320);
+});
 
 // Phones: rows after the first CAP_ROWS hide until "Show all" (styles.css
 // hides .admin-cap-hide and the button on desktop).
@@ -2123,27 +2183,16 @@ function renderProductFilter() {
 }
 
 function renderStats() {
-    const openVisits = data.visits.filter((v) => !isClosed("visits", v)).length;
-    const ratings = data.feedback.map((f) => f.rating).filter((r) => typeof r === "number");
-    const average = ratings.length ? (ratings.reduce((a, b) => a + b, 0) / ratings.length).toFixed(1) : "–";
-
     const set = (key, value) => { document.querySelector(`[data-stat="${key}"]`).textContent = value; };
-    set("visits-open", openVisits);
-    set("referrals", data.visits.filter((v) => (v.referralCode || "").trim()).length);
     set("waitlist", data.waitlist.length);
-    set("feedback", data.feedback.length);
     set("nda", data.nda.filter((n) => n.response === "agree").length);
     set("events", data.events.length);
-    set("wishlist", data.wishlist.filter((w) => wishStatus(w) === "open").length);
     set("accounts", data.accounts.filter(hasAccess).length);
-    const rating = document.querySelector('[data-stat="rating"]');
-    rating.textContent = ratings.length ? `${average} ` : "–";
-    if (ratings.length) rating.append(el("span", "admin-star-filled", "★"));
 
     for (const key of Object.keys(TABS)) {
         document.querySelector(`[data-count="${key}"]`).textContent = data[key].length;
     }
-    renderStaleAlert();
+    renderDashboard();
     renderPipeline();
     renderChecklistOverview();
     renderReferrals();
@@ -2155,6 +2204,871 @@ function renderStats() {
     renderAlerts();
     renderAttention();
     updateFoldSums();
+}
+
+// ---- overview dashboard: tiles and charts
+// The overview's headline tiles (renderKpis()), the New leads chart, the
+// lead-source / interest / bill bars, the install charts, and the small
+// Wishlist and Feedback boxes. Charts are inline SVG drawn to the box's width
+// (mountChart() redraws them when it changes), coloured by the --ov-* tokens
+// in styles.css ("Overview dashboard"), with one shared tooltip (tipShow())
+// and a Table button for each chart. Everything here is read-only.
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const DAY_MS = 24 * 60 * 60 * 1000;
+// The New leads chart's series, in a fixed colour order (--ov-s1…s4).
+// Visit requests copied from installs or the waitlist aren't new leads, so
+// they're left out (the waitlist sign-up itself is counted).
+const LEAD_SERIES = [
+    { key: "website", label: "Website form", color: 1 },
+    { key: "waitlist", label: "Waitlist sign-ups", color: 2 },
+    { key: "opensolar", label: "OpenSolar", color: 3 },
+    { key: "admin", label: "Added by staff", color: 4 },
+];
+const LEAD_PERIODS = 12;
+let leadsUnit = "week";
+
+function svg(tag, attrs = {}) {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+    return node;
+}
+
+// Where a lead came from (LEAD_SERIES key), or null when it isn't one.
+function leadSource(entry, tab) {
+    if (tab === "waitlist") return "waitlist";
+    if (entry.source === "install" || entry.source === "waitlist") return null;
+    if (entry.source === "opensolar" || entry.source === "admin") return entry.source;
+    return "website";
+}
+
+// Every lead as { date, source }.
+function leadEvents() {
+    const out = [];
+    for (const tab of ["visits", "waitlist"]) {
+        for (const entry of data[tab]) {
+            const source = leadSource(entry, tab);
+            const date = toDate(entry.createdAt);
+            if (source && date) out.push({ date, source });
+        }
+    }
+    return out;
+}
+
+// The starts of the last `count` weeks (Mondays) or months, oldest first;
+// the last one is the current, unfinished period.
+function periodStarts(unit, count, now = new Date()) {
+    const starts = [];
+    if (unit === "month") {
+        for (let i = count - 1; i >= 0; i--) starts.push(new Date(now.getFullYear(), now.getMonth() - i, 1));
+    } else {
+        const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+        for (let i = count - 1; i >= 0; i--) starts.push(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() - i * 7));
+    }
+    return starts;
+}
+
+function periodIndex(starts, date) {
+    if (!date || date < starts[0]) return -1;
+    for (let i = starts.length - 1; i >= 0; i--) if (date >= starts[i]) return i;
+    return -1;
+}
+
+function periodLabel(unit, start, { long = false } = {}) {
+    if (unit === "month") {
+        return start.toLocaleDateString(undefined, long ? { month: "long", year: "numeric" } : { month: "short" });
+    }
+    const label = start.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    return long ? `Week of ${label}` : label;
+}
+
+// "YYYY-MM-DD" (an install date) as a local Date.
+function dayDate(value) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || "");
+    return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12) : null;
+}
+
+const installDateOf = (i) => dayDate(i.installDate) || toDate(i.createdAt);
+const invertersOf = (i) => serialList(i.inverterSerials).length;
+const kwpOf = (i) => (Number.isFinite(i.capacityKwp) ? i.capacityKwp : capacityFor(panelCountOf(i)) || 0);
+const fmt = (n, digits = 0) => n.toLocaleString(undefined, { maximumFractionDigits: digits });
+
+// Round axis maximum and ticks (about 4) for values up to `max`.
+function niceTicks(max) {
+    if (max <= 0) return [0, 1];
+    const rough = max / 4;
+    const power = 10 ** Math.floor(Math.log10(rough));
+    const step = [1, 2, 2.5, 5, 10].map((f) => f * power).find((s) => s >= rough && (power >= 1 ? s % 1 === 0 : true)) || power * 10;
+    const ticks = [];
+    for (let v = 0; v < max + step * 0.999; v += step) ticks.push(Math.round(v * 1000) / 1000);
+    return ticks;
+}
+
+// A bar with 4px rounded top corners, square at the baseline.
+function topRoundedPath(x, y, w, h, r = 4) {
+    r = Math.min(r, w / 2, h);
+    return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+}
+
+// ---- tooltip (one for the page)
+let tip = null;
+
+function tipShow(target, title, rows, event) {
+    if (!tip) {
+        tip = el("div", "admin-tip");
+        tip.setAttribute("role", "tooltip");
+        document.body.append(tip);
+    }
+    tip.replaceChildren(el("div", "admin-tip-title", title));
+    for (const row of rows) {
+        const line = el("div", "admin-tip-row");
+        if (row.color) {
+            const key = el("span", `admin-tip-key admin-ov-c${row.color}`);
+            line.append(key);
+        }
+        line.append(el("strong", "", row.value), el("span", "", row.label));
+        tip.append(line);
+    }
+    tip.hidden = false;
+    const box = target.getBoundingClientRect();
+    const x = event && event.clientX ? event.clientX : box.left + box.width / 2;
+    const y = box.top;
+    const w = tip.offsetWidth;
+    const h = tip.offsetHeight;
+    tip.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, x - w / 2))}px`;
+    tip.style.top = `${y - h - 10 < 8 ? box.bottom + 10 : y - h - 10}px`;
+}
+
+function tipHide() {
+    if (tip) tip.hidden = true;
+}
+
+// Hover and keyboard focus on a chart's hit area show the same tooltip.
+function hoverable(node, show, onEnter, onLeave) {
+    node.setAttribute("tabindex", "0");
+    node.addEventListener("pointermove", (e) => { onEnter?.(); show(e); });
+    node.addEventListener("focus", () => { onEnter?.(); show(null); });
+    for (const type of ["pointerleave", "blur"]) node.addEventListener(type, () => { onLeave?.(); tipHide(); });
+}
+
+// ---- charts drawn to their box's width
+const chartObserver = "ResizeObserver" in window ? new ResizeObserver((entries) => {
+    for (const entry of entries) entry.target._draw?.();
+}) : null;
+
+// `draw(width)` returns the chart's <svg>; `table` returns { head, rows } for
+// the Table view. Redrawn on resize, skipped while the box is hidden.
+function mountChart(box, { draw, table, legend }) {
+    box._draw = () => {
+        const width = box.querySelector(".admin-chart-plot")?.clientWidth || box.clientWidth;
+        if (!width) return;
+        if (box._width === width && box._drawn === box._version) return;
+        box._width = width;
+        box._drawn = box._version;
+        box.querySelector(".admin-chart-plot").replaceChildren(draw(width));
+    };
+    box._version = (box._version || 0) + 1;
+    if (!box.querySelector(".admin-chart-plot")) {
+        const toggle = el("button", "admin-chart-table-btn");
+        toggle.type = "button";
+        toggle.setAttribute("aria-pressed", "false");
+        toggle.title = "Show as a table";
+        toggle.append(el("span", "material-symbols-rounded", "table_rows"), el("span", "", "Table"));
+        toggle.addEventListener("click", () => {
+            const on = toggle.getAttribute("aria-pressed") !== "true";
+            toggle.setAttribute("aria-pressed", String(on));
+            box.classList.toggle("admin-chart-as-table", on);
+            box._draw();
+        });
+        box.replaceChildren(toggle, el("div", "admin-chart-plot"), el("div", "admin-chart-table"), el("div", "admin-chart-legend"));
+        chartObserver?.observe(box);
+    }
+    const { head, rows } = table();
+    const t = el("table");
+    const tr = el("tr");
+    tr.append(...head.map((h) => el("th", "", h)));
+    t.append(el("thead"), el("tbody"));
+    t.tHead.append(tr);
+    for (const row of rows) {
+        const line = el("tr");
+        line.append(...row.map((cell, i) => el(i ? "td" : "th", "", cell)));
+        t.tBodies[0].append(line);
+    }
+    box.querySelector(".admin-chart-table").replaceChildren(t);
+    const legendBox = box.querySelector(".admin-chart-legend");
+    legendBox.replaceChildren(...(legend || []).map(({ label, color, line }) => {
+        const item = el("span", "admin-legend-item");
+        item.append(el("span", `${line ? "admin-legend-line" : "admin-legend-swatch"} admin-ov-c${color}`), el("span", "", label));
+        return item;
+    }));
+    legendBox.hidden = !legend || !legend.length;
+    box._draw();
+}
+
+// Plot area inside an SVG of `width` × `height`, with the y axis on the left.
+function chartFrame(width, height, max, { format = fmt, left = 34 } = {}) {
+    const pad = { top: 12, right: 4, bottom: 24, left };
+    const plotW = Math.max(10, width - pad.left - pad.right);
+    const plotH = height - pad.top - pad.bottom;
+    const ticks = niceTicks(max);
+    const top = ticks[ticks.length - 1];
+    const y = (v) => pad.top + plotH - (v / top) * plotH;
+    const root = svg("svg", { width, height, viewBox: `0 0 ${width} ${height}`, class: "admin-svg" });
+    for (const t of ticks) {
+        root.append(svg("line", { x1: pad.left, x2: width - pad.right, y1: y(t), y2: y(t), class: t ? "admin-svg-grid" : "admin-svg-base" }));
+        const label = svg("text", { x: pad.left - 8, y: y(t) + 4, "text-anchor": "end", class: "admin-svg-tick" });
+        label.textContent = format(t);
+        root.append(label);
+    }
+    return { root, pad, plotW, plotH, y, top };
+}
+
+// x-axis labels under each band, thinned out so they never overlap.
+function xLabels(frame, labels, bandX, band) {
+    const every = Math.max(1, Math.ceil(46 / band));
+    labels.forEach((text, i) => {
+        if ((labels.length - 1 - i) % every) return;
+        const label = svg("text", { x: bandX(i) + band / 2, y: frame.pad.top + frame.plotH + 17, "text-anchor": "middle", class: "admin-svg-tick" });
+        label.textContent = text;
+        frame.root.append(label);
+    });
+}
+
+// Light vertical lines between the periods (and at both ends), so the plot
+// reads as a grid like the horizontal lines.
+function vGrid(frame, count, band) {
+    const g = svg("g");
+    for (let i = 0; i <= count; i++) {
+        const x = Math.round(frame.pad.left + i * band) + 0.5;
+        g.append(svg("line", { x1: x, x2: x, y1: frame.pad.top, y2: frame.pad.top + frame.plotH, class: "admin-svg-grid" }));
+    }
+    frame.root.append(g);
+}
+
+// Stacked columns: `periods` is [{ label, long, values: [n per series] }].
+function columnChart(width, { periods, series, height = 220, unit = "" }) {
+    const totals = periods.map((p) => p.values.reduce((a, b) => a + b, 0));
+    const frame = chartFrame(width, height, Math.max(...totals, 1));
+    const { root, pad, plotW, y } = frame;
+    const band = plotW / periods.length;
+    // Thin columns with a fully round top, square at the baseline.
+    const barW = Math.max(4, Math.min(12, band * 0.32));
+    const bandX = (i) => pad.left + i * band;
+    vGrid(frame, periods.length, band);
+    const bars = svg("g");
+    periods.forEach((p, i) => {
+        const g = svg("g", { class: "admin-svg-col" });
+        const x = bandX(i) + (band - barW) / 2;
+        let base = 0;
+        const shown = p.values.map((v, s) => ({ v, s })).filter(({ v }) => v > 0);
+        shown.forEach(({ v, s }, k) => {
+            const y0 = y(base);
+            const y1 = y(base + v);
+            const gap = k ? 2 : 0;
+            const h = Math.max(1, y0 - y1 - gap);
+            const top = k === shown.length - 1;
+            g.append(top
+                ? svg("path", { d: topRoundedPath(x, y1, barW, h, barW / 2), class: `admin-ov-c${series[s].color}` })
+                : svg("rect", { x, y: y1, width: barW, height: h, class: `admin-ov-c${series[s].color}` }));
+            base += v;
+        });
+        const hit = svg("rect", { x: bandX(i), y: pad.top, width: band, height: frame.plotH, class: "admin-svg-hit" });
+        hit.setAttribute("aria-label", `${p.long}: ${totals[i]}`);
+        hoverable(hit, (e) => tipShow(hit, p.long, [
+            { value: fmt(totals[i]), label: unit || "Total" },
+            ...(series.length > 1 ? series.map((s, k) => ({ value: fmt(p.values[k]), label: s.label, color: s.color })) : []),
+        ], e), () => { bars.classList.add("admin-svg-dim"); g.classList.add("is-on"); },
+        () => { bars.classList.remove("admin-svg-dim"); g.classList.remove("is-on"); });
+        bars.append(g);
+        root.append(hit);
+    });
+    root.insertBefore(bars, root.querySelector(".admin-svg-hit"));
+    // The latest period's total, on its cap.
+    const last = periods.length - 1;
+    if (totals[last]) {
+        const label = svg("text", { x: bandX(last) + band / 2, y: y(totals[last]) - 6, "text-anchor": "middle", class: "admin-svg-value" });
+        label.textContent = fmt(totals[last]);
+        root.append(label);
+    }
+    xLabels(frame, periods.map((p) => p.label), bandX, band);
+    return root;
+}
+
+// A thin line with a faint area under it and a hollow dot on each point, a
+// crosshair on hover and the last value at its end.
+function lineChart(width, { points, height = 200, unit = "", digits = 0 }) {
+    const max = Math.max(...points.map((p) => p.value), 1);
+    const frame = chartFrame(width, height, max, { left: 40 });
+    const { root, pad, plotW, y } = frame;
+    const band = plotW / points.length;
+    const px = (i) => pad.left + band * i + band / 2;
+    const line = points.map((p, i) => `${i ? "L" : "M"}${px(i)},${y(p.value)}`).join("");
+    vGrid(frame, points.length, band);
+    root.append(
+        svg("path", { d: `${line}L${px(points.length - 1)},${y(0)}L${px(0)},${y(0)}Z`, class: "admin-svg-area" }),
+        svg("path", { d: line, class: "admin-svg-line" }),
+    );
+    const cross = svg("line", { y1: pad.top, y2: pad.top + frame.plotH, class: "admin-svg-cross" });
+    const dot = svg("circle", { r: 4.5, class: "admin-svg-dot" });
+    cross.style.display = dot.style.display = "none";
+    root.append(cross);
+    const last = points.length - 1;
+    points.forEach((p, i) => {
+        if (i < last) root.append(svg("circle", { cx: px(i), cy: y(p.value), r: 3, class: "admin-svg-point" }));
+    });
+    root.append(svg("circle", { cx: px(last), cy: y(points[last].value), r: 4, class: "admin-svg-dot" }));
+    const end = svg("text", { x: px(last), y: y(points[last].value) - 10, "text-anchor": "end", class: "admin-svg-value" });
+    end.textContent = `${fmt(points[last].value, digits)} ${unit}`;
+    root.append(end, dot);
+    points.forEach((p, i) => {
+        const hit = svg("rect", { x: pad.left + band * i, y: pad.top, width: band, height: frame.plotH, class: "admin-svg-hit" });
+        hit.setAttribute("aria-label", `${p.long}: ${fmt(p.value, digits)} ${unit}`);
+        hoverable(hit, (e) => tipShow(hit, p.long, [{ value: `${fmt(p.value, digits)} ${unit}`, label: p.note || "" }], e), () => {
+            cross.setAttribute("x1", px(i));
+            cross.setAttribute("x2", px(i));
+            dot.setAttribute("cx", px(i));
+            dot.setAttribute("cy", y(p.value));
+            cross.style.display = dot.style.display = "";
+        }, () => { cross.style.display = dot.style.display = "none"; });
+        root.append(hit);
+    });
+    xLabels(frame, points.map((p) => p.label), (i) => pad.left + band * i, band);
+    return root;
+}
+
+// A small trend line for a tile (no axes), the last point marked.
+function sparkline(width, values, height = 36) {
+    const root = svg("svg", { width, height, viewBox: `0 0 ${width} ${height}`, class: "admin-svg admin-spark", "aria-hidden": "true" });
+    const max = Math.max(...values, 1);
+    const x = (i) => 4 + (i / Math.max(1, values.length - 1)) * (width - 8);
+    const y = (v) => height - 4 - (v / max) * (height - 8);
+    const d = values.map((v, i) => `${i ? "L" : "M"}${x(i)},${y(v)}`).join("");
+    root.append(
+        svg("path", { d: `${d}L${x(values.length - 1)},${height}L${x(0)},${height}Z`, class: "admin-svg-area" }),
+        svg("path", { d, class: "admin-svg-line" }),
+        svg("circle", { cx: x(values.length - 1), cy: y(values[values.length - 1]), r: 3.5, class: "admin-svg-dot" }),
+    );
+    return root;
+}
+
+// Horizontal bars: [{ label, value, color?, note?, go? }], each bar's length
+// out of the largest. Rows with `go` are buttons.
+function hbars(box, rows, { total, empty = "Nothing yet.", footnote } = {}) {
+    const max = Math.max(...rows.map((r) => r.value), 1);
+    const sum = total ?? rows.reduce((a, r) => a + r.value, 0);
+    if (!rows.some((r) => r.value)) {
+        box.replaceChildren(el("p", "admin-ov-empty", empty));
+        return;
+    }
+    const list = el("ul", "admin-hbar-list");
+    for (const row of rows) {
+        const li = el("li");
+        const line = el(row.go ? "button" : "div", "admin-hbar");
+        if (row.go) {
+            line.type = "button";
+            line.addEventListener("click", row.go);
+        }
+        const bar = el("span", "admin-hbar-track");
+        const fill = el("span", `admin-hbar-fill admin-ov-c${row.color || 1}`);
+        fill.style.width = `${(row.value / max) * 100}%`;
+        bar.append(fill);
+        const label = el("span", "admin-hbar-label", row.label);
+        if (row.note) label.append(el("span", "admin-hbar-note", row.note));
+        line.append(label, el("span", "admin-hbar-value", fmt(row.value)),
+            el("span", "admin-hbar-share", sum ? `${Math.round((row.value / sum) * 100)}%` : ""), bar);
+        li.append(line);
+        list.append(li);
+    }
+    box.replaceChildren(list);
+    if (footnote) box.append(el("p", "admin-ov-footnote", footnote));
+}
+
+// A whole split into parts, with a legend of counts: [{ label, value, cls }].
+function segmentBar(parts, { label }) {
+    const wrap = el("div", "admin-seg-figure");
+    const total = parts.reduce((a, p) => a + p.value, 0);
+    const bar = el("div", "admin-segbar");
+    bar.setAttribute("role", "img");
+    bar.setAttribute("aria-label", `${label}: ${parts.map((p) => `${p.value} ${p.label.toLowerCase()}`).join(", ")}`);
+    for (const p of parts) {
+        if (!p.value) continue;
+        const seg = el("span", `admin-segbar-part ${p.cls}`);
+        seg.style.flexGrow = String(p.value);
+        hoverable(seg, (e) => tipShow(seg, p.label, [{ value: fmt(p.value), label: total ? `${Math.round((p.value / total) * 100)}% of ${fmt(total)}` : "" }], e));
+        bar.append(seg);
+    }
+    if (!total) bar.classList.add("admin-segbar-empty");
+    const legend = el("div", "admin-seg-legend");
+    for (const p of parts) {
+        const item = el("span", "admin-legend-item");
+        // Status parts show their icon (in the part's colour) instead of a swatch.
+        item.append(p.icon
+            ? el("span", `material-symbols-rounded admin-legend-icon ${p.cls}`, p.icon)
+            : el("span", `admin-legend-swatch ${p.cls}`));
+        item.append(el("strong", "", fmt(p.value)), el("span", "", p.label));
+        legend.append(item);
+    }
+    wrap.append(bar, legend);
+    return wrap;
+}
+
+// ---- headline tiles
+function countIn(dates, from, to) {
+    return dates.filter((d) => d >= from && d < to).length;
+}
+
+// "▲ 20%" / "▼ 3" against the period before, with an icon (never colour alone).
+function deltaChip(now, before, { upIsGood = true } = {}) {
+    const chip = el("span", "admin-kpi-delta");
+    if (!before && !now) {
+        chip.textContent = "No change";
+        return chip;
+    }
+    const diff = now - before;
+    const text = before ? `${Math.abs(Math.round((diff / before) * 100))}%` : `+${fmt(now)}`;
+    const dir = diff > 0 ? "up" : diff < 0 ? "down" : "flat";
+    chip.classList.add(`admin-kpi-${dir === "flat" ? "flat" : (dir === "up") === upIsGood ? "good" : "bad"}`);
+    chip.append(el("span", "material-symbols-rounded", dir === "up" ? "trending_up" : dir === "down" ? "trending_down" : "trending_flat"), el("span", "", dir === "flat" ? "Same" : text));
+    return chip;
+}
+
+function kpiTile({ label, value, sub, delta, spark, ring, go, title }) {
+    const tile = el("button", "admin-kpi");
+    tile.type = "button";
+    if (title) tile.title = title;
+    tile.addEventListener("click", go);
+    const head = el("span", "admin-kpi-label", label);
+    const row = el("span", "admin-kpi-row");
+    row.append(el("span", "admin-kpi-value", value));
+    if (delta) row.append(delta);
+    tile.append(head, row, el("span", "admin-kpi-sub", sub));
+    if (spark) {
+        const box = el("span", "admin-kpi-spark");
+        box._draw = () => {
+            if (box.clientWidth && box._w !== box.clientWidth) {
+                box._w = box.clientWidth;
+                box.replaceChildren(sparkline(box.clientWidth, spark));
+            }
+        };
+        chartObserver?.observe(box);
+        tile.append(box);
+        requestAnimationFrame(box._draw);
+    }
+    if (ring !== undefined) {
+        const r = 22;
+        const c = 2 * Math.PI * r;
+        const figure = svg("svg", { width: 56, height: 56, viewBox: "0 0 56 56", class: "admin-kpi-ring", "aria-hidden": "true" });
+        figure.append(
+            svg("circle", { cx: 28, cy: 28, r, class: "admin-ring-track" }),
+            svg("circle", { cx: 28, cy: 28, r, class: "admin-ring-fill", "stroke-dasharray": `${c * ring} ${c}`, transform: "rotate(-90 28 28)" }),
+        );
+        tile.classList.add("admin-kpi-has-ring");
+        tile.append(figure);
+    }
+    return tile;
+}
+
+function renderKpis() {
+    const box = document.querySelector(".admin-kpis");
+    const now = new Date();
+    const from30 = new Date(now - 30 * DAY_MS);
+    const from60 = new Date(now - 60 * DAY_MS);
+    const weeks = periodStarts("week", LEAD_PERIODS, now);
+    const perWeek = (dates) => {
+        const counts = weeks.map(() => 0);
+        for (const d of dates) {
+            const i = periodIndex(weeks, d);
+            if (i >= 0) counts[i]++;
+        }
+        return counts;
+    };
+    const events = leadEvents();
+    const visitDates = events.filter((e) => e.source !== "waitlist").map((e) => e.date);
+    const waitDates = events.filter((e) => e.source === "waitlist").map((e) => e.date);
+
+    // MX2250s installed this year, against the same part of last year.
+    const year = now.getFullYear();
+    const months = periodStarts("month", LEAD_PERIODS, now);
+    const perMonth = months.map(() => 0);
+    let thisYear = 0;
+    let lastYear = 0;
+    let jobsThisYear = 0;
+    const lastYearCut = new Date(year - 1, now.getMonth(), now.getDate(), 23, 59);
+    for (const i of data.installs) {
+        const d = installDateOf(i);
+        if (!d) continue;
+        const n = invertersOf(i);
+        if (d.getFullYear() === year) {
+            thisYear += n;
+            jobsThisYear++;
+        } else if (d.getFullYear() === year - 1 && d <= lastYearCut) lastYear += n;
+        const m = periodIndex(months, d);
+        if (m >= 0) perMonth[m] += n;
+    }
+
+    const won = TABS.visits.pipeline.won;
+    const total = data.visits.length;
+    const wins = data.visits.filter((v) => stageOf("visits", v) === won).length;
+    const open = data.visits.filter((v) => !isClosed("visits", v)).length;
+
+    const visits30 = countIn(visitDates, from30, now);
+    const wait30 = countIn(waitDates, from30, now);
+    box.replaceChildren(
+        kpiTile({
+            label: "New visit requests",
+            value: fmt(visits30),
+            delta: deltaChip(visits30, countIn(visitDates, from60, from30)),
+            sub: `Last 30 days · ${fmt(open)} open now`,
+            spark: perWeek(visitDates),
+            title: "New ocular visit requests (website, OpenSolar and added by staff) in the last 30 days, against the 30 days before. The line shows the last 12 weeks.",
+            go: () => showStage("visits", "open"),
+        }),
+        kpiTile({
+            label: "New waitlist sign-ups",
+            value: fmt(wait30),
+            delta: deltaChip(wait30, countIn(waitDates, from60, from30)),
+            sub: `Last 30 days · ${fmt(data.waitlist.length)} in all`,
+            spark: perWeek(waitDates),
+            title: "Waitlist sign-ups and Power Pack reservations in the last 30 days, against the 30 days before. The line shows the last 12 weeks.",
+            go: () => showStage("waitlist", "all"),
+        }),
+        kpiTile({
+            label: `MX2250s installed in ${year}`,
+            value: fmt(thisYear),
+            delta: deltaChip(thisYear, lastYear),
+            sub: `${plural(jobsThisYear, ["job", "jobs"])} · vs ${fmt(lastYear)} by this date last year`,
+            spark: perMonth,
+            title: "Micro inverters on installs dated this year (Installs tab), against the same part of last year. The line shows the last 12 months.",
+            go: () => selectTab("installs"),
+        }),
+        kpiTile({
+            label: "Visit requests installed",
+            value: total ? `${Math.round((wins / total) * 100)}%` : "–",
+            sub: `${fmt(wins)} of ${fmt(total)} reached Installed`,
+            ring: total ? wins / total : 0,
+            title: "Share of all ocular visit requests that reached the Installed stage.",
+            go: () => showStage("visits", won),
+        }),
+    );
+}
+
+// ---- Sales
+function renderLeadsChart() {
+    const box = document.querySelector('[data-chart="leads"]');
+    const starts = periodStarts(leadsUnit, LEAD_PERIODS);
+    const periods = starts.map((start) => ({
+        label: periodLabel(leadsUnit, start),
+        long: periodLabel(leadsUnit, start, { long: true }),
+        values: LEAD_SERIES.map(() => 0),
+    }));
+    for (const { date, source } of leadEvents()) {
+        const i = periodIndex(starts, date);
+        if (i >= 0) periods[i].values[LEAD_SERIES.findIndex((s) => s.key === source)]++;
+    }
+    // A month label shows the year when it's January or the first one.
+    if (leadsUnit === "month") {
+        periods.forEach((p, i) => {
+            if (i === 0 || starts[i].getMonth() === 0) p.label = starts[i].toLocaleDateString(undefined, { month: "short", year: "2-digit" });
+        });
+    }
+    const sum = periods.reduce((a, p) => a + p.values.reduce((x, y) => x + y, 0), 0);
+    document.querySelector(".admin-leads-total").textContent =
+        `${fmt(sum)} in the last ${LEAD_PERIODS} ${leadsUnit === "week" ? "weeks" : "months"}`;
+    mountChart(box, {
+        draw: (width) => columnChart(width, { periods, series: LEAD_SERIES, height: desktop.matches ? 240 : 200, unit: "New leads" }),
+        table: () => ({
+            head: [leadsUnit === "week" ? "Week of" : "Month", ...LEAD_SERIES.map((s) => s.label), "Total"],
+            rows: periods.map((p) => [p.long.replace(/^Week of /, ""), ...p.values.map((v) => fmt(v)), fmt(p.values.reduce((a, b) => a + b, 0))]),
+        }),
+        legend: LEAD_SERIES.map((s) => ({ label: s.label, color: s.color })),
+    });
+}
+
+document.querySelectorAll("[data-leads]").forEach((button) => {
+    button.addEventListener("click", () => {
+        leadsUnit = button.dataset.leads;
+        document.querySelectorAll("[data-leads]").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+        renderLeadsChart();
+    });
+});
+
+// Lists Ocular Visits from one source.
+function showSource(source) {
+    sourceFilter.value = source;
+    showStage("visits", "all");
+}
+
+const INTERESTS = [
+    { key: "Micro Inverter", label: "Solar (micro inverter)" },
+    { key: "Battery", label: "Battery" },
+    { key: "Micro Inverter + Battery", label: "Solar + battery" },
+    { key: "Not sure yet", label: "Not sure yet" },
+];
+// The Schedule a Visit form's bill choices, in order.
+const BILL_RANGES = ["Below ₱3,000", "₱3,000 – ₱6,000", "₱6,000 – ₱10,000", "₱10,000 – ₱15,000",
+    "₱15,000 – ₱20,000", "₱20,000 – ₱25,000", "₱25,000 – ₱30,000", "Above ₱30,000"];
+
+function renderLeadBreakdowns() {
+    const counts = Object.fromEntries(LEAD_SERIES.map((s) => [s.key, 0]));
+    for (const { source } of leadEvents()) counts[source]++;
+    const past = data.visits.filter((v) => v.source === "install").length;
+    hbars(document.querySelector('[data-chart="sources"]'), LEAD_SERIES.map((s) => ({
+        label: s.label,
+        value: counts[s.key],
+        color: s.color,
+        go: s.key === "waitlist" ? () => showStage("waitlist", "all") : () => showSource(s.key),
+    })), { footnote: past ? `Plus ${plural(past, ["past install", "past installs"])} copied from the Installs tab.` : "" });
+    const top = LEAD_SERIES.reduce((a, s) => (counts[s.key] > counts[a.key] ? s : a), LEAD_SERIES[0]);
+    setSum("sources", counts[top.key] ? `Mostly ${top.label.toLowerCase()}` : "");
+
+    // Website and staff-added requests carry the form's answers.
+    const asked = data.visits.filter((v) => v.source !== "install" && v.source !== "waitlist" && v.source !== "opensolar");
+    const interest = INTERESTS.map((i) => ({ ...i, value: 0 }));
+    let other = 0;
+    for (const v of asked) {
+        const hit = interest.find((i) => i.key === v.product);
+        if (hit) hit.value++;
+        else if (v.product) other++;
+    }
+    const interestRows = interest.map((i) => ({ label: i.label, value: i.value }));
+    if (other) interestRows.push({ label: "Other (older requests)", value: other });
+    hbars(document.querySelector('[data-chart="interests"]'), interestRows, { empty: "No requests from the form yet." });
+    const topInterest = interestRows.reduce((a, r) => (r.value > a.value ? r : a), interestRows[0]);
+    setSum("interests", topInterest.value ? `Mostly ${topInterest.label.toLowerCase()}` : "");
+
+    const bills = BILL_RANGES.map((label) => ({ label, value: asked.filter((v) => v.monthlyBill === label).length }));
+    const answered = bills.reduce((a, b) => a + b.value, 0);
+    hbars(document.querySelector('[data-chart="bills"]'), bills, { empty: "No bills given yet." });
+    const topBill = bills.reduce((a, b) => (b.value > a.value ? b : a), bills[0]);
+    setSum("bills", answered ? `Most: ${topBill.label}` : "");
+}
+
+// ---- Installations
+function renderInstallCharts() {
+    const starts = periodStarts("month", LEAD_PERIODS);
+    const label = (start, i) => (i === 0 || start.getMonth() === 0
+        ? start.toLocaleDateString(undefined, { month: "short", year: "2-digit" })
+        : periodLabel("month", start));
+    const perMonth = starts.map((start, i) => ({ label: label(start, i), long: periodLabel("month", start, { long: true }), values: [0], jobs: 0, kwp: 0 }));
+    let before = 0;
+    for (const i of data.installs) {
+        const d = installDateOf(i);
+        if (!d) continue;
+        const m = periodIndex(starts, d);
+        if (m >= 0) {
+            perMonth[m].values[0] += invertersOf(i);
+            perMonth[m].jobs++;
+            perMonth[m].kwp += kwpOf(i);
+        } else if (d < starts[0]) before += kwpOf(i);
+    }
+    mountChart(document.querySelector('[data-chart="installs"]'), {
+        draw: (width) => columnChart(width, { periods: perMonth, series: [{ label: "MX2250s", color: 1 }], height: 190, unit: "MX2250s installed" }),
+        table: () => ({ head: ["Month", "MX2250s", "Jobs", "kWp"], rows: perMonth.map((p) => [p.long, fmt(p.values[0]), fmt(p.jobs), fmt(p.kwp, 2)]) }),
+    });
+    let running = before;
+    const points = perMonth.map((p) => {
+        running += p.kwp;
+        return { label: p.label, long: p.long, value: running, note: p.kwp ? `+${fmt(p.kwp, 2)} kWp that month` : "Nothing added that month" };
+    });
+    mountChart(document.querySelector('[data-chart="capacity"]'), {
+        draw: (width) => lineChart(width, { points, height: 190, unit: "kWp", digits: 1 }),
+        table: () => ({ head: ["Month", "Added (kWp)", "Running total (kWp)"], rows: points.map((p, i) => [p.long, fmt(perMonth[i].kwp, 2), fmt(p.value, 2)]) }),
+    });
+}
+
+// ---- Wishlist and Feedback boxes
+function renderWishOverview() {
+    const box = document.querySelector(".admin-wish-box");
+    box.hidden = role !== "admin";
+    if (box.hidden) return;
+    const open = data.wishlist.filter((w) => wishStatus(w) === "open").sort((a, b) => wishTotal(b) - wishTotal(a));
+    const done = data.wishlist.length - open.length;
+    const total = open.reduce((sum, w) => sum + wishTotal(w), 0);
+    const body = el("div", "admin-wish-ov");
+    const figure = el("div", "admin-ov-figure");
+    figure.append(el("span", "admin-ov-figure-value", peso(total)), el("span", "admin-ov-figure-label",
+        `${plural(open.length, ["open item", "open items"])} to buy${done ? ` · ${done} bought` : ""}`));
+    body.append(figure);
+    if (open.length) {
+        const list = el("ul", "admin-ov-rows");
+        list.append(...open.slice(0, 4).map((w) => {
+            const li = el("li");
+            const row = el("button", "admin-ov-row");
+            row.type = "button";
+            row.addEventListener("click", () => {
+                selectTab("wishlist");
+                showEntry("wishlist", w.id);
+            });
+            const name = el("span", "admin-ov-row-name", w.name || "(no name)");
+            if (wishQty(w) > 1) name.append(el("span", "admin-ov-row-note", ` × ${wishQty(w)}`));
+            row.append(name, el("span", "admin-ov-row-value", peso(wishTotal(w))), el("span", "material-symbols-rounded", "chevron_right"));
+            li.append(row);
+            return li;
+        }));
+        body.append(list);
+        if (open.length > 4) body.append(moreLink(`See all ${open.length}`, () => showStage("wishlist", "open")));
+    } else {
+        body.append(el("p", "admin-ov-empty", "Nothing on the wishlist."));
+    }
+    box.querySelector(".admin-wish-box-body").replaceChildren(body);
+    setSum("wishlist", open.length ? peso(total) : "Nothing open");
+}
+
+function moreLink(text, go) {
+    const link = el("button", "admin-ov-more", text);
+    link.type = "button";
+    link.addEventListener("click", go);
+    return link;
+}
+
+function renderRatingOverview() {
+    const box = document.querySelector(".admin-rating-box");
+    box.hidden = role !== "admin";
+    if (box.hidden) return;
+    const ratings = data.feedback.map((f) => f.rating).filter((r) => typeof r === "number");
+    const body = box.querySelector(".admin-rating-body");
+    if (!ratings.length) {
+        body.replaceChildren(el("p", "admin-ov-empty", "No feedback yet."));
+        setSum("feedback", "");
+        return;
+    }
+    const average = ratings.reduce((a, b) => a + b, 0) / ratings.length;
+    const head = el("div", "admin-rating-head");
+    const value = el("span", "admin-ov-figure-value", average.toFixed(1));
+    const stars = el("span", "admin-rating-stars");
+    stars.setAttribute("aria-label", `${average.toFixed(1)} out of 5`);
+    for (let s = 1; s <= 5; s++) {
+        const star = el("span", "admin-rating-star", "★");
+        // Partly filled star for the fraction.
+        star.style.setProperty("--fill", `${Math.max(0, Math.min(1, average - s + 1)) * 100}%`);
+        stars.append(star);
+    }
+    const figure = el("div", "admin-ov-figure");
+    figure.append(value, stars, el("span", "admin-ov-figure-label", `Average of ${plural(ratings.length, ["rating", "ratings"])}`));
+    head.append(figure);
+    const bars = el("div", "admin-hbars");
+    hbars(bars, [5, 4, 3, 2, 1].map((n) => ({ label: `${n} ★`, value: ratings.filter((r) => Math.round(r) === n).length, color: "star" })), { total: ratings.length });
+    const open = moreLink("Read the feedback", () => selectTab("feedback"));
+    body.replaceChildren(head, bars, open);
+    setSum("feedback", `${average.toFixed(1)} ★ · ${ratings.length}`);
+}
+
+function renderDashboard() {
+    if (role !== "admin") return;
+    renderBrief();
+    document.querySelector(".admin-ov-date").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+    renderKpis();
+    renderLeadsChart();
+    renderLeadBreakdowns();
+    renderInstallCharts();
+    renderWishOverview();
+    renderRatingOverview();
+}
+
+// ---- Tangee's summary (Overview) ----
+// Asks the Tangee function for its read of the whole admin page ("brief" action,
+// kept there for 3 hours per person) once per sign-in; the card's refresh button
+// asks for a new one. The text has client names in it, so it's drawn with
+// textContent only (a line of text, then "- " bullets with **bold** words).
+const briefCard = document.querySelector(".admin-brief");
+let brief = null;          // { text, at } for this sign-in
+let briefLoading = null;   // the request in flight
+
+function renderBrief(refresh = false) {
+    if (!briefCard) return;
+    const cfg = window.TANGEE_CONFIG;
+    if (role !== "admin" || attentionClosed || !cfg || !cfg.endpoint) {
+        briefCard.hidden = true;
+        return;
+    }
+    briefCard.hidden = false;
+    briefFace();
+    if (brief && !refresh) return drawBrief();
+    if (briefLoading) return;
+    const body = briefCard.querySelector(".admin-brief-body");
+    const when = briefCard.querySelector(".admin-brief-when");
+    const button = briefCard.querySelector(".admin-brief-refresh");
+    if (!brief) body.replaceChildren(el("p", "admin-ov-empty admin-brief-wait", "Tangee is reading the admin page…"));
+    when.textContent = refresh ? "Writing a new summary…" : "";
+    button.disabled = true;
+    briefCard.classList.add("admin-brief-busy");
+    const signedIn = currentEmail;
+    briefLoading = (async () => {
+        try {
+            const token = await window.tangeeIdToken();
+            if (!token) throw new Error("Signed out");
+            const res = await fetch(cfg.endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ action: "brief", refresh }),
+            });
+            const out = await res.json().catch(() => ({}));
+            if (!res.ok || !out.text) throw new Error(out.error || `HTTP ${res.status}`);
+            if (currentEmail !== signedIn) return;   // signed out meanwhile
+            brief = { text: out.text, at: out.at };
+            drawBrief();
+        } catch (e) {
+            console.error("Tangee's summary", e);
+            if (currentEmail !== signedIn) return;
+            if (brief) drawBrief();
+            else body.replaceChildren(el("p", "admin-ov-empty", "Tangee couldn't write a summary just now. Try the refresh button."));
+            when.textContent = brief ? "Couldn't refresh. Showing the last summary." : "";
+        } finally {
+            briefLoading = null;
+            button.disabled = false;
+            briefCard.classList.remove("admin-brief-busy");
+        }
+    })();
+}
+
+// The live Tangee beside the summary, once tangee.js has loaded.
+function briefFace() {
+    const spot = briefCard.querySelector(".admin-brief-face");
+    if (spot.firstChild || !window.Tangee || !window.Tangee.mascot) return;
+    spot.append(window.Tangee.mascot());
+}
+document.addEventListener("tangee:ready", () => { if (briefCard && !briefCard.hidden) briefFace(); });
+
+function drawBrief() {
+    const body = briefCard.querySelector(".admin-brief-body");
+    // "**bold**" inside a line, as text nodes and <strong>s.
+    const words = (line) => {
+        const out = [];
+        line.split(/(\*\*[^*]+\*\*)/).forEach((part) => {
+            if (!part) return;
+            out.push(/^\*\*[^*]+\*\*$/.test(part) ? el("strong", "", part.slice(2, -2)) : document.createTextNode(part.replace(/\*\*/g, "")));
+        });
+        return out;
+    };
+    const parts = [];
+    let list = null;
+    for (const raw of brief.text.split("\n")) {
+        const line = raw.trim();
+        if (!line) continue;
+        const bullet = line.match(/^[-*•]\s+(.*)$/);
+        if (bullet) {
+            if (!list) parts.push(list = el("ul", "admin-brief-list"));
+            const item = el("li");
+            item.append(...words(bullet[1]));
+            list.append(item);
+        } else {
+            list = null;
+            const p = el("p", "admin-brief-lead");
+            p.append(...words(line.replace(/^#+\s*/, "")));
+            parts.push(p);
+        }
+    }
+    body.replaceChildren(...parts);
+    const at = new Date(brief.at);
+    const sameDay = at.toDateString() === new Date().toDateString();
+    briefCard.querySelector(".admin-brief-when").textContent = "Written " + (sameDay
+        ? at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+        : formatDate(at));
+}
+
+if (briefCard) {
+    briefCard.querySelector(".admin-brief-refresh").addEventListener("click", () => renderBrief(true));
+    briefCard.querySelector(".admin-brief-ask").addEventListener("click", () => showTangee());
 }
 
 // Every string in an entry, including those inside lists and maps (both
@@ -5594,6 +6508,7 @@ function showTangee() {
     overview.hidden = true;
     setView("tangee");
     markSelected();
+    setChatsDrawer(false);
     const mount = () => {
         window.Tangee.mountHistory(tangeePane.querySelector(".admin-tangee-side"));
         window.Tangee.mount(tangeePane.querySelector(".admin-tangee-chat")).focus();
@@ -5605,18 +6520,136 @@ function showTangee() {
 }
 
 navTangee.addEventListener("click", showTangee);
-// Phones: the chats list folds behind a "Chats" button; picking a chat folds it again.
-const tangeeChatsBtn = tangeePane.querySelector(".admin-tangee-chats-btn");
-tangeeChatsBtn.addEventListener("click", () => {
-    const open = tangeePane.classList.toggle("chats-open");
-    tangeeChatsBtn.setAttribute("aria-expanded", String(open));
+
+// ---------------------------------------------------------- To-do, Calendar
+// Their own pages, drawn by ./planner.js (styles in planner.css): the To-do
+// list is personal (everyone signed in), the Calendar shared (the Calendar
+// page in Accounts). Tangee changes both too.
+const plannerPanes = { todo: document.querySelector(".admin-todo"), calendar: document.querySelector(".admin-calendar") };
+const plannerNav = { todo: document.querySelector(".admin-nav-todo"), calendar: document.querySelector(".admin-nav-calendar") };
+
+function showPlanner(page) {
+    if (!role || (page === "calendar" && !can("calendar"))) return;
+    selected = null;
+    formOpen = false;
+    itemFormOpen = false;
+    detailPane.hidden = true;
+    detailPane.querySelector(".admin-detail-body").replaceChildren();
+    detailPane.querySelector(".admin-detail-title").replaceChildren();
+    overview.hidden = true;
+    setView(page);
+    markSelected();
+    if (page === "todo") showTodo();
+    else showCalendar();
+    mainArea.scrollTop = 0;
+    if (!desktop.matches) window.scrollTo({ top: 0 });
+}
+
+for (const page of ["todo", "calendar"]) plannerNav[page].addEventListener("click", () => showPlanner(page));
+
+initPlanner({
+    db,
+    firestore,
+    el,
+    can: (page, level) => can(page, level),
+    email: () => currentEmail,
+    // The email as Firebase has it, which the rules compare createdBy/updatedBy with.
+    tokenEmail: () => (auth.currentUser ? auth.currentUser.email : ""),
+    // "Open client" on an event linked to an Ocular Visits record.
+    openVisit: (id) => {
+        selectTab("visits");
+        if (desktop.matches) {
+            showEntry("visits", id);
+        } else {
+            const visit = data.visits.find((v) => v.id === id);
+            if (visit) {
+                search.value = visit.name || "";
+                renderList();
+            }
+        }
+    },
 });
-tangeePane.querySelector(".admin-tangee-side").addEventListener("click", (e) => {
-    if (e.target.closest(".tg-history-open, .tg-history-new")) {
-        tangeePane.classList.remove("chats-open");
-        tangeeChatsBtn.setAttribute("aria-expanded", "false");
+// ---- Tangee chats drawer (phones)
+// The saved chats slide in from the left as a full-height drawer, 75% of the
+// screen wide, over a dimmed backdrop (styles.css, "Tangee"). It opens with
+// the "Chats" button or a swipe to the right anywhere on the chat, and
+// closes with a swipe to the left, a tap on the backdrop, Escape, or by
+// picking a chat (which then opens). While a swipe is under way the drawer
+// follows the finger (--drawer-x, --drawer-p); letting go past a third of
+// its width, or with a quick flick, finishes the move. Desktop keeps the
+// chats as a column, so none of this applies there.
+const tangeeSide = tangeePane.querySelector(".admin-tangee-side");
+const tangeeScrim = tangeePane.querySelector(".admin-tangee-scrim");
+const tangeeChatsBtn = tangeePane.querySelector(".admin-tangee-chats-btn");
+const DRAWER_FLICK_MS = 250;
+
+function setChatsDrawer(open) {
+    tangeePane.classList.toggle("chats-open", open);
+    tangeePane.classList.remove("chats-dragging");
+    tangeePane.style.removeProperty("--drawer-x");
+    tangeePane.style.removeProperty("--drawer-p");
+    tangeeChatsBtn.setAttribute("aria-expanded", String(open));
+    // A closed drawer is off screen, so keyboards and screen readers skip it.
+    tangeeSide.inert = !desktop.matches && !open;
+}
+
+tangeeChatsBtn.addEventListener("click", () => setChatsDrawer(!tangeePane.classList.contains("chats-open")));
+tangeeScrim.addEventListener("click", () => setChatsDrawer(false));
+tangeeSide.addEventListener("click", (e) => {
+    if (e.target.closest(".tg-history-open, .tg-history-new, .tg-history-gear")) setChatsDrawer(false);
+});
+document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && tangeePane.classList.contains("chats-open") && !desktop.matches) {
+        setChatsDrawer(false);
+        tangeeChatsBtn.focus();
     }
 });
+desktop.addEventListener("change", () => setChatsDrawer(false));
+setChatsDrawer(false);
+
+let drawerDrag = null;
+tangeePane.addEventListener("touchstart", (e) => {
+    if (desktop.matches || e.touches.length !== 1) return;
+    const open = tangeePane.classList.contains("chats-open");
+    // Typing, and the voice caption, keep their own gestures while closed.
+    if (!open && e.target.closest("textarea, input, select, .tg-caption, .tg-page")) return;
+    const t = e.touches[0];
+    drawerDrag = { x: t.clientX, y: t.clientY, at: Date.now(), open, width: tangeeSide.offsetWidth, axis: null, dx: 0 };
+}, { passive: true });
+
+tangeePane.addEventListener("touchmove", (e) => {
+    const d = drawerDrag;
+    if (!d) return;
+    const t = e.touches[0];
+    const dx = t.clientX - d.x;
+    const dy = t.clientY - d.y;
+    if (!d.axis) {
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+        // Mostly sideways, and in a direction that does something.
+        d.axis = Math.abs(dx) > Math.abs(dy) * 1.2 && (d.open ? dx < 0 : dx > 0) ? "x" : "y";
+        if (d.axis === "y") {
+            drawerDrag = null;
+            return;
+        }
+        tangeePane.classList.add("chats-dragging");
+    }
+    e.preventDefault();
+    d.dx = dx;
+    const shown = Math.max(0, Math.min(d.width, (d.open ? d.width : 0) + dx));
+    tangeePane.style.setProperty("--drawer-x", `${shown}px`);
+    tangeePane.style.setProperty("--drawer-p", String(shown / d.width));
+}, { passive: false });
+
+function endDrawerDrag() {
+    const d = drawerDrag;
+    drawerDrag = null;
+    if (!d || d.axis !== "x") return;
+    const flick = Date.now() - d.at < DRAWER_FLICK_MS && Math.abs(d.dx) > 30;
+    const open = flick ? d.dx > 0 : d.open ? d.dx > -d.width / 3 : d.dx > d.width / 3;
+    setChatsDrawer(open);
+}
+tangeePane.addEventListener("touchend", endDrawerDrag);
+tangeePane.addEventListener("touchcancel", endDrawerDrag);
 
 function showAlerts() {
     if (role !== "admin") return;
@@ -7100,29 +8133,21 @@ function renderChecklistOverview() {
     box.hidden = false;
     const all = data.checklists;
     const summary = box.querySelector(".admin-checklists-summary");
-    const alertBox = box.querySelector(".admin-checklists-alert");
     const table = box.querySelector(".admin-checklists-table");
 
+    // Where the jobs are, as one bar split by stage (ordered light to dark).
     const stages = all.map(checklistStage);
     const latest = all.map((c) => toDate(c.updatedAt) || toDate(c.createdAt)).filter(Boolean).sort((a, b) => b - a)[0];
-    const stat = (value, label, small) => {
-        const tile = el("div", "admin-stat");
-        tile.append(el("span", small ? "admin-stat-value admin-stat-value-small" : "admin-stat-value", String(value)), el("span", "admin-stat-label", label));
-        return tile;
-    };
-    summary.replaceChildren(
-        stat(stages.filter((s) => s === "inspection").length, "At site inspection"),
-        stat(stages.filter((s) => s === "commissioning").length, "At commissioning"),
-        stat(stages.filter((s) => s === "complete").length, "Complete"),
-        stat(latest ? formatDate(latest) : "—", "Last activity", true),
-    );
-
-    // Jobs being installed with no checklist yet.
-    const missing = data.visits.filter((v) => stageOf("visits", v) === "installing" && !all.some((c) => c.visitId === v.id));
-    alertBox.hidden = !missing.length;
-    if (missing.length) {
-        alertBox.textContent = `${plural(missing.length, ["job", "jobs"])} in Installing ${missing.length === 1 ? "has" : "have"} no checklist yet: ${missing.slice(0, 5).map((v) => v.name).join(", ")}${missing.length > 5 ? "…" : ""}.`;
-    }
+    const parts = [
+        { label: "At site inspection", value: stages.filter((s) => s === "inspection").length, cls: "admin-ov-o1" },
+        { label: "At commissioning", value: stages.filter((s) => s === "commissioning").length, cls: "admin-ov-o2" },
+        { label: "Complete", value: stages.filter((s) => s === "complete").length, cls: "admin-ov-o3" },
+    ];
+    const soon = stages.filter((s) => s === "soon").length;
+    if (soon) parts.push({ label: "Checklist coming soon", value: soon, cls: "admin-ov-o0" });
+    const figure = segmentBar(parts, { label: "Checklists by stage" });
+    figure.append(el("p", "admin-ov-footnote", `${plural(all.length, ["checklist", "checklists"])} · last activity ${latest ? formatDate(latest) : "—"}`));
+    summary.replaceChildren(figure);
 
     const rows = [...all].sort((a, b) => (toDate(b.updatedAt) || toDate(b.createdAt) || 0) - (toDate(a.updatedAt) || toDate(a.createdAt) || 0)).slice(0, 12);
     if (!rows.length) {
@@ -8448,8 +9473,8 @@ function inventorySummary(onOpen) {
     return home;
 }
 
-// The admin overview's Inventory box (the same summary, opening an item on
-// the Inventory tab).
+// The admin overview's Inventory box: stock health as one bar, then the
+// items to restock (opening an item on the Inventory tab).
 function renderInventoryOverview() {
     const box = document.querySelector(".admin-inventory-box");
     if (role !== "admin") {
@@ -8457,16 +9482,55 @@ function renderInventoryOverview() {
         return;
     }
     box.hidden = false;
-    const low = data.inventory.filter(needsRestock).length;
-    box.querySelector(".admin-inventory-box-hint").textContent = data.inventory.length
-        ? `${plural(data.inventory.length, ["item", "items"])} · ${low ? `${low} need restocking` : "nothing to restock"}`
+    const items = data.inventory;
+    const low = items.filter(needsRestock);
+    box.querySelector(".admin-inventory-box-hint").textContent = items.length
+        ? `${plural(items.length, ["item", "items"])} · ${low.length ? `${low.length} need restocking` : "nothing to restock"}`
         : "";
-    box.querySelector(".admin-inventory-box-body").replaceChildren(inventorySummary((item) => {
-        selectTab("inventory");
-        openInventoryItem(item.id);
-    }));
-    const restock = box.querySelector(".admin-inv-restock-list");
-    if (restock) capRows(restock, [...restock.children]);
+    const body = box.querySelector(".admin-inventory-box-body");
+    if (!items.length) {
+        body.replaceChildren(el("p", "admin-ov-empty", "No items yet. They're added on the Inventory page."));
+        return;
+    }
+    // Stock health (status colours, each with an icon and label in the legend).
+    const count = (state) => items.filter((i) => stockState(i) === state).length;
+    const parts = [segmentBar([
+        { label: "In stock", value: count("ok"), cls: "admin-ov-good", icon: "check_circle" },
+        { label: "Running low", value: count("low"), cls: "admin-ov-warn", icon: "warning" },
+        { label: "Out of stock", value: count("out"), cls: "admin-ov-bad", icon: "error" },
+    ], { label: "Stock health" })];
+    if (low.length) {
+        parts.push(el("div", "admin-ov-chart-title", "Restock needed"));
+        const list = el("ul", "admin-ov-rows");
+        list.append(...[...low].sort(byStock).slice(0, 5).map((item) => {
+            const li = el("li");
+            const state = stockState(item);
+            const row = el("button", `admin-ov-row admin-ov-row-${state}`);
+            row.type = "button";
+            row.addEventListener("click", () => {
+                selectTab("inventory");
+                openInventoryItem(item.id);
+            });
+            const name = el("span", "admin-ov-row-name", item.name);
+            if (item.lowAt > 0) name.append(el("span", "admin-ov-row-note", ` · restock at ${item.lowAt.toLocaleString()}`));
+            row.append(el("span", "material-symbols-rounded admin-ov-row-icon", state === "out" ? "error" : "warning"),
+                name, el("span", "admin-ov-row-value", qtyText(item)), el("span", "material-symbols-rounded", "chevron_right"));
+            li.append(row);
+            return li;
+        }));
+        parts.push(list);
+        if (low.length > 5) {
+            parts.push(moreLink(`See all ${low.length} to restock`, () => {
+                lowOnly = true;
+                selectTab("inventory");
+                renderLowFilter();
+                renderList();
+            }));
+        }
+    } else {
+        parts.push(el("p", "admin-ov-empty", "Everything is above its restock level."));
+    }
+    body.replaceChildren(...parts);
 }
 
 // True while the right-hand pane shows "Stock on hand".

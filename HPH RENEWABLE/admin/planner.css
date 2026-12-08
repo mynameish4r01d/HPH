@@ -1,0 +1,917 @@
+/* ===== To-do and Calendar (planner.js) =====
+   Their own pages (body[data-view="todo"|"calendar"]), with no list column, like
+   Alerts and Tangee. Uses the admin page's --admin-* tokens and radius tokens,
+   so dark mode follows. Loaded after styles.css. */
+
+.admin-todo[hidden], .admin-calendar[hidden]{
+    display: none;
+}
+
+.admin-todo, .admin-calendar{
+    font-family: inter;
+    color: var(--admin-text);
+}
+
+/* No list column on these pages (desktop), and no "Select an entry". */
+@media only screen and (min-width:751px){
+    body:is([data-view="todo"], [data-view="calendar"]) .admin-dashboard{
+        grid-template-columns: var(--nav-w) minmax(0, 1fr);
+        grid-template-areas: "nav main";
+
+        .admin-sidebar{
+            display: none;
+        }
+    }
+
+    body:is([data-view="todo"], [data-view="calendar"]) .admin-nav{
+        border-right-color: transparent;
+    }
+
+    .admin-nav .admin-nav-todo.active,
+    .admin-nav .admin-nav-calendar.active{
+        background-color: color-mix(in srgb, var(--admin-text) 7%, transparent);
+        color: var(--admin-text);
+        font-weight: 600;
+    }
+}
+
+body:is([data-view="todo"], [data-view="calendar"]) .admin-pane-empty{
+    display: none !important;
+}
+
+@media only screen and (max-width:750px){
+    body:is([data-view="todo"], [data-view="calendar"]) .admin-sidebar{
+        display: none;
+    }
+}
+
+/* ---- shared */
+.pl-head{
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+}
+
+.pl-sub{
+    margin: 6px 0 0;
+    font-size: 14px;
+    color: var(--admin-muted);
+}
+
+.pl-empty{
+    margin: 16px 0;
+    font-size: 14px;
+    color: var(--admin-muted);
+}
+
+.pl-empty-big{
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    padding: 48px 16px;
+    text-align: center;
+    color: var(--admin-muted);
+    font-size: 14px;
+
+    .material-symbols-rounded{
+        font-size: 40px;
+        color: var(--admin-tick-ring);
+    }
+
+    p{
+        margin: 0;
+        max-width: 360px;
+        line-height: 1.5;
+    }
+}
+
+.pl-seg{
+    display: inline-flex;
+    padding: 2px;
+    border-radius: var(--admin-radius-pill);
+    background-color: var(--admin-surface);
+}
+
+.pl-seg-btn{
+    height: 30px;
+    padding: 0 14px;
+    border: none;
+    border-radius: var(--admin-radius-pill);
+    background: none;
+    color: var(--admin-muted);
+    font-family: inter;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+
+    &.on{
+        background-color: var(--admin-bg);
+        color: var(--admin-text);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+    }
+}
+
+.pl-icon-btn{
+    display: inline-grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    background: none;
+    color: var(--admin-text);
+    cursor: pointer;
+
+    .material-symbols-rounded{
+        font-size: 20px;
+    }
+}
+
+.pl-link{
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--admin-mark);
+    font-family: inter;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+
+    &:hover{
+        text-decoration: underline;
+    }
+}
+
+.pl-danger, .admin-action.pl-danger{
+    color: var(--admin-error);
+}
+
+.pl-spacer{
+    flex: 1;
+}
+
+.pl-tag{
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 20px;
+    padding: 0 8px;
+    border-radius: var(--admin-radius-pill);
+    background-color: var(--admin-surface);
+    color: var(--admin-muted);
+    font-size: 11px;
+    font-weight: 500;
+}
+
+/* Tangee's items: his small mark, in the same grey as other tags. */
+.pl-tag-tangee{
+    background-color: var(--admin-surface);
+    color: var(--admin-muted);
+}
+
+.pl-tangee-mark{
+    width: 10px;
+    height: 10px;
+    background-color: currentColor;
+    -webkit-mask: url("../tangee/tangee-icon.png") center / contain no-repeat;
+    mask: url("../tangee/tangee-icon.png") center / contain no-repeat;
+}
+
+/* Forms */
+.pl-field{
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.pl-label{
+    font-size: 12px;
+    color: var(--admin-subtle);
+}
+
+.pl-input{
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    background-color: var(--admin-field);
+    color: var(--admin-text);
+    font-family: inter;
+    font-size: 15px;
+    outline: none;
+    color-scheme: light dark;
+
+    &:focus{
+        border-color: var(--admin-accent);
+        box-shadow: 0 0 0 3px rgba(125, 129, 135, 0.18);
+    }
+}
+
+textarea.pl-input{
+    resize: vertical;
+    line-height: 1.45;
+}
+
+.pl-edit-when{
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+
+    &[hidden]{
+        display: none;
+    }
+}
+
+.pl-edit-actions{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.pl-check-field{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    cursor: pointer;
+
+    input{
+        width: 18px;
+        height: 18px;
+        min-height: 0;
+        margin: 0;
+        accent-color: var(--admin-mark);
+    }
+}
+
+
+/* ---- To-do: a flat list like Apple Reminders (as the checklists are).
+   Minimal and black and white, at the owner's request: no boxes (the add
+   line is a row like the others, with a hairline under it; editing opens
+   in place, indented under the text) and no colours (headings, dates, ticks
+   and buttons in the text colour). */
+.admin-todo{
+    max-width: 600px;
+    margin: 0 auto;
+
+    /* Black (white in dark mode) buttons here, not the page's blue. */
+    .admin-action-primary{
+        border-color: var(--admin-accent);
+        background-color: var(--admin-accent);
+        color: var(--admin-on-accent);
+    }
+}
+
+.pl-add{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+    margin-bottom: 28px;
+    padding: 6px 0 12px;
+    border-bottom: 1px solid var(--admin-border);
+    transition: border-color 0.15s ease;
+
+    &:focus-within{
+        border-bottom-color: var(--admin-text);
+    }
+}
+
+.pl-add-row{
+    flex: 1 1 150px;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    input{
+        flex: 1;
+        min-width: 0;
+        height: 32px;
+        padding: 0;
+        border: none;
+        background: none;
+        color: var(--admin-text);
+        font-family: inter;
+        font-size: 16px;
+        outline: none;
+
+        /* The line under the row shows focus; no box around the field. */
+        &:focus, &:focus-visible{
+            border: none;
+            outline: none;
+            box-shadow: none;
+        }
+    }
+}
+
+/* A plus in an empty ring, the same size as the rows' tick circles. */
+.pl-add-plus{
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    box-sizing: border-box;
+    border: 1.5px solid var(--admin-tick-ring);
+    border-radius: 50%;
+    color: var(--admin-muted);
+
+    .material-symbols-rounded{
+        font-size: 16px;
+        font-weight: 300;
+        font-variation-settings: "FILL" 0;
+    }
+}
+
+/* Today / Tomorrow / date and Add sit at the end of the same line and fade
+   in only while adding (focus, text or a picked date). They keep their space
+   when hidden, so nothing below moves when the field is left. */
+.pl-add-more{
+    flex: 0 1 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: opacity 0.15s ease, visibility 0s;
+
+    .pl-input{
+        width: auto;
+        min-height: 32px;
+        padding: 4px 8px;
+        font-size: 13px;
+
+        &[hidden]{
+            display: none;
+        }
+    }
+}
+
+.pl-add:not(:focus-within):not(.pl-add-dated):not(:has(.pl-add-row input:not(:placeholder-shown))) .pl-add-more{
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.15s ease, visibility 0s 0.15s;
+}
+
+.pl-add-btn{
+    margin-left: auto;
+    height: 32px;
+}
+
+.pl-quick{
+    display: flex;
+    gap: 6px;
+}
+
+.pl-chip{
+    height: 28px;
+    padding: 0 12px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-pill);
+    background: none;
+    color: var(--admin-text);
+    font-family: inter;
+    font-size: 12px;
+    cursor: pointer;
+
+    &:hover{
+        background-color: var(--admin-surface);
+    }
+}
+
+.pl-group{
+    margin-bottom: 24px;
+}
+
+.pl-group-title{
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0 0 4px;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+
+
+.pl-group-count{
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--admin-muted);
+}
+
+.pl-list{
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.pl-row{
+    --ck-indent: 36px;
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 11px 0;
+
+    /* Hairlines start where the text does. */
+    & + .pl-row::before{
+        content: "";
+        position: absolute;
+        top: 0;
+        left: var(--ck-indent);
+        right: 0;
+        border-top: 1px solid var(--admin-border);
+    }
+
+    &:hover .pl-row-del, .pl-row-del:focus-visible{
+        opacity: 1;
+    }
+}
+
+.pl-check{
+    flex: none;
+    width: 22px;
+    height: 22px;
+    margin-top: 1px;
+    padding: 0;
+    border: 1.5px solid var(--admin-tick-ring);
+    border-radius: 50%;
+    background: none;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+
+    &:hover{
+        border-color: var(--admin-text);
+    }
+}
+
+.pl-row.done .pl-check, .pl-row.ticking .pl-check{
+    border-color: var(--admin-text);
+    background-color: var(--admin-text);
+    box-shadow: inset 0 0 0 3px var(--admin-bg);
+}
+
+.pl-row.unticking .pl-check{
+    border-color: var(--admin-tick-ring);
+    background: none;
+    box-shadow: none;
+}
+
+.pl-row-main{
+    flex: 1;
+    min-width: 0;
+}
+
+.pl-row-title{
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--admin-text);
+    font-family: inter;
+    font-size: 15px;
+    line-height: 1.4;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: text;
+    transition: color 0.2s ease;
+}
+
+.pl-row.done .pl-row-title, .pl-row.ticking .pl-row-title{
+    color: var(--admin-muted);
+}
+
+.pl-row-notes{
+    margin: 3px 0 0;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--admin-muted);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.pl-row-meta{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+}
+
+.pl-due{
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--admin-muted);
+
+    .material-symbols-rounded{
+        font-size: 15px;
+    }
+
+    /* Due today or overdue: the text colour, not grey. */
+    &.today, &.overdue{
+        color: var(--admin-text);
+    }
+}
+
+.pl-row-del{
+    flex: none;
+    width: 30px;
+    height: 30px;
+    border: none;
+    color: var(--admin-muted);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+
+    &:hover{
+        color: var(--admin-error);
+    }
+}
+
+/* Touch screens have no hover: keep delete visible. */
+@media (hover: none){
+    .pl-row-del{
+        opacity: 1;
+    }
+}
+
+.pl-row-edit{
+    display: block;
+    padding: 14px 0;
+}
+
+/* Editing opens in place: no box, indented to line up with the text. */
+.pl-edit{
+    display: grid;
+    gap: 12px;
+    padding: 4px 0 6px 36px;
+}
+
+
+/* ---- Calendar: month grid, with the chosen day (or the event form) beside it */
+.admin-calendar{
+    max-width: 1400px;
+    margin: 0 auto;
+}
+
+.pl-cal-nav{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.pl-cal-warn{
+    color: var(--admin-error);
+}
+
+.pl-cal-layout{
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 24px;
+    align-items: start;
+}
+
+.pl-cal-grid{
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    border-top: 1px solid var(--admin-border);
+    border-left: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-md);
+    overflow: hidden;
+}
+
+.pl-cal-wd{
+    padding: 8px 10px;
+    border-right: 1px solid var(--admin-border);
+    border-bottom: 1px solid var(--admin-border);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--admin-muted);
+    text-align: right;
+}
+
+.pl-cal-grid > :nth-child(7){
+    border-top-right-radius: var(--admin-radius-md);
+}
+
+.pl-cal-day{
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    min-width: 0;
+    min-height: 112px;
+    padding: 6px;
+    border: none;
+    border-right: 1px solid var(--admin-border);
+    border-bottom: 1px solid var(--admin-border);
+    background: none;
+    color: var(--admin-text);
+    font-family: inter;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover{
+        background-color: color-mix(in srgb, var(--admin-text) 3%, transparent);
+    }
+
+    &.other{
+        background-color: color-mix(in srgb, var(--admin-surface) 60%, transparent);
+
+        .pl-cal-num{
+            color: var(--admin-muted);
+        }
+    }
+
+    &.selected{
+        box-shadow: inset 0 0 0 2px var(--admin-mark);
+    }
+
+    &:focus-visible{
+        outline: 2px solid var(--admin-mark);
+        outline-offset: -2px;
+    }
+}
+
+.pl-cal-num{
+    align-self: flex-end;
+    display: grid;
+    place-items: center;
+    min-width: 26px;
+    height: 26px;
+    padding: 0 4px;
+    box-sizing: border-box;
+    border-radius: var(--admin-radius-pill);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.pl-cal-day.today .pl-cal-num{
+    background-color: var(--admin-mark);
+    color: #FFFFFF;
+}
+
+.pl-cal-chips{
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.pl-cal-dots{
+    display: none;
+}
+
+/* Colours per kind: a tinted chip with the colour's text, and a solid dot. */
+.kind-visit{ --kind: rgb(0, 122, 255); }
+.kind-install{ --kind: #18794E; }
+.kind-meeting{ --kind: #8E4EC6; }
+.kind-delivery{ --kind: #C26B00; }
+.kind-other{ --kind: #7D8187; }
+
+@media (prefers-color-scheme: dark){
+    .kind-install{ --kind: #4CC38A; }
+    .kind-meeting{ --kind: #BF7AF0; }
+    .kind-delivery{ --kind: #F5A524; }
+    .kind-other{ --kind: #A1A1A6; }
+}
+
+.pl-cal-chip{
+    display: flex;
+    gap: 4px;
+    min-width: 0;
+    padding: 2px 6px;
+    border-radius: var(--admin-radius-xs);
+    background-color: color-mix(in srgb, var(--kind) 14%, transparent);
+    color: var(--admin-text);
+    font-size: 12px;
+    line-height: 1.35;
+    white-space: nowrap;
+
+    &.allday{
+        background-color: var(--kind);
+        color: #FFFFFF;
+    }
+}
+
+.pl-cal-chip-time{
+    flex: none;
+    color: var(--kind);
+    font-weight: 500;
+}
+
+.pl-cal-chip-title{
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pl-cal-more{
+    padding: 0 6px;
+    font-size: 11px;
+    color: var(--admin-muted);
+}
+
+/* The day (or the event form) beside the grid. */
+.pl-cal-side{
+    position: sticky;
+    top: 0;
+    padding: 18px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-md);
+}
+
+.pl-day-title{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 12px;
+    font-size: 17px;
+    font-weight: 600;
+}
+
+.pl-day-today{
+    padding: 2px 8px;
+    border-radius: var(--admin-radius-pill);
+    background-color: var(--admin-mark-tint);
+    color: var(--admin-mark);
+    font-size: 11px;
+    font-weight: 500;
+}
+
+.pl-events{
+    display: grid;
+    gap: 10px;
+    margin: 0 0 14px;
+    padding: 0;
+    list-style: none;
+}
+
+.pl-event{
+    padding: 10px 12px 10px 14px;
+    border-radius: var(--admin-radius-sm);
+    background-color: var(--admin-surface);
+    box-shadow: inset 3px 0 0 var(--kind);
+}
+
+.pl-event-when{
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--kind);
+}
+
+.pl-event-title{
+    margin-top: 2px;
+    font-size: 15px;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.pl-event-loc{
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+    margin-top: 4px;
+    font-size: 13px;
+    color: var(--admin-muted);
+
+    .material-symbols-rounded{
+        font-size: 16px;
+    }
+}
+
+.pl-kind{
+    background-color: color-mix(in srgb, var(--kind) 14%, transparent);
+    color: var(--kind);
+}
+
+.pl-event-foot{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+}
+
+.pl-event-by{
+    font-size: 11px;
+    color: var(--admin-muted);
+    overflow-wrap: anywhere;
+}
+
+.pl-event-tools{
+    display: flex;
+    gap: 12px;
+}
+
+.pl-day-add{
+    width: 100%;
+    justify-content: center;
+}
+
+.pl-event-form{
+    display: grid;
+    gap: 12px;
+
+    .pl-day-title{
+        margin-bottom: 0;
+    }
+}
+
+/* Narrower desktops: the day goes under the grid. */
+@media only screen and (min-width:751px) and (max-width:1180px){
+    .pl-cal-layout{
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .pl-cal-side{
+        position: static;
+    }
+
+    .pl-cal-day{
+        min-height: 92px;
+    }
+}
+
+/* Phones: a compact month with dots, and the day below it. */
+@media only screen and (max-width:750px){
+    .admin-todo, .admin-calendar{
+        padding-bottom: 32px;
+    }
+
+    .pl-head{
+        margin-bottom: 18px;
+    }
+
+    .pl-add-more{
+        flex: 1 1 100%;
+        flex-wrap: wrap;
+        padding-left: 34px;
+        opacity: 1 !important;
+        visibility: visible !important;
+    }
+
+    .pl-cal-layout{
+        grid-template-columns: minmax(0, 1fr);
+        gap: 16px;
+    }
+
+    .pl-cal-nav{
+        width: 100%;
+
+        .pl-new-event{
+            margin-left: auto;
+        }
+    }
+
+    .pl-cal-wd{
+        padding: 6px 0;
+        text-align: center;
+        font-size: 11px;
+    }
+
+    .pl-cal-day{
+        align-items: center;
+        min-height: 52px;
+        padding: 4px 0 6px;
+    }
+
+    .pl-cal-num{
+        align-self: center;
+    }
+
+    .pl-cal-chips{
+        display: none;
+    }
+
+    .pl-cal-dots{
+        display: flex;
+        gap: 3px;
+    }
+
+    .pl-cal-dot{
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background-color: var(--kind);
+    }
+
+    .pl-cal-side{
+        position: static;
+        padding: 14px;
+    }
+}
+
+:where(b, strong, h1, h2, h3, h4, h5, h6, th){
+    font-weight: 600;
+}

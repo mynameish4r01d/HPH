@@ -12,7 +12,7 @@ service cloud.firestore {
     //     (`access`), set by the owners in the Accounts section: 'view' (1),
     //     'edit' (2) or 'delete' (3, edit + delete); a page left out is off.
     //     Pages: visits, waitlist, feedback, nda, installs, checklists,
-    //     inventory, wishlist (ACCESS_PAGES in admin.js). Entries from before
+    //     inventory, wishlist, calendar (ACCESS_PAGES in admin.js). Entries from before
     //     the one Checklists page may still have inspection / installation
     //     instead; canChecklists() takes either.
     //   - The original Team Workspace and installer emails keep their old
@@ -235,6 +235,48 @@ service cloud.firestore {
             && resource.data.createdBy == request.auth.token.email);
     }
 
+    // To-do list (HPH RENEWABLE/admin/, To-do page): personal. Each signed-in
+    // staff member reads and changes only their own list, todos/{their email,
+    // lower-case}/items/{id}; nobody else sees it. Tangee (functions/planner.js)
+    // writes the same fields through the Admin SDK, marked viaTangee.
+    match /todos/{email}/items/{itemId} {
+      allow read, delete: if isOwnTodos(email);
+      allow create: if isOwnTodos(email)
+        && isValidTodo(request.resource.data)
+        && request.resource.data.viaTangee == false
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isOwnTodos(email)
+        && isValidTodo(request.resource.data)
+        && request.resource.data.viaTangee == resource.data.viaTangee
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    // Calendar (HPH RENEWABLE/admin/, Calendar page): one calendar shared by
+    // the team. Calendar users read it; Edit adds events and changes any event,
+    // and deletes the ones they added; Edit + delete deletes any. Tangee adds
+    // and changes events for people with Edit (viaTangee).
+    match /calendarEvents/{eventId} {
+      allow read: if can('calendar', 1);
+      allow create: if can('calendar', 2)
+        && isValidCalendarEvent(request.resource.data)
+        && request.resource.data.viaTangee == false
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.createdBy == request.auth.token.email
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy == request.auth.token.email;
+      allow update: if can('calendar', 2)
+        && isValidCalendarEvent(request.resource.data)
+        && request.resource.data.viaTangee == resource.data.viaTangee
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy == request.auth.token.email;
+      allow delete: if can('calendar', 3)
+        || (can('calendar', 2) && resource.data.createdBy.lower() == request.auth.token.email.lower());
+    }
+
     // Confidentiality Agreement (NDA) responses from
     // HPH RENEWABLE/legal-policies/confidentiality-agreement/ (nda-form.js).
     // Anyone may submit a response; NDA users read them, Edit + delete deletes
@@ -362,9 +404,9 @@ service cloud.firestore {
     // (LEGACY_ACCESS in admin.js): the Team Workspace and the installer.
     function legacyLevel(page) {
       return request.auth.token.email == 'inquiries@hphtechsolutions.com'
-          ? {'visits': 2, 'waitlist': 2, 'installs': 2, 'inventory': 2, 'wishlist': 2}.get(page, 0)
+          ? {'visits': 2, 'waitlist': 2, 'installs': 2, 'inventory': 2, 'wishlist': 2, 'calendar': 2}.get(page, 0)
         : request.auth.token.email == 'hphrenewable@gmail.com'
-          ? {'checklists': 2, 'inventory': 2}.get(page, 0)
+          ? {'checklists': 2, 'inventory': 2, 'calendar': 2}.get(page, 0)
         : 0;
     }
 
@@ -378,6 +420,60 @@ service cloud.firestore {
 
     function can(page, level) {
       return isOwner() || (signedInWithEmail() && accessLevel(page) >= level);
+    }
+
+    // Anyone who can sign in to the admin page: an owner, an account with at
+    // least one page in Accounts, or one of the original accounts.
+    function isStaffMember() {
+      let path = /databases/$(database)/documents/staffRoles/$(request.auth.token.email.lower());
+      return isOwner()
+        || (signedInWithEmail()
+            && (exists(path)
+                ? get(path).data.get('access', {}).size() > 0
+                : request.auth.token.email in ['inquiries@hphtechsolutions.com', 'hphrenewable@gmail.com']));
+    }
+
+    // The signed-in staff member's own to-do list.
+    function isOwnTodos(email) {
+      return signedInWithEmail() && request.auth.token.email.lower() == email && isStaffMember();
+    }
+
+    // A to-do (see /todos above). due is "YYYY-MM-DD" or blank, time "HH:MM"
+    // (24-hour) or blank. Keep in step with functions/planner.js and admin.js.
+    function isValidTodo(data) {
+      let fields = ['title', 'notes', 'due', 'time', 'done', 'doneAt', 'viaTangee', 'createdAt', 'updatedAt'];
+      return data.keys().hasOnly(fields)
+        && data.keys().hasAll(fields)
+        && isText(data.title, 1, 200)
+        && isText(data.notes, 0, 2000)
+        && (data.due == '' || (data.due is string && data.due.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')))
+        && (data.time == '' || (data.time is string && data.time.matches('([01][0-9]|2[0-3]):[0-5][0-9]')))
+        && data.done is bool
+        && (data.doneAt == null || data.doneAt is timestamp)
+        && data.viaTangee is bool;
+    }
+
+    // A calendar event (see /calendarEvents above): all day when start is
+    // blank; endDate is the last day (the same as date for one day). Keep the
+    // kinds in step with CAL_KINDS in admin.js and KINDS in functions/planner.js.
+    function isValidCalendarEvent(data) {
+      let fields = ['title', 'kind', 'date', 'endDate', 'start', 'end', 'location', 'notes', 'visitId',
+                    'viaTangee', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'];
+      return data.keys().hasOnly(fields)
+        && data.keys().hasAll(fields)
+        && isText(data.title, 1, 200)
+        && data.kind in ['visit', 'install', 'meeting', 'delivery', 'other']
+        && data.date is string && data.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && data.endDate is string && data.endDate.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && data.endDate >= data.date
+        && (data.start == '' || (data.start is string && data.start.matches('([01][0-9]|2[0-3]):[0-5][0-9]')))
+        && (data.end == '' || (data.end is string && data.start != '' && data.end.matches('([01][0-9]|2[0-3]):[0-5][0-9]')))
+        && isText(data.location, 0, 300)
+        && isText(data.notes, 0, 2000)
+        && isText(data.visitId, 0, 200)
+        && data.viaTangee is bool
+        && isText(data.createdBy, 1, 200)
+        && isText(data.updatedBy, 1, 200);
     }
 
     // The Checklists page, or (entries from before it) Inspection or
@@ -399,7 +495,7 @@ service cloud.firestore {
         && isText(data.name, 0, 100)
         && data.access is map
         && data.access.keys().hasOnly(['visits', 'waitlist', 'feedback', 'nda', 'events', 'installs', 'checklists',
-                                       'inspection', 'installation', 'inventory', 'wishlist'])
+                                       'inspection', 'installation', 'inventory', 'wishlist', 'calendar'])
         && data.access.values().hasOnly(['view', 'edit', 'delete'])
         && data.updatedAt == request.time
         && data.updatedBy == request.auth.token.email;

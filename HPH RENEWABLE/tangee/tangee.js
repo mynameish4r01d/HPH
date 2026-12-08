@@ -1,6 +1,7 @@
 /* ===== Tangee chat — HPH Renewable =====
    Set window.TANGEE_CONFIG before loading (all optional):
-     endpoint, avatar (png), avatarVideo (webm), avatarVideoSafari (HEVC .mov), name, status, title, greeting, footer, fallback,
+     endpoint, avatar (png), avatarStyle ("drawn", the default: drawn in code, eyes follow the
+     pointer; "video": the rendered clip), avatarVideo (webm), avatarVideoSafari (HEVC .mov), name, status, title, greeting, footer, fallback,
      chips: strings or { label, hint, prompt, icon } (icon: mail, clock, chat, bulb or spark),
      getToken: returns a sign-in token (or a promise of one).
    window.Tangee.mount(element) puts the chat inside a page. Tangee.reset() starts a new chat.
@@ -51,6 +52,12 @@
     retry: icon("refresh"),
     mic: icon("mic"),
     stop: icon("stop"),
+    stopSquare: icon("stop"),
+    more: icon("more_horiz"),
+    search: icon("search"),
+    pin: icon("keep"),
+    unpin: icon("keep_off"),
+    rename: icon("edit"),
     back: icon("arrow_back"),
     edit: icon("edit"),
     box: icon("check_box_outline_blank"),
@@ -58,8 +65,32 @@
     folder: icon("folder"),
     newfolder: icon("create_new_folder"),
     move: icon("drive_file_move"),
-    book: icon("menu_book")
+    book: icon("menu_book"),
+    gear: icon("settings")
   };
+
+  // ---- Tangee's colour ----
+  // Every colour Harold rendered him in (~/Documents/Untangle/colors/). The choice is kept
+  // per browser (localStorage) and set as --tg-skin / --tg-eye on the page, which every drawn
+  // Tangee uses. White Tangee has dark eyes, like his render.
+  var COLORS = [
+    { id: "blue", name: "Blue", skin: "#0071FC", eye: "#fff" },
+    { id: "orange", name: "Orange", skin: "#FF9900", eye: "#fff" },
+    { id: "indigo", name: "Indigo", skin: "#4C00FF", eye: "#fff" },
+    { id: "purple", name: "Purple", skin: "#A100FF", eye: "#fff" },
+    { id: "red", name: "Red", skin: "#FF1E1E", eye: "#fff" },
+    { id: "green", name: "Green", skin: "#00C853", eye: "#fff" },
+    { id: "black", name: "Black", skin: "#000000", eye: "#fff" },
+    { id: "white", name: "White", skin: "#FFFFFF", eye: "#111" }
+  ];
+  var COLOR_KEY = "tangee-color";
+  function colorOf(id) { return COLORS.filter(function (c) { return c.id === id; })[0] || COLORS[0]; }
+  function currentColor() { try { return colorOf(localStorage.getItem(COLOR_KEY)); } catch (e) { return COLORS[0]; } }
+  function applyColor(c) {
+    var r = document.documentElement;
+    r.style.setProperty("--tg-skin", c.skin); r.style.setProperty("--tg-eye", c.eye); r.dataset.tangeeColor = c.id;
+  }
+  applyColor(currentColor());
 
   // Replying to an earlier message: the quote travels at the start of the message's
   // own text, so it's saved with the chat and Tangee knows which message is meant
@@ -143,24 +174,267 @@
   var clip = isWebKit ? cfg.avatarVideoSafari : cfg.avatarVideo;
   function mascot(animated) {
     var m = el("span", "tg-mascot");
+    if (cfg.avatarStyle !== "video") return drawnMascot(m, animated);
     if (animated && clip)
       m.innerHTML = '<video src="' + esc(clip) + '" poster="' + esc(cfg.avatar) + '" autoplay muted loop playsinline aria-hidden="true"></video>';
     else if (cfg.avatar) m.innerHTML = '<img src="' + esc(cfg.avatar) + '" alt="">';
     return m;
   }
 
+  // ---- drawn Tangee: the 3D model, turning to follow the pointer ----
+  // Tangee is the rounded cone from Harold's Blender file (~/Documents/Untangle/untangle_mascot_idle.blend),
+  // in Blender units at frame 1: PROFILE is the body's side (radius, height pairs) spun around its upright
+  // axis, EYE_OPEN / EYE_CLOSED / EYE_HAPPY are the eyes' outlines (the Basis, Closed and Happy shape keys)
+  // and EYE_AT places each eye on the body (a 3 × 4 matrix, rows). Each frame the model is tipped (pitch:
+  // toward you to look down, away to look up), then turned (yaw), as Blender's XYZ rotation does, and seen
+  // through the render's camera (85 mm lens on a 36 mm sensor, 8.2 m in front, 1.02 m up) in the PNG's
+  // 512 × 512 box, so at rest he matches tangee-avatar.png to a pixel or two. The body is drawn as the
+  // outline around all its points (the cone is convex, so that's its exact silhouette), and the eyes slide
+  // over the surface toward where he's looking, as in the render's idle loop. He blinks, breathes and looks
+  // around on his own when the pointer is still; with reduced motion he only turns to follow the pointer.
+  var PROFILE = [0.6856,0,0.8942,0.002,0.9548,0.008,1.001,0.021,1.044,0.04,1.0823,0.065,1.1151,0.094,1.1413,0.127,1.1602,0.163,1.1713,0.201,1.1743,0.23,1.1726,0.26,1.1664,0.288,1.1578,0.311,1.1401,0.343,1.0987,0.415,0.6202,1.223,0.4259,1.549,0.385,1.618,0.3622,1.655,0.3469,1.675,0.3254,1.698,0.3014,1.72,0.275,1.741,0.2465,1.759,0.2161,1.775,0.1839,1.789,0.1504,1.801,0.1157,1.811,0.0801,1.818,0.0441,1.822,0,1.824];
+  var EYE_OPEN = "-0.1,-0.105,-0.1,-0.096,-0.1,-0.087,-0.1,-0.079,-0.1,-0.07,-0.1,-0.061,-0.1,-0.052,-0.1,-0.044,-0.1,-0.035,-0.1,-0.026,-0.1,-0.018,-0.1,-0.009,-0.1,0,-0.1,0.009,-0.1,0.018,-0.1,0.026,-0.1,0.035,-0.1,0.044,-0.1,0.052,-0.1,0.061,-0.1,0.07,-0.1,0.079,-0.1,0.087,-0.1,0.096,-0.1,0.105,-0.097,0.127,-0.09,0.148,-0.078,0.167,-0.062,0.183,-0.043,0.195,-0.022,0.202,-0,0.205,0.022,0.202,0.043,0.195,0.062,0.183,0.078,0.167,0.09,0.148,0.097,0.127,0.1,0.105,0.1,0.096,0.1,0.087,0.1,0.079,0.1,0.07,0.1,0.061,0.1,0.052,0.1,0.044,0.1,0.035,0.1,0.026,0.1,0.018,0.1,0.009,0.1,0,0.1,-0.009,0.1,-0.018,0.1,-0.026,0.1,-0.035,0.1,-0.044,0.1,-0.052,0.1,-0.061,0.1,-0.07,0.1,-0.079,0.1,-0.087,0.1,-0.096,0.1,-0.105,0.097,-0.127,0.09,-0.148,0.078,-0.167,0.062,-0.183,0.043,-0.195,0.022,-0.202,0,-0.205,-0.022,-0.202,-0.043,-0.195,-0.062,-0.183,-0.078,-0.167,-0.09,-0.148,-0.097,-0.127";
+  var EYE_CLOSED = "-0.095,-0.158,-0.095,-0.158,-0.095,-0.158,-0.095,-0.158,-0.095,-0.158,-0.095,-0.158,-0.095,-0.158,-0.095,-0.158,-0.095,-0.158,-0.095,-0.158,-0.095,-0.158,-0.095,-0.158,-0.095,-0.158,-0.095,-0.158,-0.095,-0.158,-0.095,-0.158,-0.095,-0.158,-0.095,-0.158,-0.095,-0.158,-0.095,-0.158,-0.095,-0.158,-0.095,-0.158,-0.095,-0.158,-0.095,-0.158,-0.095,-0.158,-0.092,-0.136,-0.085,-0.116,-0.074,-0.099,-0.059,-0.084,-0.041,-0.072,-0.021,-0.065,-0,-0.063,0.021,-0.065,0.041,-0.072,0.059,-0.084,0.074,-0.099,0.085,-0.116,0.092,-0.136,0.095,-0.158,0.095,-0.158,0.095,-0.158,0.095,-0.158,0.095,-0.158,0.095,-0.158,0.095,-0.158,0.095,-0.158,0.095,-0.158,0.095,-0.158,0.095,-0.158,0.095,-0.158,0.095,-0.158,0.095,-0.158,0.095,-0.158,0.095,-0.158,0.095,-0.158,0.095,-0.158,0.095,-0.158,0.095,-0.158,0.095,-0.158,0.095,-0.158,0.095,-0.158,0.095,-0.158,0.095,-0.158,0.092,-0.179,0.085,-0.199,0.074,-0.216,0.059,-0.231,0.041,-0.243,0.021,-0.25,0,-0.252,-0.021,-0.25,-0.041,-0.243,-0.059,-0.231,-0.074,-0.216,-0.085,-0.199,-0.092,-0.179";
+  var EYE_HAPPY = "-0.115,-0.01,-0.108,-0.002,-0.1,0.005,-0.091,0.012,-0.082,0.018,-0.073,0.024,-0.063,0.028,-0.053,0.033,-0.043,0.036,-0.032,0.039,-0.022,0.041,-0.011,0.042,0,0.042,0.011,0.042,0.022,0.041,0.032,0.039,0.043,0.036,0.053,0.033,0.063,0.028,0.073,0.024,0.082,0.018,0.091,0.012,0.1,0.005,0.108,-0.002,0.115,-0.01,0.12,-0.018,0.124,-0.026,0.126,-0.036,0.125,-0.045,0.122,-0.054,0.118,-0.062,0.111,-0.069,0.103,-0.075,0.095,-0.078,0.086,-0.08,0.076,-0.079,0.067,-0.076,0.059,-0.072,0.052,-0.066,0.049,-0.062,0.045,-0.059,0.041,-0.056,0.037,-0.053,0.033,-0.05,0.029,-0.048,0.024,-0.046,0.019,-0.045,0.015,-0.044,0.01,-0.043,0.005,-0.042,0,-0.042,-0.005,-0.042,-0.01,-0.043,-0.015,-0.044,-0.019,-0.045,-0.024,-0.046,-0.029,-0.048,-0.033,-0.05,-0.037,-0.053,-0.041,-0.056,-0.045,-0.059,-0.049,-0.062,-0.052,-0.066,-0.059,-0.072,-0.067,-0.076,-0.076,-0.079,-0.086,-0.08,-0.095,-0.078,-0.103,-0.075,-0.111,-0.069,-0.118,-0.062,-0.122,-0.054,-0.125,-0.045,-0.126,-0.036,-0.124,-0.026,-0.12,-0.018";
+  var EYE_AT = [[0.9518,-0.1582,-0.2629,-0.3021,-0.1332,0.5589,-0.8185,-0.9406,0.2764,0.814,0.5108,0.6165],
+    [0.9278,-0.2299,0.2939,0.3134,0.3697,0.459,-0.8079,-0.8615,0.0509,0.8582,0.5108,0.7362]];
+  var CAM_Y = -8.2, CAM_Z = 1.02, FOCAL = 85 / 36 * 512;
+  // How far he turns (radians): side to side, tipping down and up, and how far his eyes slide around
+  // the cone (radians) and up or down it (Blender units, along its side, SLOPE: radius change per unit up).
+  var TURN = 0.38, TIP_DOWN = 0.3, TIP_UP = 0.2, SLIDE = 0.2, RISE = 0.12, SLOPE = -0.592;
+  var IDLE_MS = 3500, BREATH_MS = 3800;
+  var stillMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)");
+  var faces = [], pointer = null, pointerAt = 0, looping = false, rings = {};
+  function nums(s) { return s.split(",").map(Number); }
+  var eyeShapes = [nums(EYE_OPEN), nums(EYE_CLOSED), nums(EYE_HAPPY)];
+
+  // The body's points: every PROFILE row around n angles (fewer for the small Tangees).
+  function ring(n) {
+    if (rings[n]) return rings[n];
+    var p = [];
+    for (var i = 0; i < PROFILE.length; i += 2)
+      for (var j = 0; j < n; j++) {
+        var a = 2 * Math.PI * j / n;
+        p.push(PROFILE[i] * Math.cos(a), PROFILE[i] * Math.sin(a), PROFILE[i + 1]);
+      }
+    return (rings[n] = p);
+  }
+
+  // Outline around a set of screen points (x, y pairs): Andrew's monotone chain.
+  function outline(xy) {
+    var idx = [], n = xy.length / 2, i;
+    for (i = 0; i < n; i++) idx.push(i);
+    idx.sort(function (a, b) { return xy[2 * a] - xy[2 * b] || xy[2 * a + 1] - xy[2 * b + 1]; });
+    function turn(o, a, b) {
+      return (xy[2 * a] - xy[2 * o]) * (xy[2 * b + 1] - xy[2 * o + 1]) - (xy[2 * a + 1] - xy[2 * o + 1]) * (xy[2 * b] - xy[2 * o]);
+    }
+    var lo = [], up = [];
+    for (i = 0; i < n; i++) { while (lo.length > 1 && turn(lo[lo.length - 2], lo[lo.length - 1], idx[i]) <= 0) lo.pop(); lo.push(idx[i]); }
+    for (i = n - 1; i >= 0; i--) { while (up.length > 1 && turn(up[up.length - 2], up[up.length - 1], idx[i]) <= 0) up.pop(); up.push(idx[i]); }
+    return lo.slice(0, -1).concat(up.slice(0, -1));
+  }
+  function pathOf(xy, order) {
+    var s = "";
+    for (var i = 0; i < order.length; i++) s += (i ? "L" : "M") + xy[2 * order[i]].toFixed(1) + " " + xy[2 * order[i] + 1].toFixed(1);
+    return s + "Z";
+  }
+
+  function drawnMascot(m, animated) {
+    m.classList.add("tg-drawn");
+    m.innerHTML = '<svg viewBox="0 0 512 512" aria-hidden="true" focusable="false"><path class="tg-skin"/>' +
+      '<path class="tg-eye"/><path class="tg-eye"/></svg>';
+    var eyes = m.querySelectorAll(".tg-eye");
+    var f = { m: m, skin: m.querySelector(".tg-skin"), eyes: [eyes[0], eyes[1]], lively: animated,
+      x: 0, y: 0, tx: 0, ty: 0, wander: 0, blink: 0, happy: 0, happyUntil: 0, key: "", n: 0,
+      phase: Math.random() * 6, blinkAt: performance.now() + 1500 + Math.random() * 3000 };
+    m._tangee = f; faces.push(f); pose(f, performance.now());
+    if (!looping) { looping = true; requestAnimationFrame(tick); }
+    return m;
+  }
+
+  // Draws one face at its current turn (f.x, f.y: −1…1, right and down positive), blink and happiness.
+  function pose(f, now) {
+    var calm = stillMotion && stillMotion.matches;
+    var breath = calm || !f.lively ? 0 : Math.sin(2 * Math.PI * now / BREATH_MS + f.phase);
+    var lid = f.happy ? 0 : Math.max(f.blink, f.y > 0 ? 0.35 * f.y : 0);   // lids drop a little looking down
+    var key = [f.x, f.y, breath, lid, f.happy, f.n].map(function (v) { return v.toFixed(3); }).join();
+    if (key === f.key) return;
+    f.key = key;
+    var yaw = f.x * TURN, tip = f.y * (f.y > 0 ? TIP_DOWN : TIP_UP);
+    var cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(tip), sp = Math.sin(tip);
+    var wide = 1 - 0.008 * breath, tall = 1 + 0.016 * breath;   // the render's breathing: taller and thinner
+    // Body-space point → screen (x, y) pushed onto out.
+    function see(x, y, z, out) {
+      x *= wide; y *= wide; z *= tall;
+      var y1 = y * cp - z * sp, z1 = y * sp + z * cp;
+      var x2 = x * cy - y1 * sy, y2 = x * sy + y1 * cy, d = y2 - CAM_Y;
+      out.push(256 + FOCAL * x2 / d, 256 - FOCAL * (z1 - CAM_Z) / d);
+    }
+    var pts = ring(f.n || 64), xy = [], i;
+    for (i = 0; i < pts.length; i += 3) see(pts[i], pts[i + 1], pts[i + 2], xy);
+    f.skin.setAttribute("d", pathOf(xy, outline(xy)));
+    // Eyes: blend the shape keys, place each on the body, then slide it around and along the cone.
+    var o = eyeShapes[0], c = eyeShapes[1], h = eyeShapes[2], shape = [];
+    for (i = 0; i < o.length; i++) shape.push(o[i] + lid * (c[i] - o[i]) + f.happy * (h[i] - o[i]));
+    var turnBy = f.x * SLIDE, ct = Math.cos(turnBy), st = Math.sin(turnBy), rise = -f.y * RISE;
+    EYE_AT.forEach(function (M, e) {
+      var rho = Math.hypot(M[3], M[7]), grow = (rho + SLOPE * rise) / rho, out = [], order = [];
+      for (var k = 0; k < shape.length; k += 2) {
+        var u = shape[k], v = shape[k + 1];
+        var x = (M[0] * u + M[1] * v + M[3]) * grow, y = (M[4] * u + M[5] * v + M[7]) * grow, z = M[8] * u + M[9] * v + M[11] + rise;
+        see(x * ct - y * st, x * st + y * ct, z, out);
+        order.push(k / 2);
+      }
+      f.eyes[e].setAttribute("d", pathOf(out, order));
+    });
+  }
+
+  function tick(now) {
+    faces = faces.filter(function (f) { return f.m.isConnected; });
+    if (!faces.length) { looping = false; return; }
+    var calm = stillMotion && stillMotion.matches;
+    var idle = !pointer || now - pointerAt > IDLE_MS;
+    faces.forEach(function (f) {
+      var r = f.m.getBoundingClientRect();
+      if (!r.width || r.bottom < 0 || r.top > innerHeight) return;   // hidden or off screen
+      f.n = r.width > 60 ? 64 : 32;
+      if (!idle) {
+        // Look from his eyes' spot on screen toward the pointer, fully turned 2.5 faces away.
+        var ex = r.left + r.width / 2, ey = r.top + r.height * 0.62;
+        var dx = pointer.x - ex, dy = pointer.y - ey, d = Math.hypot(dx, dy) || 1;
+        var reach = Math.max(140, r.width * 2.5), k = Math.min(1, d / reach) / d;
+        f.tx = dx * k; f.ty = Math.max(-1, Math.min(1, dy * k * 1.2));
+      } else if (calm) { f.tx = f.ty = 0; }
+      else if (now > f.wander) {
+        // Nobody's pointing: glance around now and then, mostly back at you.
+        var spots = [[0, 0], [0, 0], [-0.8, 0.1], [0.8, 0.1], [-0.4, -0.6], [0.5, -0.5], [0.3, 0.7], [-0.3, 0.6]];
+        var s = spots[Math.floor(Math.random() * spots.length)];
+        f.tx = s[0]; f.ty = s[1]; f.wander = now + 1200 + Math.random() * 1800;
+      }
+      var dt = Math.min(0.1, (now - (f.last || now)) / 1000), ease = calm ? 1 : Math.min(1, dt * 8);
+      f.last = now;
+      f.x += (f.tx - f.x) * ease; f.y += (f.ty - f.y) * ease;
+      // Blinks timed like the render's: shut in 67 ms, held 67 ms, open in 133 ms; now and then twice.
+      if (!calm && now > f.blinkAt) {
+        var t = now - f.blinkAt;
+        f.blink = t < 67 ? t / 67 : t < 133 ? 1 : t < 267 ? 1 - (t - 133) / 133 : 0;
+        if (t >= 267) f.blinkAt = now + (Math.random() < 0.2 ? 120 : 2500 + Math.random() * 3500);
+      } else f.blink = 0;
+      var joy = now < f.happyUntil ? 1 : 0;
+      f.happy = calm ? joy : f.happy + (joy - f.happy) * Math.min(1, dt * 14);
+      if (Math.abs(f.happy - joy) < 0.01) f.happy = joy;
+      pose(f, now);
+    });
+    requestAnimationFrame(tick);
+  }
+
+  function track(e) { pointer = { x: e.clientX, y: e.clientY }; pointerAt = performance.now(); }
+  document.addEventListener("pointermove", track, { passive: true });
+  document.addEventListener("pointerdown", track, { passive: true });
+  document.documentElement.addEventListener("pointerleave", function () { pointer = null; });
+
+  // While typing in the message box he watches the text cursor, as if it were the pointer
+  // (so after IDLE_MS without typing he glances around again).
+  var MIRROR = ["boxSizing", "width", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth",
+    "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "fontFamily", "fontSize", "fontWeight", "fontStyle",
+    "letterSpacing", "lineHeight", "textTransform", "wordSpacing", "textIndent", "tabSize"];
+  function caretPoint(ta) {
+    var cs = getComputedStyle(ta), div = document.createElement("div"), span = document.createElement("span");
+    MIRROR.forEach(function (p) { div.style[p] = cs[p]; });
+    div.style.cssText += ";position:absolute;visibility:hidden;top:0;left:-9999px;white-space:pre-wrap;overflow-wrap:break-word;overflow:hidden";
+    var at = ta.selectionEnd == null ? ta.value.length : ta.selectionEnd;
+    div.textContent = ta.value.slice(0, at);
+    span.textContent = ta.value.slice(at) || ".";
+    div.appendChild(span); document.body.appendChild(div);
+    var r = ta.getBoundingClientRect();
+    var p = { x: r.left + ta.clientLeft + span.offsetLeft - ta.scrollLeft,
+              y: r.top + ta.clientTop + span.offsetTop - ta.scrollTop + span.offsetHeight / 2 };
+    div.remove();
+    return p;
+  }
+  function followCaret(e) {
+    var ta = e.target;
+    if (!ta || !ta.classList || !ta.classList.contains("tg-input")) return;
+    pointer = caretPoint(ta); pointerAt = performance.now();
+  }
+  ["input", "keyup", "focusin"].forEach(function (t) { document.addEventListener(t, followCaret, true); });
+
   // Tapping Tangee makes him wiggle.
   function wiggle(e) {
     var spot = e.target.closest(".tg-top-face, .tg-mascot"); if (!spot) return;
     var m = spot.querySelector(".tg-mascot") || spot;
+    if (m._tangee) m._tangee.happyUntil = performance.now() + 1100;   // ^^ eyes while he wiggles
     if (!m.animate || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
-    m.style.transformOrigin = "50% 85%";
-    m.animate([0, -14, 12, -9, 7, -4, 0].map(function (d) { return { transform: "rotate(" + d + "deg)" }; }), { duration: 650, easing: "ease-in-out" });
+    m.style.transformOrigin = "50% 85%";   // his feet, so squashes and landings happen on the ground
+    var pick; do { pick = Math.floor(Math.random() * TAPS.length); } while (TAPS.length > 1 && pick === lastTap);
+    lastTap = pick;
+    if (m._tap) m._tap.cancel();   // a quick second tap starts the next one straight away
+    var t = TAPS[pick];
+    m._tap = m.animate(t.frames, { duration: t.ms, easing: t.easing || "ease-in-out" });
   }
+  // What he does when tapped: a different one each time, never the same twice in a row.
+  // Moves are in % of his own size, so the small and big Tangees move alike.
+  function tf(x, y, sx, sy, r) { return { transform: "translate(" + x + "%," + y + "%) scale(" + sx + "," + sy + ") rotate(" + r + "deg)" }; }
+  var TAPS = [
+    { name: "wiggle", ms: 650, frames: [0, -14, 12, -9, 7, -4, 0].map(function (d) { return tf(0, 0, 1, 1, d); }) },
+    { name: "squish", ms: 700, easing: "cubic-bezier(.3,.7,.4,1)", frames: [tf(0, 0, 1, 1, 0), tf(0, 0, 1.3, 0.62, 0), tf(0, 0, 0.86, 1.18, 0), tf(0, 0, 1.08, 0.94, 0), tf(0, 0, 0.98, 1.02, 0), tf(0, 0, 1, 1, 0)] },
+    { name: "jump", ms: 850, frames: [
+      Object.assign(tf(0, 0, 1, 1, 0), { offset: 0 }), Object.assign(tf(0, 0, 1.18, 0.8, 0), { offset: 0.16 }),
+      Object.assign(tf(0, -42, 0.9, 1.14, 0), { offset: 0.45, easing: "ease-in" }), Object.assign(tf(0, 0, 1.2, 0.82, 0), { offset: 0.72 }),
+      Object.assign(tf(0, 0, 0.96, 1.04, 0), { offset: 0.86 }), Object.assign(tf(0, 0, 1, 1, 0), { offset: 1 })] },
+    { name: "flip", ms: 950, frames: [
+      Object.assign(tf(0, 0, 1, 1, 0), { offset: 0 }), Object.assign(tf(0, 0, 1.15, 0.82, 0), { offset: 0.14 }),
+      Object.assign(tf(0, -48, 1, 1, 180), { offset: 0.48 }), Object.assign(tf(0, 0, 1, 1, 360), { offset: 0.8 }),
+      Object.assign(tf(0, 0, 1.14, 0.86, 360), { offset: 0.9 }), Object.assign(tf(0, 0, 1, 1, 360), { offset: 1 })] },
+    { name: "hops", ms: 900, frames: [tf(0, 0, 1, 1, 0), tf(0, -16, 0.95, 1.05, 0), tf(0, 0, 1.08, 0.93, 0), tf(0, -12, 0.96, 1.04, 0), tf(0, 0, 1.06, 0.95, 0), tf(0, -6, 0.98, 1.02, 0), tf(0, 0, 1, 1, 0)] },
+    { name: "shiver", ms: 600, easing: "linear", frames: [0, -6, 6, -6, 6, -5, 5, -3, 3, 0].map(function (x) { return tf(x, 0, 1, 1, 0); }) },
+    { name: "boing", ms: 750, easing: "cubic-bezier(.3,1.6,.5,1)", frames: [tf(0, 0, 1, 1, 0), tf(0, 0, 1.28, 1.28, 0), tf(0, 0, 0.92, 0.92, 0), tf(0, 0, 1, 1, 0)] },
+    { name: "peek", ms: 1000, frames: [tf(0, 0, 1, 1, 0), tf(-14, 0, 1, 1, -12), tf(-14, 0, 1, 1, -12), tf(14, 0, 1, 1, 12), tf(14, 0, 1, 1, 12), tf(0, 0, 1, 1, 0)] },
+    { name: "dizzy", ms: 1100, frames: [0, 1, 2, 3, 4, 5, 6, 7, 8].map(function (i) { var a = i / 8 * 4 * Math.PI, k = 1 - i / 8; return tf(Math.sin(a) * 8 * k, Math.cos(a) * 4 * k - 4 * k, 1, 1, Math.sin(a) * 10 * k); }) }
+  ];
+  var lastTap = -1;
 
   // ---- conversation (shared by every panel) ----
   var views = [], busy = false, failed = null;
+  // While he works: what he's doing ("Looking up visit requests…"), and how to stop him.
+  var step = "", stopper = null;
   function renderAll() { views.forEach(function (v) { v.render(); }); }
+
+  // A chat question, streamed: the server sends { step } lines while Tangee works, then
+  // { result } or { error, status }. onStep gets each step's words; `signal` stops it.
+  // An older server that answers with plain JSON still works.
+  function apiStream(payload, onStep, signal) {
+    if (!cfg.endpoint) return Promise.reject(new Error("no endpoint"));
+    return Promise.resolve(cfg.getToken ? cfg.getToken() : null)
+      .then(function (token) {
+        var headers = { "Content-Type": "application/json" };
+        if (token) headers.Authorization = "Bearer " + token;
+        return fetch(cfg.endpoint, { method: "POST", headers: headers, body: JSON.stringify(Object.assign({ stream: true }, payload)), signal: signal });
+      })
+      .then(function (r) {
+        var fail = function (status, said) { var e = new Error(status); if (status === 422) e.say = said; throw e; };
+        if (!r.ok) return r.json().catch(function () { return {}; }).then(function (d) { fail(r.status, d.error); });
+        if (!/ndjson/.test(r.headers.get("Content-Type") || "") || !r.body || !r.body.getReader) return r.json();
+        var reader = r.body.getReader(), decoder = new TextDecoder(), buffer = "", result = null;
+        function line(text) {
+          if (!text.trim()) return;
+          var d = JSON.parse(text);
+          if (d.step) onStep(d.step);
+          else if (d.error) fail(d.status || 500, d.error);
+          else if (d.result) result = d.result;
+        }
+        function pump() {
+          return reader.read().then(function (chunk) {
+            if (chunk.done) { line(buffer); if (!result) fail(502); return result; }
+            buffer += decoder.decode(chunk.value, { stream: true });
+            var lines = buffer.split("\n"); buffer = lines.pop();
+            lines.forEach(line);
+            return pump();
+          });
+        }
+        return pump();
+      });
+  }
 
   // Calls the Tangee server with the signed-in user's token.
   function api(payload) {
@@ -246,21 +520,41 @@
     views.forEach(function (v, i) { if (from[i]) v.fly(from[i]); });
 
     function done(reply, isErr, questions) {
-      busy = false;
+      busy = false; step = ""; stopper = null;
       if (isErr) { history.pop(); save(); failed = { text: text, files: files, message: reply }; }
       else { history.push(questions && questions.length ? { role: "assistant", content: reply, ask: questions } : { role: "assistant", content: reply }); save(); }
       renderAll();
     }
-    api({ action: "chat", chatId: chatId, folderId: folderId, messages: history })
+    var control = window.AbortController ? new AbortController() : null;
+    step = "";
+    // Stop: the question is taken back (nothing was saved) and put back in the message box.
+    stopper = function () {
+      if (control) control.abort();
+      busy = false; step = ""; stopper = null;
+      history.pop(); save(); renderAll();
+      views.forEach(function (v, i) { if (i === 0) v.putBack(text, files); });
+    };
+    apiStream({ action: "chat", chatId: chatId, folderId: folderId, messages: history }, function (s) {
+      if (!busy) return;
+      step = s;
+      document.querySelectorAll(".tg-thinking-text").forEach(function (n) { n.textContent = s; });
+    }, control && control.signal)
       .then(function (d) {
+        if (!busy) return;   // stopped meanwhile
         if (!d.reply) return done(cfg.fallback, true);
         var isNew = d.chatId && d.chatId !== chatId;
         if (d.chatId) chatId = d.chatId;
+        // He changed the to-do list or calendar: the admin page reloads them (planner.js).
+        if (d.changed && d.changed.length) document.dispatchEvent(new CustomEvent("tangee:changed", { detail: d.changed }));
         done(d.reply, false, d.ask);
         if (isNew || d.chatId) historyChanged();
       })
-      .catch(function (e) { done((e && e.say) || cfg.fallback, true); });
+      .catch(function (e) {
+        if (!busy || (e && e.name === "AbortError")) return;   // stopped
+        done((e && e.say) || cfg.fallback, true);
+      });
   }
+  function stopAsking() { if (stopper) stopper(); }
 
   // ---- saved chats ----
   var historyViews = [];
@@ -279,7 +573,7 @@
     });
   }
 
-  function reset() { if (busy) return; history = []; chatId = null; folderId = inFolder; failed = null; save(); renderAll(); historyChanged(); views.forEach(function (v) { v.focus(); }); }
+  function reset() { closeLook(); if (busy) return; history = []; chatId = null; folderId = inFolder; failed = null; save(); renderAll(); historyChanged(); views.forEach(function (v) { v.focus(); }); }
 
   // Opens a folder in the chat list (null: out of it). A chat not started yet follows along.
   function enterFolder(id) {
@@ -292,11 +586,18 @@
   // A folder's name and knowledge (notes and files), in a pop-up. f: null for a new one.
   function editFolder(f, done) {
     var d = el("dialog", "tg-folder"), files = f ? f.files.slice() : [], added = [], loading = 0;
-    d.innerHTML = "<form method=dialog><h2>" + (f ? "Folder knowledge" : "New folder") + "</h2>" +
-      '<label>Name<input type="text" name="name" maxlength="60" placeholder="Client, project or topic" required></label>' +
-      '<label>What should ' + esc(cfg.name) + ' know?<textarea name="notes" rows="6" maxlength="10000" placeholder="Background, decisions, preferences, how to write…"></textarea></label>' +
-      '<div class="tg-folder-files"></div><button type="button" class="tg-folder-add">' + ICON.plus + "<span>Add files</span></button>" +
-      '<input type="file" multiple hidden accept="image/*,application/pdf,.pdf,.txt,.csv,.tsv,.md,.json"><p class="tg-folder-note" role="status"></p>' +
+    // Flat: a title row with a close button, fields with only a line under
+    // them, files as a plain list, and the buttons in a footer (tangee.css).
+    d.setAttribute("aria-label", f ? "Folder knowledge" : "New folder");
+    d.innerHTML = "<form method=dialog>" +
+      '<div class="tg-folder-head"><h2>' + (f ? "Folder knowledge" : "New folder") + '</h2><button type="button" class="tg-icon-btn tg-folder-x" title="Close" aria-label="Close">' + ICON.close + "</button></div>" +
+      '<div class="tg-folder-body">' +
+      '<label class="tg-folder-field"><span>Name</span><input type="text" name="name" maxlength="60" placeholder="Client, project or topic" required></label>' +
+      '<label class="tg-folder-field"><span>What should ' + esc(cfg.name) + ' know?</span><textarea name="notes" rows="5" maxlength="10000" placeholder="Background, decisions, preferences, how to write…"></textarea></label>' +
+      '<div class="tg-folder-field"><span>Files</span><div class="tg-folder-files"></div>' +
+      '<button type="button" class="tg-folder-add">' + ICON.plus + "<span>Add files</span></button>" +
+      '<input type="file" multiple hidden accept="image/*,application/pdf,.pdf,.txt,.csv,.tsv,.md,.json"><p class="tg-folder-note" role="status"></p></div>' +
+      "</div>" +
       '<div class="tg-folder-foot">' + (f ? '<button type="button" class="del">Delete folder</button>' : "") + '<span></span><button type="button" class="no">Cancel</button><button type="submit" class="yes">Save</button></div></form>';
     function q(s) { return d.querySelector(s); }
     var form = q("form"), list = q(".tg-folder-files"), picker = q("[type=file]"), note = q(".tg-folder-note");
@@ -329,7 +630,7 @@
     function tidy(keep) { added.forEach(function (x) { if (keep.indexOf(x) < 0) api({ action: "unfile", fileId: x.id }).catch(function () {}); }); }
     function shut() { d.close(); d.remove(); }
     function cancel() { if (loading) return; tidy([]); shut(); }
-    q(".no").onclick = cancel; d.addEventListener("cancel", function (e) { e.preventDefault(); cancel(); });
+    q(".no").onclick = cancel; q(".tg-folder-x").onclick = cancel; d.addEventListener("cancel", function (e) { e.preventDefault(); cancel(); });
     if (f) q(".del").onclick = function () {
       if (!window.confirm('Delete the folder "' + f.name + '" and its notes and files? Its chats are kept.')) return;
       api({ action: "deleteFolder", folderId: f.id }).then(function () {
@@ -341,7 +642,7 @@
       api({ action: "saveFolder", folderId: f && f.id, name: form.name.value, notes: form.notes.value, files: files }).then(function (r) { tidy(files); shut(); done(r.folder); },
         function () { q(".yes").disabled = false; note.textContent = "Couldn't save the folder. Please try again."; });
     };
-    draw(); document.body.appendChild(d); d.showModal();
+    draw(); document.body.appendChild(d); d.showModal(); form.name.focus();
   }
 
   // ---- voice to text ----
@@ -685,10 +986,17 @@
     showVoice();
 
     function ready() { return !busy && waiting.every(function (w) { return w.file; }) && !!(input.value.trim() || waiting.length); }
-    function sync() { send.disabled = voice ? voice.state !== "on" : !ready(); }
+    function sync() {
+      // While he works, Send is Stop.
+      var stopping = busy && !voice;
+      send.classList.toggle("tg-stop", stopping);
+      send.innerHTML = stopping ? ICON.stopSquare : ICON.send;
+      send.setAttribute("aria-label", stopping ? "Stop" : "Send"); send.title = stopping ? "Stop" : "";
+      send.disabled = stopping ? false : voice ? voice.state !== "on" : !ready();
+    }
     input.addEventListener("input", function () { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 160) + "px"; sync(); });
-    input.addEventListener("keydown", function (e) { if (e.key === "Escape" && quoting) { e.stopPropagation(); setQuote(null); return; } if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
-    form.addEventListener("submit", function (e) { e.preventDefault(); if (voice) return endVoice(true); var t = input.value; if (!ready()) return;
+    input.addEventListener("keydown", function (e) { if (e.key === "Escape" && quoting) { e.stopPropagation(); setQuote(null); return; } if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!busy) form.requestSubmit(); } });
+    form.addEventListener("submit", function (e) { e.preventDefault(); if (voice) return endVoice(true); if (busy) return stopAsking(); var t = input.value; if (!ready()) return;
       var files = waiting.map(function (w) { return w.file; }); waiting = []; trayNote.textContent = ""; drawTray();
       var toAsk = !quoting && asking();
       if (quoting) t = withQuote(quoting, t.trim()); setQuote(null); input.value = ""; input.style.height = "";
@@ -766,7 +1074,7 @@
         a.appendChild(actButton(ICON.retry, "Try again", function () { ask(t, tf); }));
         f.appendChild(a); thread.appendChild(botRow(f));
       }
-      if (busy) thread.appendChild(botRow(el("div", "tg-thinking", '<span class="tg-dots"><i></i><i></i><i></i></span>' + esc(cfg.name) + " is thinking…")));
+      if (busy) thread.appendChild(botRow(el("div", "tg-thinking", '<span class="tg-dots"><i></i><i></i><i></i></span><span class="tg-thinking-text" role="status">' + esc(step || cfg.name + " is thinking…") + "</span>")));
       suggest.hidden = !!history.length || busy || !chips.length;
       drawAsk();
       Array.prototype.forEach.call(thread.querySelectorAll("textarea"), grow);
@@ -782,7 +1090,8 @@
       return r.width ? r : null;
     }
     function fly(from) {
-      if (!cfg.avatar || !document.body.animate) return;
+      var drawn = cfg.avatarStyle !== "video";
+      if ((!drawn && !cfg.avatar) || !document.body.animate) return;
       if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
       requestAnimationFrame(function () { requestAnimationFrame(function () {
         var rows = thread.querySelectorAll(".tg-row.bot .tg-mascot");
@@ -790,7 +1099,9 @@
         if (!target) return;
         var to = target.getBoundingClientRect();
         if (!to.width) return;
-        var ghost = el("img", "tg-fly"); ghost.src = cfg.avatar; ghost.alt = "";
+        var ghost;
+        if (drawn) { ghost = target.cloneNode(true); ghost.className = "tg-fly"; ghost.style.visibility = ""; }
+        else { ghost = el("img", "tg-fly"); ghost.src = cfg.avatar; ghost.alt = ""; }
         ghost.style.left = to.left + "px"; ghost.style.top = to.top + "px";
         ghost.style.width = to.width + "px"; ghost.style.height = to.height + "px";
         document.body.appendChild(ghost);
@@ -805,7 +1116,18 @@
         a.onfinish = finish; a.oncancel = finish;
       }); });
     }
-    return { render: render, place: place, welcomeRect: welcomeRect, fly: fly, focus: function () { if (panel.offsetParent) input.focus(); } };
+    // After Stop: the question goes back in the message box (and its files in the tray), to edit and send again.
+    function putBack(text, files) {
+      var q = splitQuote(text || "");
+      input.value = q ? q.text : text || "";
+      if (q) { var from = history.filter(function (h) { return h.role === "assistant" && quoteLines(h.content) === q.lines; }).pop(); if (from) setQuote(from.content); }
+      (files || []).forEach(function (f) { waiting.push({ file: f, name: f.name, type: f.type }); });
+      drawTray(); input.dispatchEvent(new Event("input"));
+      // Grey, not an error (any later note replaces it).
+      trayNote.innerHTML = '<span class="tg-tray-quiet">Stopped. Your message is back in the box.</span>';
+      if (panel.offsetParent) input.focus();
+    }
+    return { render: render, place: place, welcomeRect: welcomeRect, fly: fly, putBack: putBack, focus: function () { if (panel.offsetParent) input.focus(); } };
   }
 
   // ---- list of saved chats ----
@@ -818,64 +1140,199 @@
   }
   function createHistory(host) {
     var wrap = el("div", "tg-history");
-    // New chat: a round + button floating at the bottom right of the list.
-    var nb = el("button", "tg-history-new", ICON.plus); nb.type = "button"; nb.title = "New chat"; nb.setAttribute("aria-label", "New chat"); nb.onclick = reset;
     var head = el("div", "tg-history-head");
     var list = el("div", "tg-history-list");
     var note = el("div", "tg-history-note");
-    wrap.appendChild(head); wrap.appendChild(note); wrap.appendChild(list); wrap.appendChild(nb);
+    // Settings: a gear at the bottom right of the list opens Tangee's colour page.
+    var gear = el("button", "tg-history-gear", ICON.gear); gear.type = "button"; gear.title = "Settings"; gear.setAttribute("aria-label", "Settings"); gear.onclick = openLook;
+    // Search (on the Chats list): titles match at once, then the server looks inside the messages.
+    var searchBox = el("div", "tg-history-search"), searchInput = el("input"), searchClear = el("button", "tg-history-search-x", ICON.close);
+    searchInput.type = "search"; searchInput.placeholder = "Search chats"; searchInput.setAttribute("aria-label", "Search chats"); searchInput.setAttribute("enterkeyhint", "search");
+    searchClear.type = "button"; searchClear.title = "Clear"; searchClear.setAttribute("aria-label", "Clear search"); searchClear.hidden = true;
+    searchBox.appendChild(el("span", null, ICON.search)); searchBox.appendChild(searchInput); searchBox.appendChild(searchClear);
+    wrap.appendChild(head); wrap.appendChild(searchBox); wrap.appendChild(note); wrap.appendChild(list); wrap.appendChild(gear);
     host.appendChild(wrap);
     var items = [];
+    var query = "", found = null, searchTimer = 0, searchSeq = 0;
+    function searchWords() { return query.toLowerCase().split(/\s+/).filter(Boolean); }
+    function setQuery(q) {
+      query = q; found = null; searchClear.hidden = !q; clearTimeout(searchTimer);
+      var mine = ++searchSeq;
+      if (q.trim().length >= 2) searchTimer = setTimeout(function () {
+        api({ action: "search", query: q }).then(function (d) { if (mine === searchSeq) { found = d.chats || []; draw(); } }, function () { if (mine === searchSeq) { found = []; draw(); } });
+      }, 300);
+      draw();
+    }
+    searchInput.addEventListener("input", function () { setQuery(searchInput.value); });
+    searchInput.addEventListener("keydown", function (e) { if (e.key === "Escape" && searchInput.value) { e.stopPropagation(); searchInput.value = ""; setQuery(""); } });
+    searchClear.onclick = function () { searchInput.value = ""; setQuery(""); searchInput.focus(); };
+
+    // Each chat's ⋯ menu: Rename, Pin to top / Unpin, Move to folder, Delete.
+    var menu = null;
+    function outside(e) { if (menu && !menu.contains(e.target) && !e.target.closest(".tg-history-more")) closeMenu(); }
+    function closeMenu() {
+      if (!menu) return;
+      if (menu._button) menu._button.setAttribute("aria-expanded", "false");
+      menu.remove(); menu = null;
+      document.removeEventListener("pointerdown", outside, true);
+    }
+    function menuItem(html, label, fn, cls) {
+      var b = el("button", "tg-history-menu-item" + (cls ? " " + cls : ""), html + "<span>" + esc(label) + "</span>");
+      b.type = "button"; b.setAttribute("role", "menuitem"); b.onclick = fn; menu.appendChild(b); return b;
+    }
+    function openMenu(c, button) {
+      var again = menu && menu._chat === c.id; closeMenu(); if (again) return;
+      menu = el("div", "tg-history-menu"); menu._chat = c.id; menu._button = button; button.setAttribute("aria-expanded", "true"); menu.setAttribute("role", "menu"); menu.setAttribute("aria-label", "Chat: " + c.title);
+      menuItem(ICON.rename, "Rename", function () { closeMenu(); rename(c); });
+      menuItem(c.pinned ? ICON.unpin : ICON.pin, c.pinned ? "Unpin" : "Pin to top", function () { closeMenu(); setPinned(c, !c.pinned); });
+      if (folders.length) menuItem(ICON.move, "Move to folder", function () { moveMenu(c); });
+      menuItem(ICON.trash, "Delete", function () {
+        closeMenu();
+        if (!window.confirm('Delete "' + c.title + '"? This can\'t be undone.')) return;
+        deleteChat(c.id).catch(function () { note.textContent = "Couldn't delete that chat."; });
+      }, "danger");
+      menu.addEventListener("keydown", function (e) {
+        var all = Array.prototype.slice.call(menu.querySelectorAll("button")), i = all.indexOf(document.activeElement);
+        if (e.key === "Escape") { e.stopPropagation(); closeMenu(); button.focus(); }
+        else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); all[(i + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length].focus(); }
+      });
+      wrap.appendChild(menu);
+      // Under the ⋯ button, or above it when there's no room below.
+      var b = button.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+      menu.style.right = Math.max(4, w.right - b.right) + "px";
+      var top = b.bottom - w.top + 4;
+      menu.style.top = (top + menu.offsetHeight > w.height - 8 ? Math.max(4, b.top - w.top - menu.offsetHeight - 4) : top) + "px";
+      document.addEventListener("pointerdown", outside, true);
+      menu.querySelector("button").focus();
+    }
+    function moveMenu(c) {
+      menu.innerHTML = "";
+      menu.appendChild(el("div", "tg-history-menu-title", "Move to"));
+      [{ id: null, name: "No folder" }].concat(folders).forEach(function (x) {
+        var here = (c.folderId || null) === x.id;
+        menuItem(here ? ICON.check : ICON.folder, x.name, function () {
+          closeMenu();
+          if (here) return;
+          api({ action: "move", chatId: c.id, folderId: x.id }).then(function () {
+            c.folderId = x.id; if (c.id === chatId) { folderId = x.id; save(); placeAll(); } draw();
+          }, function () { note.textContent = "Couldn't move that chat."; });
+        }, here ? "on" : "");
+      });
+      menu.querySelector("button").focus();
+    }
+    function setPinned(c, on) {
+      c.pinned = on; draw();
+      api({ action: "update", chatId: c.id, pinned: on }).catch(function () { c.pinned = !on; draw(); note.textContent = "Couldn't " + (on ? "pin" : "unpin") + " that chat."; });
+    }
+    // Renaming happens in the row: Enter or leaving the box saves, Escape cancels.
+    function rename(c) {
+      var row = list.querySelector('.tg-history-item[data-id="' + c.id + '"]');
+      if (!row) return;
+      var box = el("input", "tg-history-rename"); box.value = c.title; box.maxLength = 80; box.setAttribute("aria-label", "Chat name");
+      row.classList.add("renaming"); row.innerHTML = ""; row.appendChild(box); box.focus(); box.select();
+      var done = false;
+      function finish(keep) {
+        if (done) return; done = true;
+        var t = box.value.replace(/\s+/g, " ").trim();
+        if (!keep || !t || t === c.title) return draw();
+        var before = c.title; c.title = t; draw();
+        api({ action: "update", chatId: c.id, title: t }).catch(function () { c.title = before; draw(); note.textContent = "Couldn't rename that chat."; });
+      }
+      box.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") { e.preventDefault(); finish(true); }
+        else if (e.key === "Escape") { e.stopPropagation(); finish(false); }
+      });
+      box.addEventListener("blur", function () { finish(true); });
+    }
+    // One chat in the list (and in search results, with where it matched).
+    function chatRow(c, snippet) {
+      var row = el("div", "tg-history-item" + (c.pinned ? " pinned" : "")); row.dataset.id = c.id;
+      var open = el("button", "tg-history-open" + (snippet ? " has-snippet" : ""), (c.pinned ? '<span class="tg-history-pin">' + ICON.pin + "</span>" : "") + '<span class="tg-history-title">' + esc(c.title) + "</span>" + (snippet ? '<small class="tg-history-snippet">' + esc(snippet) + "</small>" : ""));
+      open.type = "button"; open.title = c.title + (c.updatedAt ? "\n" + new Date(c.updatedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
+      open.onclick = function () { closeLook(); row.classList.add("loading"); openChat(c.id).catch(function () { note.textContent = "Couldn't open that chat."; }).then(function () { row.classList.remove("loading"); }); };
+      var more = el("button", "tg-history-del tg-history-more", ICON.more); more.type = "button"; more.title = "More";
+      more.setAttribute("aria-label", "More for " + c.title); more.setAttribute("aria-haspopup", "menu");
+      more.onclick = function (e) { e.stopPropagation(); openMenu(c, more); };
+      row.appendChild(open); row.appendChild(more);
+      return row;
+    }
 
     function headButton(html, label, fn) { var b = el("button", "tg-history-btn", html); b.type = "button"; b.title = label; b.setAttribute("aria-label", label); b.onclick = fn; return b; }
     // The list shows the chats with a Folders tab on top, all folders (browsing), or one folder.
     var browsing = false;
     function go(id) { enterFolder(id); draw(); }
     function edit(f) { editFolder(f, function (saved) { enterFolder(saved.id); view.refresh(); }); }
+    // Moving between Chats (level 0), Folders (1) and a folder (2) slides the
+    // list like a phone app: going deeper, the old list slides off to the left
+    // as the new one comes in from the right; going back, the other way. The
+    // direction comes from the level, so every way of moving slides the same.
+    var level = null;
+    function slideFrom(dir) {
+      if (!dir || !wrap.animate || (stillMotion && stillMotion.matches) || !wrap.offsetWidth) return;
+      var ghost = el("div", "tg-history-ghost");
+      ghost.setAttribute("aria-hidden", "true"); ghost.inert = true;
+      [head, note, list].forEach(function (n) { ghost.appendChild(n.cloneNode(true)); });
+      wrap.insertBefore(ghost, gear);
+      ghost.lastChild.scrollTop = list.scrollTop;
+      return ghost;
+    }
+    function slideIn(ghost, dir) {
+      if (!ghost) return;
+      var timing = { duration: 320, easing: "cubic-bezier(0.32, 0.72, 0, 1)" };
+      wrap.classList.add("tg-sliding");
+      list.scrollTop = 0;
+      var out = ghost.animate([{ transform: "translateX(0)", opacity: 1 }, { transform: "translateX(" + (-dir * 100) + "%)", opacity: 0.3 }], timing);
+      [head, note, list].forEach(function (n) { n.animate([{ transform: "translateX(" + (dir * 100) + "%)" }, { transform: "translateX(0)" }], timing); });
+      out.onfinish = out.oncancel = function () { ghost.remove(); if (!wrap.querySelector(".tg-history-ghost")) wrap.classList.remove("tg-sliding"); };
+    }
     function draw() {
       var f = folderOf(inFolder), all = browsing && !f, shown = all ? [] : items.filter(function (c) { return f ? c.folderId === f.id : !folderOf(c.folderId); });
+      var now = f ? 2 : all ? 1 : 0, dir = level === null || now === level ? 0 : now > level ? 1 : -1;
+      level = now;
+      // A slide already under way finishes at once before the next starts.
+      Array.prototype.forEach.call(wrap.querySelectorAll(".tg-history-ghost"), function (g) { g.getAnimations().forEach(function (a) { a.finish(); }); });
+      var ghost = slideFrom(dir);
+      closeMenu();
       head.innerHTML = ""; list.innerHTML = "";
+      searchBox.hidden = !!(f || all);
+      var searching = !f && !all && query.trim();
       if (f) head.appendChild(headButton(ICON.back, "All folders", function () { browsing = true; go(null); }));
       if (all) head.appendChild(headButton(ICON.back, "All chats", function () { browsing = false; draw(); }));
       head.appendChild(el("h2", null, esc(f ? f.name : all ? "Folders" : "Chats")));
-      if (all) head.appendChild(headButton(ICON.newfolder, "New folder", function () { edit(null); }));
-      function line(icon, text, small, fn) {
-        var b = el("button", "tg-history-folder", icon + "<span>" + esc(text) + "</span><small>" + esc(small) + "</small>"); b.type = "button"; b.onclick = fn; list.appendChild(b);
+      function line(icon, text, small, fn, cls) {
+        var b = el("button", "tg-history-folder" + (cls ? " " + cls : ""), icon + "<span>" + esc(text) + "</span><small>" + esc(small) + "</small>"); b.type = "button"; b.onclick = fn; list.appendChild(b);
       }
+      if (searching) {
+        // Titles that match show at once; the server's results (inside the messages too) replace them.
+        var words = searchWords();
+        var hits = found || items.filter(function (c) { var t = c.title.toLowerCase(); return words.every(function (w) { return t.includes(w); }); });
+        note.textContent = hits.length ? "" : found ? 'No chats match "' + query.trim() + '".' : "Searching…";
+        if (hits.length) list.appendChild(el("h3", "tg-history-label", found ? "Results" : "Titles"));
+        hits.forEach(function (c) { var mine = items.filter(function (x) { return x.id === c.id; })[0]; list.appendChild(chatRow(mine || c, c.snippet)); });
+        markActive();
+        slideIn(ghost, dir);
+        return;
+      }
+      // New Folder: a row on top of the folders, like New Chat on top of the chats.
+      if (all) line(ICON.newfolder, "New Folder", "", function () { edit(null); }, "tg-history-newfolder");
+      // New Chat: a row like the Folders one, on top (inside a folder, the new chat goes in it).
+      if (!all) line(ICON.newchat, "New Chat", "", reset, "tg-history-new");
       if (f) line(ICON.book, "Knowledge", [f.notes && "Notes", f.files.length && f.files.length + (f.files.length > 1 ? " files" : " file")].filter(Boolean).join(", ") || "Add", function () { edit(f); });
       else if (!all) line(ICON.folder, "Folders", String(folders.length || ""), function () { browsing = true; draw(); });
       else folders.forEach(function (x) { line(ICON.folder, x.name, String(items.filter(function (c) { return c.folderId === x.id; }).length || ""), function () { go(x.id); }); });
       note.textContent = shown.length || (all && folders.length) ? "" : all ? "Keep related chats together. " + cfg.name + " uses a folder's notes and files in every chat inside it." : f ? "Chats you start here will use this folder's knowledge." : "Your chats will show up here.";
       var group = "";
+      // Pinned chats first, under their own heading; the rest by day.
+      shown = shown.filter(function (c) { return c.pinned; }).concat(shown.filter(function (c) { return !c.pinned; }));
       shown.forEach(function (c) {
-        var g = dayGroup(c.updatedAt);
+        var g = c.pinned ? "Pinned" : dayGroup(c.updatedAt);
         if (g !== group) { group = g; list.appendChild(el("h3", "tg-history-label", g)); }
-        var row = el("div", "tg-history-item"); row.dataset.id = c.id;
-        var open = el("button", "tg-history-open", esc(c.title));
-        open.type = "button"; open.title = c.title + (c.updatedAt ? "\n" + new Date(c.updatedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
-        open.onclick = function () { row.classList.add("loading"); openChat(c.id).catch(function () { note.textContent = "Couldn't open that chat."; }).then(function () { row.classList.remove("loading"); }); };
-        var del = el("button", "tg-history-del", ICON.trash); del.type = "button"; del.title = "Delete chat"; del.setAttribute("aria-label", "Delete chat: " + c.title);
-        del.onclick = function () {
-          if (!window.confirm('Delete "' + c.title + '"? This can\'t be undone.')) return;
-          deleteChat(c.id).catch(function () { note.textContent = "Couldn't delete that chat."; });
-        };
-        row.appendChild(open);
-        if (folders.length) {   // a list of folders behind the icon
-          var mv = el("label", "tg-history-del tg-history-move", ICON.move), sel = el("select"); mv.title = "Move to folder"; sel.setAttribute("aria-label", "Move to folder: " + c.title);
-          [{ id: "", name: "No folder" }].concat(folders).forEach(function (x) { sel.appendChild(new Option(x.name, x.id)); });
-          sel.value = f ? f.id : "";
-          sel.onchange = function () {
-            var to = sel.value || null;
-            api({ action: "move", chatId: c.id, folderId: to }).then(function () {
-              c.folderId = to; if (c.id === chatId) { folderId = to; save(); placeAll(); } draw();
-            }, function () { draw(); note.textContent = "Couldn't move that chat."; });
-          };
-          mv.appendChild(sel); row.appendChild(mv);
-        }
-        row.appendChild(del); list.appendChild(row);
+        list.appendChild(chatRow(c));
       });
       markActive();
+      slideIn(ghost, dir);
     }
+    list.addEventListener("scroll", closeMenu, { passive: true });
     var view = {
       refresh: function () {
         api({ action: "list" }).then(function (d) {
@@ -894,11 +1351,53 @@
     return view;
   }
 
+  // ---- settings page: Tangee's colour ----
+  // Opens over each embedded chat (the Tangee page's chat column): a big Tangee in the chosen
+  // colour and a box per colour to pick from. Back, New Chat or opening a chat closes it.
+  var embeds = [];
+  function closeLook() {
+    embeds.forEach(function (w) { var p = w.querySelector(".tg-page"); if (p) p.remove(); });
+    document.querySelectorAll(".tg-history-gear").forEach(function (g) { g.classList.remove("on"); g.setAttribute("aria-pressed", "false"); });
+  }
+  function openLook() {
+    if (!embeds.length) return;
+    closeLook();
+    document.querySelectorAll(".tg-history-gear").forEach(function (g) { g.classList.add("on"); g.setAttribute("aria-pressed", "true"); });
+    embeds.forEach(function (w) {
+      var page = el("section", "tg-page"); page.setAttribute("aria-label", cfg.name + " settings");
+      var top = el("div", "tg-page-head");
+      var back = el("button", "tg-history-btn", ICON.back); back.type = "button"; back.title = "Back to chat"; back.setAttribute("aria-label", "Back to chat"); back.onclick = closeLook;
+      top.appendChild(back); top.appendChild(el("h2", null, "Settings")); page.appendChild(top);
+      var inner = el("div", "tg-page-in");
+      var hero = mascot(true); hero.classList.add("tg-page-mascot"); hero.addEventListener("click", wiggle); inner.appendChild(hero);
+      inner.appendChild(el("h3", null, esc(cfg.name) + "\u2019s color"));
+      var name = el("p", "tg-page-sub"); inner.appendChild(name);
+      var grid = el("div", "tg-swatches"); grid.setAttribute("role", "radiogroup"); grid.setAttribute("aria-label", cfg.name + "\u2019s color");
+      function mark() {
+        var c = currentColor(); name.textContent = c.name;
+        Array.prototype.forEach.call(grid.children, function (b) { var on = b.dataset.id === c.id; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
+      }
+      COLORS.forEach(function (c) {
+        var b = el("button", "tg-swatch", ICON.check); b.type = "button"; b.dataset.id = c.id; b.title = c.name;
+        b.setAttribute("role", "radio"); b.setAttribute("aria-label", c.name);
+        b.style.setProperty("--sw", c.skin); b.style.setProperty("--sw-ink", c.eye);
+        b.onclick = function () {
+          try { localStorage.setItem(COLOR_KEY, c.id); } catch (e) {}
+          applyColor(c);
+          document.querySelectorAll(".tg-page").forEach(function (p) { if (p._mark) p._mark(); });
+        };
+        grid.appendChild(b);
+      });
+      inner.appendChild(grid); page.appendChild(inner); page._mark = mark; mark();
+      w.appendChild(page);
+    });
+  }
+
   // ---- embedded chat (e.g. the admin page's Tangee tab) ----
   window.Tangee = {
     mount: function (container, options) {
       if (container.__tangee) { container.__tangee.render(); return container.__tangee; }
-      var wrap = el("div", "tg-embedded"); container.appendChild(wrap);
+      var wrap = el("div", "tg-embedded"); container.appendChild(wrap); embeds.push(wrap);
       var v = createPanel(wrap, Object.assign({ header: false }, options || {}));
       views.push(v); v.render(); container.__tangee = v;
       return v;
@@ -908,6 +1407,10 @@
       return (container.__tangeeHistory = createHistory(container));
     },
     openChat: openChat,
+    openSettings: openLook,
+    // A live Tangee (follows the pointer, blinks, wiggles when tapped) for other parts of
+    // the admin page, e.g. the Overview's summary card.
+    mascot: function () { return mascot(true); },
     // Call on sign-in (email) and sign-out (null): a different person never sees
     // or continues the previous person's open chat on a shared computer.
     setUser: function (email) {
