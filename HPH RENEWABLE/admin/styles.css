@@ -414,7 +414,7 @@ a.admin-button{
     padding: 0 36px 0 12px;
     border: 1px solid var(--admin-border);
     border-radius: var(--admin-radius-sm);
-    background-color: var(--admin-field);
+    background-color: transparent;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%237D8187' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 12px center;
@@ -486,7 +486,7 @@ a.admin-button{
     display: flex;
     gap: 4px;
     padding: 4px;
-    border-radius: var(--admin-radius-md);
+    border-radius: var(--admin-radius-sm);
     background-color: var(--admin-surface);
 }
 
@@ -495,7 +495,7 @@ a.admin-button{
     height: 34px;
     padding: 0 14px;
     border: none;
-    border-radius: var(--admin-radius-sm);
+    border-radius: var(--admin-radius-xs);
     background: none;
     color: var(--admin-muted);
     font-family: inter;
@@ -532,7 +532,7 @@ a.admin-button{
     padding: 0 36px 0 12px;
     border: 1px solid var(--admin-border);
     border-radius: var(--admin-radius-sm);
-    background-color: var(--admin-field);
+    background-color: transparent;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%237D8187' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 12px center;
@@ -558,7 +558,7 @@ a.admin-button{
     box-sizing: border-box;
     border: 1px solid var(--admin-border);
     border-radius: var(--admin-radius-sm);
-    background-color: var(--admin-field);
+    background-color: transparent;
     color: var(--admin-text);
     font-family: inter;
     font-size: 14px;
@@ -661,7 +661,7 @@ a.admin-button{
     align-items: center;
     height: 20px;
     padding: 0 8px;
-    border-radius: var(--admin-radius-pill);
+    border-radius: var(--admin-radius-xs);
     background-color: var(--admin-accent);
     color: var(--admin-on-accent);
     font-size: 11px;
@@ -685,10 +685,11 @@ a.admin-button{
     color: var(--admin-stale-text);
 }
 
-/* Pipeline stages between New and the won stage (blue), and Cancelled (grey). */
+/* Pipeline stages between New and the won stage (grey, black and white like
+   the newer pages since 2026-12-09), and Cancelled (outlined). */
 .admin-badge-stage{
-    background-color: color-mix(in srgb, var(--admin-mark) 14%, transparent);
-    color: var(--admin-mark);
+    background-color: var(--admin-surface);
+    color: var(--admin-text);
 }
 
 .admin-badge-off{
@@ -698,7 +699,7 @@ a.admin-button{
 }
 
 /* Stage stepper above the open entry's details (appendStage() in admin.js):
-   dots joined by a line, blue up to the current stage. */
+   dots joined by a line, black (white in dark mode) up to the current stage. */
 /* Two classes so it beats the plain .admin-actions rule further down. */
 .admin-actions.admin-stage-actions{
     flex-direction: column;
@@ -737,7 +738,7 @@ a.admin-button{
 
     &::after{
         width: calc((100% - var(--dot)) * var(--progress, 0));
-        background-color: var(--admin-mark);
+        background-color: var(--admin-accent);
     }
 
     li{
@@ -798,7 +799,7 @@ a.admin-button{
 
     &:hover .admin-stage-dot{
         transform: scale(1.2);
-        border-color: var(--admin-mark);
+        border-color: var(--admin-accent);
     }
 
     &:disabled{
@@ -812,7 +813,7 @@ a.admin-button{
 
         .admin-stage-dot{
             transform: none;
-            box-shadow: 0 0 0 4px color-mix(in srgb, var(--admin-mark) 25%, transparent);
+            box-shadow: 0 0 0 4px color-mix(in srgb, var(--admin-accent) 25%, transparent);
         }
     }
 }
@@ -821,8 +822,8 @@ a.admin-button{
     color: var(--admin-text);
 
     .admin-stage-dot{
-        border-color: var(--admin-mark);
-        background-color: var(--admin-mark);
+        border-color: var(--admin-accent);
+        background-color: var(--admin-accent);
     }
 }
 
@@ -928,6 +929,7 @@ a.admin-button{
 
     .material-symbols-rounded{
         font-size: 16px;
+        font-variation-settings: "FILL" 0, "wght" 300;
     }
 
     &:hover{
@@ -976,15 +978,18 @@ a.admin-button{
     font-weight: 500;
     cursor: pointer;
 
+    /* Thin outlined icons, like the navigation's. */
     .material-symbols-rounded{
         font-size: 18px;
+        font-variation-settings: "FILL" 0, "wght" 300;
     }
 
-    /* "Mark as done" / "Mark as contacted": blue in light and dark mode. */
+    /* Main button ("Move to …", "Add visit request"): black, white in dark
+       mode, like To-do and Calendar (2026-12-09, at the owner's request). */
     &.admin-action-primary{
-        border-color: var(--admin-mark);
-        background-color: var(--admin-mark);
-        color: rgb(255, 255, 255);
+        border-color: var(--admin-accent);
+        background-color: var(--admin-accent);
+        color: var(--admin-on-accent);
     }
 
     &:disabled{
@@ -1160,7 +1165,7 @@ a.admin-button{
     position: relative;
     height: 420px;
     margin-top: 8px;
-    border-radius: var(--admin-radius-md);
+    border-radius: var(--admin-radius-sm);
     overflow: hidden;
     background-color: var(--admin-subtle);
 }
@@ -1410,8 +1415,9 @@ a.admin-button{
     align-items: center;
     gap: 6px;
     height: 36px;
-    padding: 0 14px 0 10px;
-    border: 1px solid var(--admin-border);
+    padding: 0 12px 0 8px;
+    margin-left: -8px;
+    border: none;
     border-radius: var(--admin-radius-sm);
     background: none;
     color: var(--admin-text);
@@ -1421,10 +1427,11 @@ a.admin-button{
 
     .material-symbols-rounded{
         font-size: 18px;
+        font-variation-settings: "FILL" 0, "wght" 300;
     }
 
     &:hover{
-        border-color: var(--admin-accent);
+        background-color: var(--admin-surface);
     }
 }
 
@@ -1532,16 +1539,17 @@ a.admin-button{
     }
 
     /* Sidebar rows: name and tags, details line, then the date. */
+    /* Row highlights use the navigation's 4px corners everywhere on the page. */
     .admin-sidebar .admin-entry{
         border-bottom: none;
-        border-radius: var(--admin-radius-sm);
+        border-radius: var(--admin-radius-xs);
 
         summary{
             flex-direction: column;
             align-items: stretch;
             gap: 4px;
             padding: 12px;
-            border-radius: var(--admin-radius-sm);
+            border-radius: var(--admin-radius-xs);
         }
 
         /* Hover is a lighter grey than the selected row, so the two differ. */
@@ -1860,13 +1868,13 @@ body:not([data-role="admin"]){
     color: var(--admin-subtle);
 }
 
-/* Delete: red outline. */
+/* Delete: quiet red text, no outline, like Calendar's Delete. */
 .admin-action.admin-action-danger{
-    border-color: color-mix(in srgb, var(--admin-error) 45%, transparent);
+    border-color: transparent;
     color: var(--admin-error);
 
     &:hover{
-        border-color: var(--admin-error);
+        background-color: color-mix(in srgb, var(--admin-error) 10%, transparent);
     }
 }
 
@@ -2056,7 +2064,7 @@ body:not([data-role="admin"]){
 
 .admin-os-chip{
     padding: 6px 12px;
-    border-radius: var(--admin-radius-pill);
+    border-radius: var(--admin-radius-xs);
     background-color: var(--admin-surface);
     font-size: 13px;
     color: var(--admin-muted);
@@ -2196,6 +2204,12 @@ body[data-role="user"] .admin-visit-actions{
         font-size: 13px;
         font-weight: 500;
         cursor: pointer;
+
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%237D8187' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 10px center;
+        -webkit-appearance: none;
+        appearance: none;
 
         &:focus{ outline: none; border-color: var(--admin-accent); }
     }
@@ -2387,7 +2401,7 @@ body[data-role="user"] .admin-visit-actions{
     gap: 8px 12px;
     padding: 14px 16px;
     border: 1.5px dashed var(--admin-border);
-    border-radius: var(--admin-radius-md);
+    border-radius: var(--admin-radius-sm);
     font-size: 13px;
     color: var(--admin-subtle);
     transition: border-color 0.15s ease, background-color 0.15s ease;
@@ -4252,8 +4266,17 @@ body[data-role="user"] .admin-visit-actions{
 /* Phones, admins: Overview is its own page (no list under it), picked from
    the burger menu; each section's page shows just its list. */
 @media only screen and (max-width:750px){
-    body:is([data-view="overview"], [data-view="alerts"], [data-view="tangee"]) .admin-sidebar{
+    /* Settings too: its own page, not a list (the list under it made the page
+       scroll on with nothing new to show). */
+    body:is([data-view="overview"], [data-view="alerts"], [data-view="tangee"], [data-view="settings"]) .admin-sidebar{
         display: none;
+    }
+
+    /* The page's 120px bottom padding is room for the list's pinned buttons bar.
+       Pages without one keep a little, so a page whose content fits the screen
+       doesn't scroll on into empty space. */
+    body:is([data-view="alerts"], [data-view="settings"], [data-view="todo"], [data-view="calendar"]) .admin-page{
+        padding-bottom: 32px;
     }
 }
 
@@ -4900,7 +4923,7 @@ body[data-role="user"] .admin-visit-actions{
     box-sizing: content-box;
     max-width: 100%;
     border: none;
-    border-radius: var(--admin-radius-sm);
+    border-radius: var(--admin-radius-xs);
     background: none;
     color: var(--admin-text);
     font: inherit;
@@ -7081,7 +7104,7 @@ body[data-role="user"] .admin-visit-actions{
 .admin-waitlist-order{
     gap: 10px;
     padding: 16px;
-    border-radius: var(--admin-radius-md);
+    border-radius: var(--admin-radius-sm);
     background-color: var(--admin-surface);
 }
 
@@ -7114,7 +7137,7 @@ body[data-role="user"] .admin-visit-actions{
 .admin-ck-job{
     padding: 18px;
     border: 1px solid var(--admin-border);
-    border-radius: var(--admin-radius-md);
+    border-radius: var(--admin-radius-sm);
 }
 
 .admin-ck-heading{
@@ -7139,7 +7162,7 @@ body[data-role="user"] .admin-visit-actions{
     padding: 4px;
     list-style: none;
     border: 1px solid var(--admin-border);
-    border-radius: var(--admin-radius-md);
+    border-radius: var(--admin-radius-sm);
     background-color: var(--admin-bg);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
 }
@@ -7152,7 +7175,7 @@ body[data-role="user"] .admin-visit-actions{
     width: 100%;
     padding: 8px 10px;
     border: none;
-    border-radius: var(--admin-radius-sm);
+    border-radius: var(--admin-radius-xs);
     background: none;
     color: var(--admin-text);
     font-family: inherit;
@@ -7218,7 +7241,7 @@ body[data-role="user"] .admin-visit-actions{
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 3px;
     padding: 3px;
-    border-radius: var(--admin-radius-md);
+    border-radius: var(--admin-radius-sm);
     background-color: var(--admin-surface);
 }
 
@@ -7231,7 +7254,7 @@ body[data-role="user"] .admin-visit-actions{
     min-height: 46px;
     padding: 6px 8px;
     border: none;
-    border-radius: var(--admin-radius-sm);
+    border-radius: var(--admin-radius-xs);
     background: none;
     color: var(--admin-muted);
     font-family: inherit;
@@ -7280,7 +7303,7 @@ body[data-role="user"] .admin-visit-actions{
     height: 50px;
     padding: 0 14px;
     border: 1px solid var(--admin-border);
-    border-radius: var(--admin-radius-md);
+    border-radius: var(--admin-radius-sm);
     background: none;
     color: var(--admin-muted);
     font-family: inherit;
@@ -7319,7 +7342,7 @@ body[data-role="user"] .admin-visit-actions{
 .admin-ck-tab-count{
     margin-left: auto;
     padding: 2px 8px;
-    border-radius: var(--admin-radius-pill);
+    border-radius: var(--admin-radius-xs);
     background-color: var(--admin-surface);
     font-size: 12px;
     font-weight: 600;
@@ -7535,7 +7558,7 @@ body[data-role="user"] .admin-visit-actions{
     height: 38px;
     padding: 0 18px;
     border: 1px solid var(--admin-border);
-    border-radius: var(--admin-radius-pill);
+    border-radius: var(--admin-radius-sm);
     background: none;
     color: var(--admin-text);
     font-family: inter;
@@ -7571,7 +7594,7 @@ body[data-role="user"] .admin-visit-actions{
     height: 32px;
     padding: 0 10px;
     border: none;
-    border-radius: var(--admin-radius-pill);
+    border-radius: var(--admin-radius-sm);
     background: none;
     color: var(--admin-muted);
     font-family: inter;
@@ -7677,7 +7700,7 @@ body[data-role="user"] .admin-visit-actions{
     gap: 6px;
     padding: 32px 20px;
     border: 1px dashed var(--admin-border);
-    border-radius: var(--admin-radius-md);
+    border-radius: var(--admin-radius-sm);
     color: var(--admin-muted);
     font-size: 13px;
     line-height: 1.45;
@@ -8116,8 +8139,13 @@ body[data-role="user"] .admin-visit-actions{
 }
 
 /* Announces "Refreshing…" / "Ocular Visits updated" to screen readers only. */
+/* Read out only. Fixed in the corner: placed in the page's flow (it's added
+   at the end of <body>) it sat 1px below the window and let every admin page
+   scroll by a pixel. */
 .admin-pull-status{
-    position: absolute;
+    position: fixed;
+    top: 0;
+    left: 0;
     width: 1px;
     height: 1px;
     overflow: hidden;
@@ -8163,7 +8191,7 @@ body[data-role="user"] .admin-visit-actions{
     margin-bottom: 12px;
     padding: 16px;
     border: 1px solid var(--admin-border);
-    border-radius: var(--admin-radius-md);
+    border-radius: var(--admin-radius-sm);
 }
 
 .admin-alert-why{
@@ -8238,7 +8266,12 @@ body[data-role="user"] .admin-visit-actions{
     flex: 1 1 220px;
     min-width: 0;
     height: 36px;
-    padding: 0 10px;
+    padding: 0 34px 0 10px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%237D8187' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    -webkit-appearance: none;
+    appearance: none;
     border: 1px solid var(--admin-border);
     border-radius: var(--admin-radius-sm);
     background-color: var(--admin-field);
@@ -8453,7 +8486,7 @@ body[data-role="user"] .admin-visit-actions{
 }
 
 /* The nav's Tangee icon: just the mascot, in the menu's text colour (black in
-   light mode, white in dark mode). tangee-icon.png is used as a mask, so the
+   light mode, white in dark mode). the Tangee icon (tangee/element2.png) is used as a mask, so the
    colour comes from currentColor; its eyes are see-through. */
 .admin-nav-tangee-icon{
     display: inline-block;
@@ -8462,8 +8495,8 @@ body[data-role="user"] .admin-visit-actions{
     margin: 0 1px;
     flex: 0 0 auto;
     background-color: currentColor;
-    -webkit-mask: url("../tangee/tangee-icon.png") center / contain no-repeat;
-    mask: url("../tangee/tangee-icon.png") center / contain no-repeat;
+    -webkit-mask: url("../tangee/element2.png") center / contain no-repeat;
+    mask: url("../tangee/element2.png") center / contain no-repeat;
 }
 
 
@@ -8622,6 +8655,141 @@ body[data-role="user"] .admin-visit-actions{
         padding: 16px;
     }
     .admin-brief-face, .admin-brief-face .tg-mascot{ width: 40px; height: 40px; }
+}
+
+/* ===== Tangee record cards =====
+   A record Tangee brings up in the chat (window.tangeeRecord() in admin.js):
+   the entry's name, tags and summary line, then its details list as on its
+   page, and "Open in …". Flat like the overview panels: a hairline outline,
+   the small corners, no shadow. */
+.tg-records{
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 12px 0;
+}
+
+.admin-tg-card{
+    max-width: 560px;
+    box-sizing: border-box;
+    padding: 16px 18px 14px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    background-color: var(--admin-bg, transparent);
+    color: var(--admin-text);
+    font-size: 14px;
+
+    .admin-details{
+        margin: 14px 0 0;
+        --detail-label-w: 128px;
+    }
+
+    .admin-detail-group + .admin-detail-group{
+        margin-top: 18px;
+    }
+
+    .admin-detail-group-title{
+        padding-bottom: 6px;
+        font-size: 13px;
+    }
+
+    .admin-detail{
+        gap: 12px;
+        padding: 9px 0;
+
+        dt, dd{
+            font-size: 13px;
+        }
+    }
+
+    .admin-detail-copy{
+        padding: 9px 32px 9px 0;
+    }
+}
+
+.admin-tg-card-kind{
+    margin-bottom: 6px;
+    font-size: 12px;
+    color: var(--admin-subtle);
+}
+
+.admin-tg-card-head{
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+
+    .admin-entry-main{
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .admin-entry-heading{
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+    }
+
+    .admin-entry-title{
+        min-width: 0;
+        font-size: 16px;
+        font-weight: 500;
+        overflow-wrap: anywhere;
+    }
+
+    .admin-entry-meta{
+        font-size: 13px;
+        color: var(--admin-muted);
+        overflow-wrap: anywhere;
+    }
+
+    .admin-entry-date{
+        flex-shrink: 0;
+        font-size: 12.5px;
+        color: var(--admin-subtle);
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+.admin-tg-card-open{
+    margin-top: 12px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--admin-mark);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+
+    &:hover{
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
+}
+
+/* Waiting for the lists to load, or a record the card couldn't find. */
+.tg-record-missing{
+    max-width: 560px;
+    box-sizing: border-box;
+    padding: 12px 16px;
+    border: 1px dashed var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    font-size: 13px;
+    color: var(--admin-muted);
+}
+
+@media (max-width: 750px){
+    .admin-tg-card{
+        padding: 14px 14px 12px;
+
+        .admin-details{
+            --detail-label-w: 104px;
+        }
+    }
 }
 
 :where(b, strong, h1, h2, h3, h4, h5, h6, th) { font-weight: 600; }

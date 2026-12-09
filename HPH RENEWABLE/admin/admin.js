@@ -103,6 +103,8 @@ const app = appSdk.initializeApp(firebaseConfig);
 const auth = authSdk.getAuth(app);
 // Tangee (the AI assistant) sends this token so its server knows the user is staff.
 window.tangeeIdToken = () => auth.currentUser ? auth.currentUser.getIdToken() : null;
+// Owners see Tangee's API costs on his Settings page (the server checks too).
+window.tangeeIsOwner = () => role === "admin";
 // Tells Tangee who is signed in, so the next person on a shared computer starts
 // with a clean chat (Tangee.setUser), whenever tangee.js has loaded.
 function tangeeUser(email) {
@@ -253,6 +255,7 @@ authSdk.onAuthStateChanged(auth, async (user) => {
     if (!user) {
         account.hidden = true;
         data = emptyData();
+        tangeeRecordsReady = false;
         role = null;
         access = {};
         currentEmail = "";
@@ -1388,6 +1391,7 @@ async function loadSubmissions(options) {
         data.wishlist.sort(byWishStatus);
         renderStats();
         renderList();
+        tangeeRecordsLoaded();
         updateSupplierCount();
         if (document.body.dataset.view === "settings" && !suppliersPage.hidden && supplierView.page !== "form") drawSuppliers();
         fillMissingCapacities();
@@ -6555,6 +6559,21 @@ initPlanner({
     email: () => currentEmail,
     // The email as Firebase has it, which the rules compare createdBy/updatedBy with.
     tokenEmail: () => (auth.currentUser ? auth.currentUser.email : ""),
+    // The Google Maps link behind an event's address: the linked client's
+    // pinned roof, else the exact place picked on the form, else "" (the
+    // planner then searches the address as typed).
+    mapUrl: (e) => {
+        const v = e.visitId && data.visits.find((x) => x.id === e.visitId);
+        if (!v) return "";
+        const at = hasRoofPin(v) ? v.roofPin
+            : v.addressPlace && Number.isFinite(v.addressPlace.lat) && Number.isFinite(v.addressPlace.lng) ? v.addressPlace : null;
+        if (!at) return "";
+        const url = new URL("https://www.google.com/maps/search/");
+        url.searchParams.set("api", "1");
+        url.searchParams.set("query", `${at.lat},${at.lng}`);
+        if (!hasRoofPin(v) && at.id) url.searchParams.set("query_place_id", at.id);
+        return url.toString();
+    },
     // "Open client" on an event linked to an Ocular Visits record.
     openVisit: (id) => {
         selectTab("visits");
@@ -6569,6 +6588,75 @@ initPlanner({
         }
     },
 });
+// ---- Tangee record cards
+// When Tangee brings up a client or another record, his reply carries a
+// ```record block ("visit abc123", one record per line) and the chat
+// (tangee.js) asks window.tangeeRecord() for a card. The card is drawn from
+// the record as the admin page has it loaded, with the same name, tags and
+// details list as the entry on its page, so nothing Tangee retyped can be
+// wrong. Only pages this account can open are drawn (null otherwise, and the
+// chat shows a short note). "Open in …" goes to the entry on its page.
+const TANGEE_RECORD_TABS = {
+    visit: "visits", waitlist: "waitlist", install: "installs", feedback: "feedback",
+    nda: "nda", inventory: "inventory", wishlist: "wishlist", contact: "events",
+};
+function tangeeRecordEntry(type, id) {
+    const tab = TANGEE_RECORD_TABS[type];
+    if (!tab || !can(tab)) return null;
+    const key = String(id || "").trim().replace(/^#/, "").toLowerCase();
+    if (!key) return null;
+    const list = data[tab] || [];
+    let entry = list.find((e) => e.id.toLowerCase() === key);
+    // Visits and sign-ups also by their 6-character ticket number.
+    if (!entry && (tab === "visits" || tab === "waitlist") && key.length >= 6) {
+        const found = list.filter((e) => e.id.toLowerCase().startsWith(key));
+        if (found.length === 1) entry = found[0];
+    }
+    return entry ? { tab, entry } : null;
+}
+function openFromTangee(tab, id) {
+    selectTab(tab);
+    if (desktop.matches) {
+        showEntry(tab, id);
+        return;
+    }
+    // Phones: the list, searched down to that entry.
+    const entry = data[tab].find((e) => e.id === id);
+    const name = entry && (entry.name || entry.clientName || entry.fullName);
+    if (name) {
+        search.value = name;
+        renderList();
+    }
+}
+window.tangeeRecord = (type, id) => {
+    const found = tangeeRecordEntry(type, id);
+    if (!found) return null;
+    const { tab, entry } = found;
+    const details = TABS[tab].render(entry);
+    const card = el("div", "admin-tg-card");
+    card.append(el("div", "admin-tg-card-kind", TABS[tab].label));
+    const head = el("div", "admin-tg-card-head");
+    head.append(...[...details.querySelector("summary").children]
+        .filter((child) => !child.classList.contains("admin-chevron") && !child.classList.contains("admin-inv-quick")));
+    card.append(head);
+    const list = details.querySelector("dl.admin-details");
+    if (list) card.append(list);
+    const open = el("button", "admin-tg-card-open", `Open in ${TABS[tab].label}`);
+    open.type = "button";
+    open.addEventListener("click", () => openFromTangee(tab, entry.id));
+    card.append(open);
+    hydrateThumbs(card);
+    return card;
+};
+// A card asked for before the lists loaded shows "Loading…"; this redraws it.
+let tangeeRecordsReady = false;
+function tangeeRecordsLoaded() {
+    if (tangeeRecordsReady) return;
+    tangeeRecordsReady = true;
+    document.dispatchEvent(new CustomEvent("tangee:records"));
+}
+window.tangeeRecordsReady = () => tangeeRecordsReady;
+
 // ---- Tangee chats drawer (phones)
 // The saved chats slide in from the left as a full-height drawer, 75% of the
 // screen wide, over a dimmed backdrop (styles.css, "Tangee"). It opens with
@@ -7998,7 +8086,7 @@ async function printChecklist(c, localUrls) {
     // Header: a small logo, then the report's number and when it was printed.
     const head = el("header", "admin-print-head");
     const logo = el("img", "admin-print-logo");
-    logo.src = "../global-elements/HPH Renewable Black.png";
+    logo.src = "../global-elements/element3.png";
     logo.alt = "HPH Renewable";
     const ref = String(c.id || "").slice(0, 6).toUpperCase();
     head.append(logo, el("span", "admin-print-ref", `${ref ? `Checklist ${ref} · ` : ""}Printed ${formatDate(new Date())}`));

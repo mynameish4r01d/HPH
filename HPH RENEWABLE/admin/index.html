@@ -4,6 +4,7 @@
 
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="planner.css">
+    <link rel="stylesheet" href="mac-select.css">
 
     <!--GOOGLE ICONS MATERIAL ROUNDED-->
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,0" rel="stylesheet">
@@ -21,13 +22,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
 
-  <link rel="icon" type="image/x-icon" href="../global-elements/favicon.png">
+  <link rel="icon" type="image/x-icon" href="../global-elements/element1.png">
 
     <title>Admin | HPH Renewable</title>
 
     <!--JAVA SCRIPT-->
     <script type="module" src="admin.js"></script>
     <script defer src="../portfolio-counters.js"></script>
+    <script defer src="mac-select.js"></script>
 
 </head>
 <body>
@@ -38,7 +40,7 @@
              of admin.js. The sign-in screen has its own link back to the website. -->
         <div class="admin-brand">
             <a href="#" class="admin-logo" aria-label="HPH Renewable admin: go to the Overview">
-                <img src="../global-elements/HPH Renewable Black.png" alt="HPH Renewable" class="img">
+                <img src="../global-elements/element3.png" alt="HPH Renewable" class="img">
             </a>
         </div>
 
@@ -814,9 +816,9 @@
     <script>
         window.TANGEE_CONFIG = {
             endpoint: "https://us-central1-hphrenewable-7c146.cloudfunctions.net/tangee",
-            avatar: "../tangee/tangee-avatar.png",
-            avatarVideo: "../tangee/tangee-avatar.webm",
-            avatarVideoSafari: "../tangee/tangee-avatar.mov",
+            avatar: "../tangee/element1.png",
+            avatarVideo: "../tangee/element1.webm",
+            avatarVideoSafari: "../tangee/element1.mov",
             status: "HPH staff assistant",
             title: "Hi, I'm Tangee",
             greeting: "Your HPH assistant. How can I help today?",
@@ -827,7 +829,11 @@
             ],
             footer: "Tangee is an AI and can make mistakes. Check prices and dates before sending.",
             fallback: "I couldn't connect just now. Please try again.",
-            getToken: function () { return window.tangeeIdToken ? window.tangeeIdToken() : null; }
+            getToken: function () { return window.tangeeIdToken ? window.tangeeIdToken() : null; },
+            isOwner: function () { return window.tangeeIsOwner ? window.tangeeIsOwner() : false; },
+            // Record cards in replies (```record blocks), drawn by admin.js.
+            renderRecord: function (type, id) { return window.tangeeRecord ? window.tangeeRecord(type, id) : null; },
+            recordsReady: function () { return window.tangeeRecordsReady ? window.tangeeRecordsReady() : false; }
         };
     </script>
     <script defer src="../tangee/tangee.js"></script>

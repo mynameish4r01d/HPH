@@ -1,0 +1,176 @@
+/* Mac-style dropdown menus (mac-select.js): the list every <select> on the
+   admin page opens, drawn the same on every device. Modelled on a macOS
+   pop-up button's menu: a frosted panel with a hairline edge and soft shadow,
+   13px items with a tick column, and a blue highlight with white text. */
+
+.ms-menu{
+    --ms-bg: rgba(242, 242, 242, 0.82);
+    --ms-text: rgba(0, 0, 0, 0.88);
+    --ms-muted: rgba(0, 0, 0, 0.45);
+    --ms-disabled: rgba(0, 0, 0, 0.26);
+    --ms-rule: rgba(0, 0, 0, 0.1);
+    --ms-edge: rgba(0, 0, 0, 0.14);
+    --ms-inner: rgba(255, 255, 255, 0.5);
+    --ms-hi: var(--admin-mark, rgb(0, 122, 255));
+    --ms-hi-text: #FFFFFF;
+
+    /* Undo the browser's popover defaults; the script sets top and left. */
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    z-index: 10000;
+    box-sizing: border-box;
+    min-width: 120px;
+    padding: 5px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    border: none;
+    border-radius: var(--admin-radius-sm, 8px);
+    background: var(--ms-bg);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+    box-shadow:
+        0 0 0 0.5px var(--ms-edge),
+        inset 0 0 0 0.5px var(--ms-inner),
+        0 10px 32px rgba(0, 0, 0, 0.2),
+        0 2px 6px rgba(0, 0, 0, 0.08);
+    color: var(--ms-text);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: 0;
+    text-align: left;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    cursor: default;
+
+    &.ms-in{
+        animation: ms-in 0.12s ease-out;
+    }
+
+    &.ms-out{
+        opacity: 0;
+        transition: opacity 0.15s ease-in;
+        pointer-events: none;
+    }
+}
+
+@keyframes ms-in{
+    from{ opacity: 0; }
+}
+
+.ms-item{
+    display: flex;
+    align-items: center;
+    min-height: 22px;
+    padding: 0 12px 0 4px;
+    border-radius: var(--admin-radius-xs, 4px);
+    white-space: nowrap;
+
+    &.ms-active{
+        background: var(--ms-hi);
+        color: var(--ms-hi-text);
+
+        .ms-check{
+            color: var(--ms-hi-text);
+        }
+    }
+
+    /* The picked item blinks off once before the menu fades, as on a Mac. */
+    &.ms-blink{
+        animation: ms-blink 0.11s steps(1, end);
+    }
+
+    &.ms-disabled{
+        color: var(--ms-disabled);
+    }
+}
+
+@keyframes ms-blink{
+    0%{ background: transparent; color: var(--ms-text); }
+    50%{ background: var(--ms-hi); color: var(--ms-hi-text); }
+}
+
+.ms-check{
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    margin-right: 4px;
+    color: var(--ms-text);
+
+    svg{
+        width: 11px;
+        height: 11px;
+    }
+}
+
+.ms-label{
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Group headings (<optgroup>) and dividers. */
+.ms-head{
+    padding: 7px 12px 3px 24px;
+    color: var(--ms-muted);
+    font-size: 11px;
+    font-weight: 500;
+}
+
+.ms-rule{
+    height: 1px;
+    margin: 5px 10px;
+    background: var(--ms-rule);
+}
+
+/* Fingers need bigger rows than a mouse; the look stays the same. */
+@media (pointer: coarse){
+    .ms-menu{
+        font-size: 15px;
+        padding: 6px;
+    }
+
+    .ms-item{
+        min-height: 36px;
+        padding-right: 16px;
+    }
+
+    .ms-head{
+        padding-left: 26px;
+        font-size: 12px;
+    }
+}
+
+@media (prefers-color-scheme: dark){
+    .ms-menu{
+        --ms-bg: rgba(38, 38, 40, 0.8);
+        --ms-text: rgba(255, 255, 255, 0.9);
+        --ms-muted: rgba(255, 255, 255, 0.45);
+        --ms-disabled: rgba(255, 255, 255, 0.26);
+        --ms-rule: rgba(255, 255, 255, 0.12);
+        --ms-edge: rgba(0, 0, 0, 0.6);
+        --ms-inner: rgba(255, 255, 255, 0.14);
+        --ms-hi: rgb(10, 132, 255);
+        box-shadow:
+            0 0 0 0.5px var(--ms-edge),
+            inset 0 0 0 0.5px var(--ms-inner),
+            0 10px 32px rgba(0, 0, 0, 0.45),
+            0 2px 6px rgba(0, 0, 0, 0.2);
+    }
+}
+
+@media (prefers-reduced-motion: reduce){
+    .ms-menu.ms-in,
+    .ms-item.ms-blink{
+        animation: none;
+    }
+}
+
+:where(b, strong, h1, h2, h3, h4, h5, h6, th) { font-weight: 600; }

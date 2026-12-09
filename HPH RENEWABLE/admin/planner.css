@@ -23,10 +23,6 @@
         }
     }
 
-    body:is([data-view="todo"], [data-view="calendar"]) .admin-nav{
-        border-right-color: transparent;
-    }
-
     .admin-nav .admin-nav-todo.active,
     .admin-nav .admin-nav-calendar.active{
         background-color: color-mix(in srgb, var(--admin-text) 7%, transparent);
@@ -91,7 +87,7 @@ body:is([data-view="todo"], [data-view="calendar"]) .admin-pane-empty{
 .pl-seg{
     display: inline-flex;
     padding: 2px;
-    border-radius: var(--admin-radius-pill);
+    border-radius: var(--admin-radius-sm);
     background-color: var(--admin-surface);
 }
 
@@ -99,7 +95,7 @@ body:is([data-view="todo"], [data-view="calendar"]) .admin-pane-empty{
     height: 30px;
     padding: 0 14px;
     border: none;
-    border-radius: var(--admin-radius-pill);
+    border-radius: var(--admin-radius-xs);
     background: none;
     color: var(--admin-muted);
     font-family: inter;
@@ -160,7 +156,7 @@ body:is([data-view="todo"], [data-view="calendar"]) .admin-pane-empty{
     gap: 5px;
     height: 20px;
     padding: 0 8px;
-    border-radius: var(--admin-radius-pill);
+    border-radius: var(--admin-radius-xs);
     background-color: var(--admin-surface);
     color: var(--admin-muted);
     font-size: 11px;
@@ -177,8 +173,8 @@ body:is([data-view="todo"], [data-view="calendar"]) .admin-pane-empty{
     width: 10px;
     height: 10px;
     background-color: currentColor;
-    -webkit-mask: url("../tangee/tangee-icon.png") center / contain no-repeat;
-    mask: url("../tangee/tangee-icon.png") center / contain no-repeat;
+    -webkit-mask: url("../tangee/element2.png") center / contain no-repeat;
+    mask: url("../tangee/element2.png") center / contain no-repeat;
 }
 
 /* Forms */
@@ -212,6 +208,18 @@ body:is([data-view="todo"], [data-view="calendar"]) .admin-pane-empty{
         border-color: var(--admin-accent);
         box-shadow: 0 0 0 3px rgba(125, 129, 135, 0.18);
     }
+}
+
+/* Dropdowns: the admin page's own arrow, 12px in from the edge (as .admin-select),
+   not the browser's, which sits flush against it. */
+select.pl-input{
+    padding-right: 36px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%237D8187' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    -webkit-appearance: none;
+    appearance: none;
+    cursor: pointer;
 }
 
 textarea.pl-input{
@@ -253,21 +261,404 @@ textarea.pl-input{
 }
 
 
-/* ---- To-do: a flat list like Apple Reminders (as the checklists are).
-   Minimal and black and white, at the owner's request: no boxes (the add
-   line is a row like the others, with a hairline under it; editing opens
-   in place, indented under the text) and no colours (headings, dates, ticks
-   and buttons in the text colour). */
+/* ---- To-do: a flat list like Apple Reminders (as the checklists are),
+   organised like Todoist (2026-12-09, at the owner's request): its own sidebar
+   of views, projects and labels, kept black and white (no Todoist colours),
+   with small thin icons, next to the navigation. The rest stays minimal: no boxes (the add line is a row
+   with a hairline under it; editing opens in place, indented under the text). */
 .admin-todo{
-    max-width: 600px;
-    margin: 0 auto;
+    /* Monochrome, at the owner's request (2026-12-09): no colours, only
+       the text colour for what matters now (P1–P3, today, overdue) and grey. */
+    --pl-p1: var(--admin-text);
+    --pl-p2: var(--admin-text);
+    --pl-p3: var(--admin-text);
+    --pl-today: var(--admin-text);
+    --pl-tomorrow: var(--admin-muted);
+    --pl-week: var(--admin-muted);
+    --pl-overdue: var(--admin-text);
+    --pl-inbox: var(--admin-muted);
+}
 
-    /* Black (white in dark mode) buttons here, not the page's blue. */
-    .admin-action-primary{
-        border-color: var(--admin-accent);
-        background-color: var(--admin-accent);
-        color: var(--admin-on-accent);
+
+/* Laid out like the Tangee page (.admin-tangee in styles.css), so the two
+   match: the lists are a full-height column right beside the navigation
+   (280px, 220px below 1100px; a hairline on its right), headed "To-do" like
+   Tangee's "Chats", with rows like its chat rows; the list fills the rest and
+   scrolls on its own, centred. Phones: the lists are a drawer from the left. */
+.pl-todo-layout{
+    min-height: 0;
+}
+
+.pl-todo-main{
+    min-width: 0;
+}
+
+.pl-todo-inner{
+    max-width: 640px;
+    margin: 0 auto;
+}
+
+.pl-todo-side{
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    box-sizing: border-box;
+}
+
+.pl-side-top{
+    display: flex;
+    align-items: center;
+    min-height: 42px;
+    padding: 0 8px 8px 12px;
+
+    h2{
+        margin: 0;
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
     }
+}
+
+.pl-side-list{
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-bottom: 64px;
+}
+
+.pl-side-group{
+    display: grid;
+    gap: 2px;
+}
+
+/* "My projects", "Labels": like Tangee's Today / Yesterday labels. */
+.pl-side-head{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 32px 4px 6px 12px;
+}
+
+.pl-side-title{
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--admin-muted);
+}
+
+.pl-side-add{
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: none;
+    border-radius: var(--admin-radius-xs);
+    background: none;
+    color: var(--admin-muted);
+    cursor: pointer;
+
+    .material-symbols-rounded{
+        font-size: 18px;
+        font-variation-settings: "FILL" 0, "wght" 300;
+    }
+
+    &:hover{
+        background-color: var(--admin-surface);
+        color: var(--admin-text);
+    }
+}
+
+/* Rows like Tangee's chat and folder rows (4px corners, like the navigation). */
+.pl-side-item{
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 9px 12px;
+    border: none;
+    border-radius: var(--admin-radius-xs);
+    background: none;
+    color: var(--admin-text);
+    font-family: inter;
+    font-size: 13.5px;
+    line-height: 18px;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover{
+        background-color: color-mix(in srgb, var(--admin-surface) 55%, transparent);
+    }
+
+    &.on{
+        background-color: var(--admin-surface);
+        font-weight: 500;
+    }
+
+    &:focus-visible{
+        outline: 2px solid var(--admin-mark);
+        outline-offset: -2px;
+    }
+}
+
+.pl-side-name{
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pl-side-count{
+    flex: none;
+    font-size: 12px;
+    color: var(--admin-muted);
+}
+
+.pl-side-empty{
+    margin: 0;
+    padding: 4px 12px;
+    font-size: 12.5px;
+    color: var(--admin-muted);
+}
+
+.pl-mark{
+    flex: none;
+    font-size: 18px;
+    color: var(--admin-muted);
+    font-variation-settings: "FILL" 0, "wght" 300;
+}
+
+/* The colour option at the foot of the lists column. */
+.pl-side-foot{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 -8px;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--admin-border);
+    font-size: 13px;
+    color: var(--admin-muted);
+    cursor: pointer;
+}
+
+.pl-side-foot-text{
+    flex: 1;
+    min-width: 0;
+}
+
+.pl-color-dots{
+    display: flex;
+    gap: 3px;
+}
+
+.pl-color-dot{
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+}
+
+.pl-color-dot-p1{ background-color: #D1453B; }
+.pl-color-dot-p2{ background-color: #EB8909; }
+.pl-color-dot-p3{ background-color: #246FE0; }
+
+/* An iOS-style switch, black (white in dark mode) when on. */
+.pl-switch{
+    flex: none;
+    appearance: none;
+    position: relative;
+    width: 34px;
+    height: 20px;
+    margin: 0;
+    border-radius: var(--admin-radius-pill);
+    background-color: var(--admin-tick-ring);
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+
+    &::after{
+        content: "";
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background-color: #FFFFFF;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+        transition: transform 0.2s ease;
+    }
+
+    &:checked{
+        background-color: var(--admin-accent);
+    }
+
+    &:checked::after{
+        transform: translateX(14px);
+        background-color: var(--admin-on-accent);
+    }
+
+    &:focus-visible{
+        outline: 2px solid var(--admin-mark);
+        outline-offset: 2px;
+    }
+}
+
+/* Colour-coded: Todoist's priority colours on the circles, flags and chips. */
+.admin-todo.pl-colored{
+    --pl-p1: #D1453B;
+    --pl-p2: #EB8909;
+    --pl-p3: #246FE0;
+
+    .pl-row.pl-p1 .pl-check{ border-width: 2px; }
+    .pl-row:is(.pl-p2, .pl-p3) .pl-check{ border-width: 2px; }
+    .pl-row:is(.pl-p1, .pl-p2, .pl-p3) .pl-check{
+        background-color: color-mix(in srgb, var(--pc) 12%, transparent);
+    }
+    .pl-row:is(.pl-p1, .pl-p2, .pl-p3) .pl-prio{ color: var(--pc); }
+    .pl-flag-p1{ --fc: var(--pl-p1); }
+    .pl-flag-p2{ --fc: var(--pl-p2); }
+    .pl-flag-p3{ --fc: var(--pl-p3); }
+    .pl-flag:is(.pl-flag-p1, .pl-flag-p2, .pl-flag-p3){
+        color: var(--fc);
+
+        &.on{
+            border-color: var(--fc);
+            background-color: color-mix(in srgb, var(--fc) 10%, transparent);
+        }
+    }
+}
+
+@media (prefers-color-scheme: dark){
+    .admin-todo.pl-colored{
+        --pl-p1: #FF7066;
+        --pl-p2: #FF9A14;
+        --pl-p3: #5297FF;
+    }
+}
+
+/* Phones only. */
+.pl-lists-btn, .pl-lists-scrim{
+    display: none;
+}
+
+@media only screen and (min-width:751px){
+    /* Edge to edge, like the Tangee page. */
+    .admin-main:has(> .admin-todo:not([hidden])){
+        padding: 0;
+        overflow: hidden;
+    }
+
+    .admin-todo{
+        height: 100%;
+    }
+
+    .pl-todo-layout{
+        display: grid;
+        grid-template-columns: 280px minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
+        height: 100%;
+    }
+
+    .pl-todo-side{
+        padding: 22px 8px 0;
+        border-right: 1px solid var(--admin-border);
+    }
+
+    .pl-todo-main{
+        overflow-y: auto;
+        padding: 22px 48px 96px;
+    }
+}
+
+@media only screen and (min-width:751px) and (max-width:1100px){
+    .pl-todo-layout{
+        grid-template-columns: 220px minmax(0, 1fr);
+    }
+
+    .pl-todo-main{
+        padding-left: 32px;
+        padding-right: 32px;
+    }
+}
+
+/* Phones: a "lists" button (named after the open list) opens the lists as a
+   drawer from the left, 75% of the screen wide and full height, over a dimmed
+   backdrop, like Tangee's saved chats. Picking a list, the backdrop or Escape
+   closes it. */
+@media (max-width: 750px){
+    .pl-lists-btn{
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 16px;
+        padding: 7px 12px;
+        border: 1px solid var(--admin-border);
+        border-radius: var(--admin-radius-sm);
+        background: var(--admin-bg);
+        color: var(--admin-text);
+        font-family: inter;
+        font-size: 13.5px;
+        cursor: pointer;
+
+        .material-symbols-rounded{
+            font-size: 18px;
+        }
+    }
+
+    .pl-todo-side{
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 120;
+        width: 75%;
+        padding: calc(env(safe-area-inset-top) + 20px) 8px env(safe-area-inset-bottom);
+        background: var(--admin-bg);
+        transform: translateX(-100%);
+        transition: transform 0.32s cubic-bezier(0.32, 0.72, 0, 1), box-shadow 0.32s ease;
+    }
+
+    .admin-todo.lists-open .pl-todo-side{
+        transform: none;
+        box-shadow: 8px 0 32px rgba(0, 0, 0, 0.18);
+    }
+
+    .pl-lists-scrim{
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 115;
+        background: rgba(0, 0, 0, 0.4);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.32s ease;
+    }
+
+    .admin-todo.lists-open .pl-lists-scrim{
+        opacity: 1;
+        pointer-events: auto;
+    }
+}
+
+@media (prefers-reduced-motion: reduce){
+    .pl-todo-side, .pl-lists-scrim{
+        transition: none !important;
+    }
+}
+
+.pl-view-title{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    .pl-mark{
+        font-size: 22px;
+        color: var(--admin-text);
+    }
+}
+
+.pl-view-tools{
+    display: flex;
+    gap: 8px;
 }
 
 .pl-add{
@@ -332,58 +723,159 @@ textarea.pl-input{
     }
 }
 
-/* Today / Tomorrow / date and Add sit at the end of the same line and fade
-   in only while adding (focus, text or a picked date). They keep their space
-   when hidden, so nothing below moves when the field is left. */
+/* Under the line: what the task will get (chips) and the tools (date, deadline,
+   priority, project, label) with Add task. They show only while adding
+   (focus, text or something set), so an idle list starts right under the line. */
+.pl-add-row{
+    flex-basis: 100%;
+}
+
 .pl-add-more{
-    flex: 0 1 auto;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    transition: opacity 0.15s ease, visibility 0s;
-
-    .pl-input{
-        width: auto;
-        min-height: 32px;
-        padding: 4px 8px;
-        font-size: 13px;
-
-        &[hidden]{
-            display: none;
-        }
-    }
+    flex: 1 1 100%;
+    display: grid;
+    gap: 10px;
+    padding-left: 34px;
 }
 
 .pl-add:not(:focus-within):not(.pl-add-dated):not(:has(.pl-add-row input:not(:placeholder-shown))) .pl-add-more{
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity 0.15s ease, visibility 0s 0.15s;
+    display: none;
 }
 
-.pl-add-btn{
-    margin-left: auto;
-    height: 32px;
-}
-
-.pl-quick{
+.pl-add-chips{
     display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+
+    &[hidden]{
+        display: none;
+    }
+}
+
+/* What quick add found, coloured like Todoist's. */
+.pl-qchip{
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 24px;
+    padding: 0 2px 0 8px;
+    border-radius: var(--admin-radius-xs);
+    background-color: color-mix(in srgb, currentColor 10%, transparent);
+    color: var(--admin-text);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.pl-qchip-x{
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: none;
+    border-radius: var(--admin-radius-xs);
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    opacity: 0.7;
+
+    .material-symbols-rounded{
+        font-size: 14px;
+    }
+
+    &:hover{
+        opacity: 1;
+    }
+}
+
+
+.pl-add-tools{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 6px;
 }
 
-.pl-chip{
-    height: 28px;
-    padding: 0 12px;
+/* Todoist's small outlined buttons. */
+.pl-tool{
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 30px;
+    padding: 0 8px;
     border: 1px solid var(--admin-border);
-    border-radius: var(--admin-radius-pill);
+    border-radius: var(--admin-radius-sm);
+    background: none;
+    color: var(--admin-muted);
+    font-family: inter;
+    font-size: 13px;
+    cursor: pointer;
+
+    .material-symbols-rounded{
+        font-size: 15px;
+        font-variation-settings: "FILL" 0, "wght" 300;
+    }
+
+    &:hover, &:focus-within{
+        background-color: var(--admin-surface);
+        color: var(--admin-text);
+    }
+
+    select{
+        max-width: 140px;
+        height: 28px;
+        padding: 0 18px 0 0;
+        border: none;
+        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%237D8187' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 2px center / 10px 7px;
+        -webkit-appearance: none;
+        appearance: none;
+        color: inherit;
+        font-family: inter;
+        font-size: 13px;
+        outline: none;
+        cursor: pointer;
+        color-scheme: light dark;
+    }
+}
+
+.pl-tool-time.pl-input{
+    width: auto;
+    min-height: 0;
+    height: 30px;
+    padding: 0 6px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
     background: none;
     color: var(--admin-text);
     font-family: inter;
-    font-size: 12px;
-    cursor: pointer;
+    font-size: 13px;
+    color-scheme: light dark;
 
-    &:hover{
-        background-color: var(--admin-surface);
+    &[hidden]{
+        display: none;
     }
+}
+
+/* The date input a Date / Deadline button opens: invisible, under the button. */
+.pl-picker{
+    position: relative;
+    display: inline-flex;
+}
+
+.pl-picker-input{
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.pl-add-btn{
+    height: 32px;
 }
 
 .pl-group{
@@ -431,9 +923,15 @@ textarea.pl-input{
         border-top: 1px solid var(--admin-border);
     }
 
-    &:hover .pl-row-del, .pl-row-del:focus-visible{
+    &:hover .pl-row-btn, .pl-row-btn:focus-visible{
         opacity: 1;
     }
+}
+
+.pl-row-tools{
+    flex: none;
+    display: flex;
+    gap: 2px;
 }
 
 .pl-check{
@@ -453,17 +951,31 @@ textarea.pl-input{
     }
 }
 
-.pl-row.done .pl-check, .pl-row.ticking .pl-check{
-    border-color: var(--admin-text);
-    background-color: var(--admin-text);
+/* Priorities 1–3: a darker circle, lightly filled; P1 the heaviest. */
+.pl-row:is(.pl-p1, .pl-p2, .pl-p3) .pl-check{
+    border-width: 1.5px;
+    border-color: var(--pc);
+    background-color: color-mix(in srgb, var(--pc) 8%, transparent);
+}
+
+.pl-row.pl-p1 .pl-check{
+    border-width: 2px;
+}
+
+.pl-prio{
+    color: var(--admin-text);
+}
+
+.pl-row.pl-p1{ --pc: var(--pl-p1); }
+.pl-row.pl-p2{ --pc: var(--pl-p2); }
+.pl-row.pl-p3{ --pc: var(--pl-p3); }
+
+.pl-row.done .pl-check{
+    border-color: var(--pc, var(--admin-text));
+    background-color: var(--pc, var(--admin-text));
     box-shadow: inset 0 0 0 3px var(--admin-bg);
 }
 
-.pl-row.unticking .pl-check{
-    border-color: var(--admin-tick-ring);
-    background: none;
-    box-shadow: none;
-}
 
 .pl-row-main{
     flex: 1;
@@ -486,8 +998,35 @@ textarea.pl-input{
     transition: color 0.2s ease;
 }
 
-.pl-row.done .pl-row-title, .pl-row.ticking .pl-row-title{
+.pl-row.done .pl-row-title{
     color: var(--admin-muted);
+}
+
+/* Ticked: a line draws across the text, left to right (across every line of
+   a long title), then the row folds away (leaveRow() in planner.js). */
+.pl-strike{
+    background: linear-gradient(currentColor, currentColor) no-repeat 0 55% / 0% 1px;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    transition: background-size 0.45s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.pl-row.done .pl-strike{
+    background-size: 100% 1px;
+}
+
+.pl-row.leaving{
+    overflow: hidden;
+    padding-top: 0;
+    padding-bottom: 0;
+    opacity: 0;
+    transition: height 0.3s ease, padding 0.3s ease, opacity 0.25s ease;
+}
+
+@media (prefers-reduced-motion: reduce){
+    .pl-strike, .pl-row.leaving{
+        transition: none;
+    }
 }
 
 .pl-row-notes{
@@ -507,24 +1046,35 @@ textarea.pl-input{
     margin-top: 6px;
 }
 
-.pl-due{
+.pl-due, .pl-label-chip, .pl-row-project{
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 3px;
     font-size: 12px;
     color: var(--admin-muted);
 
     .material-symbols-rounded{
-        font-size: 15px;
-    }
-
-    /* Due today or overdue: the text colour, not grey. */
-    &.today, &.overdue{
-        color: var(--admin-text);
+        font-size: 13px;
+        font-variation-settings: "FILL" 0, "wght" 300;
     }
 }
 
-.pl-row-del{
+/* Todoist's date colours. */
+.pl-tone-overdue{ color: var(--pl-overdue); }
+.pl-tone-today{ color: var(--pl-today); }
+.pl-tone-tomorrow{ color: var(--pl-tomorrow); }
+.pl-tone-week{ color: var(--pl-week); }
+.pl-due.pl-tone-later{ color: var(--admin-muted); }
+
+.pl-row-project{
+    margin-left: auto;
+
+    .pl-mark{
+        font-size: 14px;
+    }
+}
+
+.pl-row-btn{
     flex: none;
     width: 30px;
     height: 30px;
@@ -533,14 +1083,24 @@ textarea.pl-input{
     opacity: 0;
     transition: opacity 0.15s ease;
 
+    .material-symbols-rounded{
+        font-size: 18px;
+        font-variation-settings: "FILL" 0, "wght" 300;
+    }
+
     &:hover{
-        color: var(--admin-error);
+        background-color: var(--admin-surface);
+        color: var(--admin-text);
     }
 }
 
-/* Touch screens have no hover: keep delete visible. */
+.pl-row-del:hover{
+    color: var(--admin-error);
+}
+
+/* Touch screens have no hover: keep edit and delete visible. */
 @media (hover: none){
-    .pl-row-del{
+    .pl-row-btn{
         opacity: 1;
     }
 }
@@ -557,11 +1117,132 @@ textarea.pl-input{
     padding: 4px 0 6px 36px;
 }
 
+.pl-edit-when3{
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 
-/* ---- Calendar: month grid, with the chosen day (or the event form) beside it */
-.admin-calendar{
-    max-width: 1400px;
-    margin: 0 auto;
+/* Priority: four flags in their colours. */
+.pl-flags{
+    display: flex;
+    gap: 4px;
+}
+
+.pl-flag{
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    background: none;
+    color: var(--admin-muted);
+    font-family: inter;
+    font-size: 13px;
+    cursor: pointer;
+
+    .material-symbols-rounded{
+        font-size: 15px;
+        font-variation-settings: "FILL" 0, "wght" 300;
+    }
+
+    &.on{
+        border-color: var(--admin-text);
+        background-color: color-mix(in srgb, var(--admin-text) 8%, transparent);
+        color: var(--admin-text);
+        font-weight: 500;
+    }
+}
+
+.pl-label-pick{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.pl-label-toggle{
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 10px 0 8px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-xs);
+    background: none;
+    color: var(--admin-muted);
+    font-family: inter;
+    font-size: 13px;
+    cursor: pointer;
+
+    .material-symbols-rounded{
+        font-size: 14px;
+        font-variation-settings: "FILL" 0, "wght" 300;
+    }
+
+    &.on{
+        border-color: var(--admin-text);
+        background-color: color-mix(in srgb, var(--admin-text) 8%, transparent);
+        color: var(--admin-text);
+    }
+}
+
+.pl-label-new{
+    width: 120px;
+    height: 28px;
+    padding: 0 8px;
+    border: 1px dashed var(--admin-border);
+    border-radius: var(--admin-radius-xs);
+    background: none;
+    color: var(--admin-text);
+    font-family: inter;
+    font-size: 13px;
+    outline: none;
+
+    &:focus{
+        border-style: solid;
+        border-color: var(--admin-text);
+    }
+}
+
+/* Add / edit a project or label: just its name. */
+.pl-list-form{
+    display: grid;
+    gap: 16px;
+    max-width: 460px;
+
+    .admin-title{
+        margin: 0 0 4px;
+    }
+}
+
+
+/* ---- Calendar (restyled 2026-12-09, at the owner's request, to match the To-do and
+   Tangee pages): a full-height column beside the navigation (280px, a hairline on its
+   right), headed "Calendar", with "New event" and the chosen day or the event form; the
+   month fills the rest. Black and white: event kinds are thin outline icons, not colours;
+   today is a black (white in dark mode) circle, the chosen day a light grey; the grid is
+   hairlines only, with small corners. Phones: the month, then the day under it. */
+.pl-cal-layout{
+    min-height: 0;
+}
+
+.pl-cal-main{
+    min-width: 0;
+}
+
+.pl-cal-side{
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    box-sizing: border-box;
+}
+
+.pl-cal-side-list{
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-bottom: 64px;
 }
 
 .pl-cal-nav{
@@ -574,34 +1255,20 @@ textarea.pl-input{
     color: var(--admin-error);
 }
 
-.pl-cal-layout{
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 320px;
-    gap: 24px;
-    align-items: start;
-}
-
+/* The month: hairlines only, no box. */
 .pl-cal-grid{
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
     border-top: 1px solid var(--admin-border);
-    border-left: 1px solid var(--admin-border);
-    border-radius: var(--admin-radius-md);
-    overflow: hidden;
 }
 
 .pl-cal-wd{
-    padding: 8px 10px;
-    border-right: 1px solid var(--admin-border);
+    padding: 10px 10px 8px;
     border-bottom: 1px solid var(--admin-border);
     font-size: 12px;
     font-weight: 500;
     color: var(--admin-muted);
     text-align: right;
-}
-
-.pl-cal-grid > :nth-child(7){
-    border-top-right-radius: var(--admin-radius-md);
 }
 
 .pl-cal-day{
@@ -613,28 +1280,43 @@ textarea.pl-input{
     min-height: 112px;
     padding: 6px;
     border: none;
-    border-right: 1px solid var(--admin-border);
     border-bottom: 1px solid var(--admin-border);
+    border-radius: 0;
     background: none;
     color: var(--admin-text);
     font-family: inter;
     text-align: left;
     cursor: pointer;
 
-    &:hover{
-        background-color: color-mix(in srgb, var(--admin-text) 3%, transparent);
+    &:not(:nth-child(7n)){
+        border-right: 1px solid var(--admin-border);
     }
 
-    &.other{
-        background-color: color-mix(in srgb, var(--admin-surface) 60%, transparent);
+    /* Hover and the chosen day: a highlight inset in the cell with the page's 4px row
+       corners (like the navigation and list rows), not a hard-edged block. */
+    position: relative;
+    isolation: isolate;
 
-        .pl-cal-num{
-            color: var(--admin-muted);
-        }
+    &::before{
+        content: "";
+        position: absolute;
+        inset: 3px;
+        z-index: -1;
+        border-radius: var(--admin-radius-xs);
+        background-color: transparent;
+        transition: background-color 0.12s ease;
     }
 
-    &.selected{
-        box-shadow: inset 0 0 0 2px var(--admin-mark);
+    &:hover::before{
+        background-color: color-mix(in srgb, var(--admin-surface) 55%, transparent);
+    }
+
+    &.other .pl-cal-num{
+        color: color-mix(in srgb, var(--admin-muted) 70%, transparent);
+    }
+
+    &.selected::before{
+        background-color: var(--admin-surface);
     }
 
     &:focus-visible{
@@ -651,14 +1333,14 @@ textarea.pl-input{
     height: 26px;
     padding: 0 4px;
     box-sizing: border-box;
-    border-radius: var(--admin-radius-pill);
+    border-radius: 50%;
     font-size: 13px;
     font-weight: 500;
 }
 
 .pl-cal-day.today .pl-cal-num{
-    background-color: var(--admin-mark);
-    color: #FFFFFF;
+    background-color: var(--admin-accent);
+    color: var(--admin-on-accent);
 }
 
 .pl-cal-chips{
@@ -672,42 +1354,30 @@ textarea.pl-input{
     display: none;
 }
 
-/* Colours per kind: a tinted chip with the colour's text, and a solid dot. */
-.kind-visit{ --kind: rgb(0, 122, 255); }
-.kind-install{ --kind: #18794E; }
-.kind-meeting{ --kind: #8E4EC6; }
-.kind-delivery{ --kind: #C26B00; }
-.kind-other{ --kind: #7D8187; }
-
-@media (prefers-color-scheme: dark){
-    .kind-install{ --kind: #4CC38A; }
-    .kind-meeting{ --kind: #BF7AF0; }
-    .kind-delivery{ --kind: #F5A524; }
-    .kind-other{ --kind: #A1A1A6; }
-}
-
+/* An event in the month: blue (the admin page's --admin-mark), small corners;
+   timed events tinted, all-day events solid blue with white text. */
 .pl-cal-chip{
     display: flex;
     gap: 4px;
     min-width: 0;
     padding: 2px 6px;
     border-radius: var(--admin-radius-xs);
-    background-color: color-mix(in srgb, var(--kind) 14%, transparent);
+    background-color: var(--admin-mark-tint);
     color: var(--admin-text);
     font-size: 12px;
     line-height: 1.35;
     white-space: nowrap;
 
     &.allday{
-        background-color: var(--kind);
+        background-color: var(--admin-mark);
         color: #FFFFFF;
+        font-weight: 500;
     }
 }
 
 .pl-cal-chip-time{
     flex: none;
-    color: var(--kind);
-    font-weight: 500;
+    color: var(--admin-mark);
 }
 
 .pl-cal-chip-title{
@@ -721,121 +1391,182 @@ textarea.pl-input{
     color: var(--admin-muted);
 }
 
-/* The day (or the event form) beside the grid. */
-.pl-cal-side{
-    position: sticky;
-    top: 0;
-    padding: 18px;
-    border: 1px solid var(--admin-border);
-    border-radius: var(--admin-radius-md);
+/* The chosen day, in the column: flat rows with hairlines between, like To-do. */
+.pl-day{
+    padding: 0 4px;
 }
 
 .pl-day-title{
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: 0 0 12px;
-    font-size: 17px;
+    margin: 24px 8px 16px;
+    font-size: 15px;
     font-weight: 600;
 }
 
 .pl-day-today{
-    padding: 2px 8px;
-    border-radius: var(--admin-radius-pill);
-    background-color: var(--admin-mark-tint);
-    color: var(--admin-mark);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 500;
+    color: var(--admin-muted);
+}
+
+.pl-cal-side .pl-empty{
+    margin: 8px 8px;
 }
 
 .pl-events{
-    display: grid;
-    gap: 10px;
-    margin: 0 0 14px;
+    margin: 0;
     padding: 0;
     list-style: none;
 }
 
 .pl-event{
-    padding: 10px 12px 10px 14px;
-    border-radius: var(--admin-radius-sm);
-    background-color: var(--admin-surface);
-    box-shadow: inset 3px 0 0 var(--kind);
-}
-
-.pl-event-when{
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--kind);
-}
-
-.pl-event-title{
-    margin-top: 2px;
-    font-size: 15px;
-    font-weight: 500;
-    overflow-wrap: anywhere;
-}
-
-.pl-event-loc{
     display: flex;
-    align-items: flex-start;
-    gap: 4px;
-    margin-top: 4px;
-    font-size: 13px;
-    color: var(--admin-muted);
+    gap: 10px;
+    padding: 18px 8px;
+    border-bottom: 1px solid var(--admin-border);
 
-    .material-symbols-rounded{
-        font-size: 16px;
+    &:last-child{
+        border-bottom: none;
     }
 }
 
-.pl-kind{
-    background-color: color-mix(in srgb, var(--kind) 14%, transparent);
-    color: var(--kind);
+.pl-event-body{
+    flex: 1;
+    min-width: 0;
 }
 
-.pl-event-foot{
+.pl-event-title{
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.pl-event-when{
+    margin-top: 4px;
+    font-size: 12.5px;
+    color: var(--admin-muted);
+}
+
+.pl-event-loc{
+    margin-top: 14px;
+    font-size: 13px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.pl-event-label{
+    display: block;
+    margin-bottom: 3px;
+    font-size: 11.5px;
+    color: var(--admin-muted);
+}
+
+/* The Tangee tag sits on its own line under "added by …", not jammed against it. */
+.pl-event-by .pl-tag-tangee{
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
+    width: fit-content;
     margin-top: 8px;
 }
 
+/* Notes get their own block, clear of the address above. */
+.pl-event-body .pl-row-notes{
+    margin-top: 12px;
+}
+
+.pl-event-addr:link, .pl-event-addr:visited{
+    color: var(--admin-text, inherit);
+    text-decoration: underline !important;
+    text-decoration-color: var(--admin-border);
+    text-underline-offset: 3px;
+}
+
+.pl-event-addr:hover{
+    text-decoration-color: currentColor;
+}
+
 .pl-event-by{
-    font-size: 11px;
+    margin-top: 14px;
+    font-size: 11.5px;
+    line-height: 1.5;
     color: var(--admin-muted);
     overflow-wrap: anywhere;
 }
 
 .pl-event-tools{
     display: flex;
-    gap: 12px;
+    gap: 18px;
+    margin-top: 14px;
+
+    .pl-link{
+        font-size: 12.5px;
+        color: var(--admin-text);
+    }
+
+    .pl-link.pl-danger{
+        color: var(--admin-error);
+    }
 }
 
-.pl-day-add{
-    width: 100%;
-    justify-content: center;
-}
-
+/* Adding or changing an event, in the column. */
 .pl-event-form{
     display: grid;
     gap: 12px;
+    padding: 0 8px;
 
     .pl-day-title{
-        margin-bottom: 0;
+        margin: 24px 0 16px;
     }
 }
 
-/* Narrower desktops: the day goes under the grid. */
-@media only screen and (min-width:751px) and (max-width:1180px){
+/* One field per row in the column (side by side, dates and times got cut off). */
+.pl-cal-side .pl-edit-when{
+    grid-template-columns: minmax(0, 1fr) !important;
+}
+
+.pl-new-event{
+    display: none !important;
+}
+
+@media only screen and (min-width:751px){
+    /* Edge to edge, like the To-do and Tangee pages. */
+    .admin-main:has(> .admin-calendar:not([hidden])){
+        padding: 0;
+        overflow: hidden;
+    }
+
+    .admin-calendar{
+        height: 100%;
+    }
+
     .pl-cal-layout{
-        grid-template-columns: minmax(0, 1fr);
+        display: grid;
+        grid-template-columns: 280px minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
+        height: 100%;
     }
 
     .pl-cal-side{
-        position: static;
+        padding: 22px 8px 0;
+        border-right: 1px solid var(--admin-border);
+    }
+
+    .pl-cal-main{
+        overflow-y: auto;
+        padding: 22px 40px 64px;
+    }
+}
+
+@media only screen and (min-width:751px) and (max-width:1100px){
+    .pl-cal-layout{
+        grid-template-columns: 240px minmax(0, 1fr);
+    }
+
+    .pl-cal-main{
+        padding-left: 24px;
+        padding-right: 24px;
     }
 
     .pl-cal-day{
@@ -854,16 +1585,38 @@ textarea.pl-input{
     }
 
     .pl-add-more{
-        flex: 1 1 100%;
-        flex-wrap: wrap;
-        padding-left: 34px;
-        opacity: 1 !important;
-        visibility: visible !important;
+        display: grid !important;
+        padding-left: 0;
+    }
+
+    .pl-edit-when3{
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .pl-cal-layout{
-        grid-template-columns: minmax(0, 1fr);
-        gap: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .pl-cal-main{
+        order: 1;
+    }
+
+    .pl-cal-side{
+        order: 2;
+
+        .pl-side-top, .pl-cal-new{
+            display: none;
+        }
+    }
+
+    .pl-cal-side-list{
+        padding-bottom: 0;
+    }
+
+    .pl-new-event{
+        display: inline-flex !important;
     }
 
     .pl-cal-nav{
@@ -903,12 +1656,15 @@ textarea.pl-input{
         width: 5px;
         height: 5px;
         border-radius: 50%;
-        background-color: var(--kind);
+        background-color: var(--admin-mark);
     }
 
-    .pl-cal-side{
-        position: static;
-        padding: 14px;
+    .pl-day, .pl-event-form{
+        padding: 0;
+    }
+
+    .pl-day-title{
+        margin-left: 0;
     }
 }
 

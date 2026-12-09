@@ -1402,6 +1402,38 @@ body.menu-open{
     .mobile .dropdown .menu-links .menu-product-link { color: #ADADAD; }
 }
 
+
+/* Power Ocean 2: coming soon, so its card and phone menu row show
+   "Coming soon" in grey instead of Learn and the action link. Mid grey
+   reads in light and dark mode. */
+.mega-product-links .mega-product-soon {
+    font-family: inter;
+    font-size: 12px;
+    font-weight: 400;
+    color: #8A8A8A;
+}
+.mega-product-coming .mega-product-main { cursor: default; }
+.mobile .dropdown .menu-links .menu-product-soon {
+    font-size: 14px;
+    color: #8A8A8A;
+}
+/* With four cards (the Power Ocean 2 makes four again), narrower desktops tighten the
+   gaps and cards so all four stay on one row beside the data sheets column. */
+@media (min-width: 751px) and (max-width: 1440px) {
+    .desktop .nav-bar .mega-panel .mega-content-products .mega-products {
+        column-gap: 24px;
+        max-width: 832px;
+        padding-right: 40px;
+    }
+}
+@media (min-width: 751px) and (max-width: 1240px) {
+    .desktop .nav-bar .mega-panel .mega-content-products .mega-products {
+        column-gap: 16px;
+        max-width: 688px;
+    }
+    .desktop .nav-bar .mega-panel .mega-content-products .mega-product { width: 160px; }
+}
+
 /* Site-wide: no bold anywhere, semi-bold (600) at most. Headings, <strong>,
    <b> and table headers are bold by default in browsers; this makes them
    semi-bold without overriding any weight a rule sets (zero specificity). */

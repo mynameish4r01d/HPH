@@ -1,10 +1,13 @@
 /* ===== Tangee's to-do list and calendar tools =====
    Used by functions/tangee.js. Unlike the connector's tools (mcp.js), these write.
 
-   - To-do list: personal. todos/{email}/items/{id}
-       { title, notes, due ("YYYY-MM-DD" or ""), time ("HH:MM" or ""), done, doneAt,
-         viaTangee, createdAt, updatedAt }
-     Tangee only ever touches the signed-in person's own list.
+   - To-do list: personal, organised like Todoist. todos/{email}/items/{id}
+       { title, notes, due ("YYYY-MM-DD" or ""), time ("HH:MM" or ""), deadline
+         ("YYYY-MM-DD" or ""), priority (1–4, 1 = most urgent), project (a project
+         id, "" = Inbox), labels (names), done, doneAt, viaTangee, createdAt, updatedAt }
+     and todos/{email}/projects|labels/{id} { name, color, order, createdAt, updatedAt }.
+     Tangee only ever touches the signed-in person's own list. He names projects
+     and labels by name; labels he uses that don't exist yet are created.
    - Calendar: shared by the team. calendarEvents/{id}
        { title, kind, date, endDate, start, end, location, notes, visitId, viaTangee,
          createdAt, createdBy, updatedAt, updatedBy }
@@ -23,6 +26,10 @@ const { betaTool } = require("@anthropic-ai/sdk/helpers/beta/json-schema");
 
 const KINDS = ["visit", "install", "meeting", "delivery", "other"];
 const KIND_NAMES = { visit: "Site visit", install: "Installation", meeting: "Meeting", delivery: "Delivery", other: "Other" };
+// Todoist's colours, as in TODO_COLORS in admin/planner.js and isValidTodoList in the rules.
+const COLORS = ["berry_red", "red", "orange", "yellow", "olive_green", "lime_green", "green", "mint_green", "teal", "sky_blue",
+  "light_blue", "blue", "grape", "violet", "lavender", "magenta", "salmon", "charcoal", "grey", "taupe"];
+const MAX_LABELS = 10;
 const DELETE_TOOLS = ["delete_todos", "delete_events"];
 const MAX_ADD = 20;
 const PENDING_MS = 60 * 60 * 1000;   // a "Delete …?" question can be answered for an hour
@@ -32,7 +39,18 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const db = () => admin.firestore();
 const now = () => admin.firestore.FieldValue.serverTimestamp();
 const todos = (email) => db().collection("todos").doc(email).collection("items");
+const projectsOf = (email) => db().collection("todos").doc(email).collection("projects");
+const labelsOf = (email) => db().collection("todos").doc(email).collection("labels");
 const events = () => db().collection("calendarEvents");
+
+// The person's projects and labels: { projects: [{ id, name, color, order }], labels: [...] }.
+async function todoMeta(email) {
+  const [p, l] = await Promise.all([projectsOf(email).get(), labelsOf(email).get()]);
+  const rows = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => (a.order || 0) - (b.order || 0) || a.name.localeCompare(b.name));
+  return { projects: rows(p), labels: rows(l) };
+}
+const sameName = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
 function isDate(v) {
   if (!DATE.test(v)) return false;
@@ -59,9 +77,15 @@ const json = (v) => JSON.stringify(v);
 // The person's level on the Calendar page: 0 off, 1 view, 2 edit, 3 edit + delete.
 const calendarLevel = (person) => (person.owner ? 3 : ["view", "edit", "delete"].indexOf(person.levels.calendar) + 1);
 
-function todoOut(d) {
+function todoOut(d, meta) {
   const t = d.data();
-  return { id: d.id, title: t.title, notes: t.notes || "", due: t.due || "", time: t.time || "", done: !!t.done };
+  const project = meta.projects.find((p) => p.id === t.project);
+  const priority = t.priority >= 1 && t.priority <= 4 ? t.priority : 4;
+  return {
+    id: d.id, title: t.title, notes: t.notes || "", project: project ? project.name : "Inbox",
+    priority: `p${priority}`, due: t.due || "", time: t.time || "", deadline: t.deadline || "",
+    labels: Array.isArray(t.labels) ? t.labels : [], done: !!t.done,
+  };
 }
 function eventOut(d) {
   const e = d.data();
@@ -75,7 +99,8 @@ function eventOut(d) {
 }
 
 // The fields of a to-do from Tangee's input (only those given, for updates).
-function todoFields(input, partial) {
+// Labels not in meta.labels are added to `newLabels` (to be created).
+function todoFields(input, partial, meta, newLabels) {
   const out = {};
   if (!partial || "title" in input) {
     out.title = text(input.title, 200);
@@ -90,7 +115,48 @@ function todoFields(input, partial) {
     out.time = input.time ? String(input.time) : "";
     if (out.time && !TIME.test(out.time)) fail("time must be 24-hour HH:MM, or empty.");
   }
+  if ("deadline" in input) {
+    out.deadline = input.deadline ? String(input.deadline) : "";
+    if (out.deadline && !isDate(out.deadline)) fail("deadline must be a date like 2026-12-31, or empty.");
+  }
+  if ("priority" in input && input.priority != null) {
+    const n = Number(input.priority);
+    if (!Number.isInteger(n) || n < 1 || n > 4) fail("priority must be 1 (most urgent), 2, 3 or 4 (none).");
+    out.priority = n;
+  }
+  if ("project" in input) {
+    const name = text(String(input.project || "").replace(/^#/, ""), 60);
+    if (!name || sameName(name, "Inbox")) out.project = "";
+    else {
+      const project = meta.projects.find((p) => sameName(p.name, name));
+      if (!project) {
+        fail(`There's no project called "${name}". Their projects: ${meta.projects.map((p) => p.name).join(", ") || "none yet"}. Use add_todo_project first if they want a new one.`);
+      }
+      out.project = project.id;
+    }
+  }
+  if ("labels" in input) {
+    const list = Array.isArray(input.labels) ? input.labels : [];
+    const names = [];
+    for (const raw of list) {
+      const name = text(String(raw || "").replace(/^@/, ""), 40).replace(/\s/g, "_");
+      if (!name || names.some((n) => sameName(n, name))) continue;
+      const saved = meta.labels.find((l) => sameName(l.name, name));
+      if (!saved && !newLabels.some((n) => sameName(n, name))) newLabels.push(name);
+      names.push(saved ? saved.name : name);
+    }
+    if (names.length > MAX_LABELS) fail(`At most ${MAX_LABELS} labels on one to-do.`);
+    out.labels = names;
+  }
   return out;
+}
+
+// Creates the labels Tangee used that didn't exist yet, in the batch (charcoal, like Todoist's default).
+function createLabels(batch, email, meta, names) {
+  let order = meta.labels.reduce((m, l) => Math.max(m, l.order || 0), 0) + 1;
+  for (const name of names) {
+    batch.set(labelsOf(email).doc(), { name, color: "charcoal", order: order++, createdAt: now(), updatedAt: now() });
+  }
 }
 
 // An event from Tangee's input, merged over the saved one for updates.
@@ -123,8 +189,12 @@ function eventFields(input, saved) {
 const TODO_PROPS = {
   title: { type: "string", description: "What to do, short." },
   notes: { type: "string", description: "Optional details." },
-  due: { type: "string", description: "Optional due date, YYYY-MM-DD (Manila). Empty for none." },
+  due: { type: "string", description: "Optional due date (when to do it), YYYY-MM-DD (Manila). Empty for none." },
   time: { type: "string", description: "Optional time, 24-hour HH:MM. Only with a due date." },
+  deadline: { type: "string", description: "Optional deadline (when it must be finished by, separate from the due date), YYYY-MM-DD. Empty for none." },
+  priority: { type: "integer", enum: [1, 2, 3, 4], description: "1 = P1 urgent (red), 2 = P2 high (orange), 3 = P3 medium (blue), 4 = none (default)." },
+  project: { type: "string", description: "Project name (one of theirs, from list_todos), or \"Inbox\" (the default)." },
+  labels: { type: "array", items: { type: "string" }, description: `Optional label names (up to ${MAX_LABELS}); new ones are created. Replaces the to-do's labels.` },
 };
 const EVENT_PROPS = {
   title: { type: "string", description: "Short name, e.g. \"Site visit: Maria Santos\"." },
@@ -156,22 +226,33 @@ function plannerTools(person, state) {
   const list = [
     tool({
       name: "list_todos",
-      description: "The staff member's own to-do list (it's personal: only they see it). Returns ids for update_todo / delete_todos.",
+      description: "The staff member's own to-do list (it's personal: only they see it), organised like Todoist: an Inbox, projects, labels, priorities p1–p4, due dates and deadlines. Also returns their projects and labels. Returns ids for update_todo / delete_todos.",
       inputSchema: {
         type: "object",
         properties: {
           show: { type: "string", enum: ["open", "done", "all"], description: "Default open." },
           search: { type: "string", description: "Optional words to look for in the title or notes." },
+          project: { type: "string", description: "Optional: only this project (name, or \"Inbox\")." },
+          label: { type: "string", description: "Optional: only to-dos with this label." },
+          priority: { type: "integer", enum: [1, 2, 3, 4], description: "Optional: only this priority." },
         },
       },
-    }, async ({ show = "open", search }) => {
-      const snap = await todos(email).limit(500).get();
+    }, async ({ show = "open", search, project, label, priority }) => {
+      const [snap, meta] = await Promise.all([todos(email).limit(500).get(), todoMeta(email)]);
       const words = text(search, 100).toLowerCase();
-      const items = snap.docs.map(todoOut)
+      const items = snap.docs.map((d) => todoOut(d, meta))
         .filter((t) => show === "all" || (show === "done" ? t.done : !t.done))
         .filter((t) => !words || `${t.title} ${t.notes}`.toLowerCase().includes(words))
-        .sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || (a.time || "99").localeCompare(b.time || "99"));
-      return json({ today: manilaToday(), count: items.length, todos: items.slice(0, 100) });
+        .filter((t) => !project || sameName(t.project, String(project).replace(/^#/, "")))
+        .filter((t) => !label || t.labels.some((n) => sameName(n, String(label).replace(/^@/, ""))))
+        .filter((t) => !priority || t.priority === `p${priority}`)
+        .sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.priority.localeCompare(b.priority)
+          || (a.time || "99").localeCompare(b.time || "99"));
+      return json({
+        today: manilaToday(), count: items.length, todos: items.slice(0, 100),
+        projects: ["Inbox", ...meta.projects.map((p) => `${p.name} (${p.color})`)],
+        labels: meta.labels.map((l) => `${l.name} (${l.color})`),
+      });
     }),
     tool({
       name: "add_todos",
@@ -184,8 +265,14 @@ function plannerTools(person, state) {
     }, async ({ items }) => {
       if (!Array.isArray(items) || !items.length) fail("Give at least one to-do.");
       if (items.length > MAX_ADD) fail(`At most ${MAX_ADD} at a time.`);
-      const rows = items.map((i) => ({ title: "", notes: "", due: "", time: "", ...todoFields(i || {}, false) }));
+      const meta = await todoMeta(email);
+      const fresh = [];
+      const rows = items.map((i) => ({
+        title: "", notes: "", due: "", time: "", deadline: "", priority: 4, project: "", labels: [],
+        ...todoFields(i || {}, false, meta, fresh),
+      }));
       const batch = db().batch();
+      createLabels(batch, email, meta, fresh);
       const added = rows.map((row) => {
         const ref = todos(email).doc();
         batch.set(ref, { ...row, time: row.due ? row.time : "", done: false, doneAt: null, viaTangee: true, createdAt: now(), updatedAt: now() });
@@ -197,7 +284,7 @@ function plannerTools(person, state) {
     }),
     tool({
       name: "update_todo",
-      description: "Change one of the staff member's to-dos: its title, notes, due date or time, or mark it done / not done.",
+      description: "Change one of the staff member's to-dos: its title, notes, due date or time, deadline, priority, project or labels, or mark it done / not done. Only the fields given change.",
       inputSchema: {
         type: "object",
         properties: { id: { type: "string" }, ...TODO_PROPS, done: { type: "boolean" } },
@@ -207,16 +294,43 @@ function plannerTools(person, state) {
       const ref = todos(email).doc(text(input.id, 100) || "-");
       const snap = await ref.get();
       if (!snap.exists) fail("That to-do isn't on their list. Use list_todos for the ids.");
-      const change = todoFields(input, true);
+      const meta = await todoMeta(email);
+      const fresh = [];
+      const change = todoFields(input, true, meta, fresh);
       if (typeof input.done === "boolean") {
         change.done = input.done;
         change.doneAt = input.done ? now() : null;
       }
       const due = "due" in change ? change.due : snap.get("due");
       if (!due) change.time = "";
-      await ref.update({ ...change, updatedAt: now() });
+      const batch = db().batch();
+      createLabels(batch, email, meta, fresh);
+      batch.update(ref, { ...change, updatedAt: now() });
+      await batch.commit();
       state.changed.add("todo");
-      return json({ updated: todoOut(await ref.get()) });
+      return json({ updated: todoOut(await ref.get(), await todoMeta(email)) });
+    }),
+    tool({
+      name: "add_todo_project",
+      description: "Add a project to the staff member's to-do list (like a Todoist project), with a colour. Only when they ask for a new project.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "Project name, short." },
+          color: { type: "string", enum: COLORS, description: "Todoist colour. Default charcoal." },
+        },
+        required: ["name"],
+      },
+    }, async ({ name, color }) => {
+      const value = text(String(name || "").replace(/^#/, ""), 60);
+      if (!value) fail("A project needs a name.");
+      if (sameName(value, "Inbox")) fail("The Inbox is already there.");
+      const meta = await todoMeta(email);
+      if (meta.projects.some((p) => sameName(p.name, value))) fail(`They already have a project called "${value}".`);
+      const order = meta.projects.reduce((m, p) => Math.max(m, p.order || 0), 0) + 1;
+      await projectsOf(email).doc().set({ name: value, color: COLORS.includes(color) ? color : "charcoal", order, createdAt: now(), updatedAt: now() });
+      state.changed.add("todo");
+      return json({ added: { project: value, color: COLORS.includes(color) ? color : "charcoal" } });
     }),
     tool({
       name: "delete_todos",

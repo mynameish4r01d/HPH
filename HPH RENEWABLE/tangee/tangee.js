@@ -51,6 +51,7 @@
     trash: icon("delete"),
     retry: icon("refresh"),
     mic: icon("mic"),
+    listen: icon("volume_up"),
     stop: icon("stop"),
     stopSquare: icon("stop"),
     more: icon("more_horiz"),
@@ -145,7 +146,28 @@
   }
 
   // Drafts (emails, messages) come as ```draft blocks and show as boxes to edit and copy.
-  var DRAFT = /```\w*\n([\s\S]*?)(?:\n?```|$)/;
+  // Every fenced block, with its kind: split() gives text, kind, body, text, kind, body… text.
+  var BLOCK = /```(\w*)[ \t]*\n([\s\S]*?)(?:\n?```|$)/;
+  // Records come as ```record blocks, one "type id" per line ("visit abc123"), and
+  // show as cards drawn by the admin page (cfg.renderRecord: window.tangeeRecord in
+  // admin.js) from the record as it has it loaded, so they always match the page.
+  var RECORD = /```record[ \t]*\n([\s\S]*?)(?:\n?```|$)/;
+  var MAX_CARDS = 6;
+  function recordCards(body) {
+    var box = el("div", "tg-records"), n = 0;
+    body.split("\n").forEach(function (line) {
+      var m = line.match(/^\s*([a-z]+)\s+#?([A-Za-z0-9_-]+)\s*$/i);
+      if (!m || n >= MAX_CARDS) return;
+      n++;
+      var card = cfg.renderRecord ? cfg.renderRecord(m[1].toLowerCase(), m[2]) : null;
+      if (card) { box.appendChild(card); return; }
+      var ready = !cfg.recordsReady || cfg.recordsReady();
+      box.appendChild(el("div", ready ? "tg-record-missing" : "tg-record-missing tg-record-wait",
+        esc(ready ? "Couldn\u2019t show this record. It may have been deleted, or your account can\u2019t open its page." : "Loading the record\u2026")));
+    });
+    return box;
+  }
+  function noRecords(text) { return text.replace(new RegExp(RECORD.source, "g"), "").replace(/\n{3,}/g, "\n\n").trim(); }
   function copy(b, text) {
     if (!navigator.clipboard) return;
     navigator.clipboard.writeText(text).then(function () { b.innerHTML = ICON.check + "<span>Copied</span>"; setTimeout(function () { b.innerHTML = ICON.copy + "<span>Copy</span>"; }, 1500); });
@@ -188,7 +210,7 @@
   // and EYE_AT places each eye on the body (a 3 × 4 matrix, rows). Each frame the model is tipped (pitch:
   // toward you to look down, away to look up), then turned (yaw), as Blender's XYZ rotation does, and seen
   // through the render's camera (85 mm lens on a 36 mm sensor, 8.2 m in front, 1.02 m up) in the PNG's
-  // 512 × 512 box, so at rest he matches tangee-avatar.png to a pixel or two. The body is drawn as the
+  // 512 × 512 box, so at rest he matches element1.png (the rendered PNG) to a pixel or two. The body is drawn as the
   // outline around all its points (the cone is convex, so that's its exact silhouette), and the eyes slide
   // over the surface toward where he's looking, as in the render's idle loop. He blinks, breathes and looks
   // around on his own when the pointer is still; with reduced motion he only turns to follow the pointer.
@@ -398,7 +420,9 @@
   var views = [], busy = false, failed = null;
   // While he works: what he's doing ("Looking up visit requests…"), and how to stop him.
   var step = "", stopper = null;
-  function renderAll() { views.forEach(function (v) { v.render(); }); }
+  function renderAll() { views.forEach(function (v) { v.render(); }); if (typeof markSpeaking === "function") markSpeaking(); }
+  // The admin page's lists have loaded: redraw any record card that was waiting for them.
+  document.addEventListener("tangee:records", function () { if (document.querySelector(".tg-record-wait")) renderAll(); });
 
   // A chat question, streamed: the server sends { step } lines while Tangee works, then
   // { result } or { error, status }. onStep gets each step's words; `signal` stops it.
@@ -512,8 +536,174 @@
     return b;
   }
 
-  function ask(text, files) {
+  // ---- Tangee's voice (ElevenLabs, the "speak" action in functions/tangee.js) ----
+  // A reply to a message spoken with the mic is read aloud (if Voice replies is on in
+  // Settings), and every reply has Listen. One shared <audio> is unlocked during a tap
+  // (unlockVoice), because Safari and iPhones only play sound started by one.
+  var VOICE_KEY = "tangee-voice-replies";
+  function voiceReplies() { try { return localStorage.getItem(VOICE_KEY) !== "off"; } catch (e) { return true; } }
+  var player = new Audio(), unlocked = false, speaking = null;   // speaking: { content, playing, out }
+  // ElevenLabs' free voice samples (Settings) come from their site, and a cross-site sound sent
+  // through the loudness meter below plays silent, so they get a player of their own.
+  var samplePlayer = new Audio();
+  var spokenUrls = {};   // reply text -> promise of an audio URL, so a replay isn't paid for twice
+  var SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
+  function unlockVoice() {
+    if (talkCtx && talkCtx.state !== "running") talkCtx.resume().catch(function () {});
+    if (unlocked) return; unlocked = true;
+    meterVoice();
+    [player, samplePlayer].forEach(function (a) { a.src = SILENCE; var p = a.play(); if (p) p.catch(function () {}); });
+  }
+
+  // ---- Tangee bounces with his voice ----
+  // The reply's audio goes through a loudness meter (Web Audio), and each frame while he talks
+  // his picture at the top of the chat rises and squashes a little with how loud he is
+  // (--tg-talk, 0 to 1, on the panel; the movement itself is in tangee.css). Loud syllables
+  // lift him, pauses let him settle. Made during a tap (unlockVoice), which iPhones need.
+  var talkCtx = null, talkMeter = null, talkData = null, talkFrame = 0, talkLevel = 0, talkPeak = 0.08;
+  function meterVoice() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (talkCtx || !AC) return;
+    try {
+      talkCtx = new AC();
+      var src = talkCtx.createMediaElementSource(player);
+      talkMeter = talkCtx.createAnalyser(); talkMeter.fftSize = 1024; talkMeter.smoothingTimeConstant = 0;
+      src.connect(talkMeter); talkMeter.connect(talkCtx.destination);
+      talkData = new Float32Array(talkMeter.fftSize);
+      talkCtx.resume().catch(function () {});
+    } catch (e) { talkCtx = talkMeter = null; }   // no meter: he keeps a gentle steady bob instead
+  }
+  function talkTick() {
+    talkFrame = 0;
+    var on = document.querySelector(".tg-panel.tg-speaking");
+    if (!on || !talkMeter) { setTalk(0); talkLevel = 0; return; }
+    talkMeter.getFloatTimeDomainData(talkData);
+    var sum = 0; for (var i = 0; i < talkData.length; i++) sum += talkData[i] * talkData[i];
+    var rms = Math.sqrt(sum / talkData.length);
+    talkPeak = Math.max(rms, talkPeak * 0.997, 0.03);               // follows how loud this voice is
+    var target = Math.max(0, Math.min(1, (rms / talkPeak - 0.25) / 0.75));
+    talkLevel += (target - talkLevel) * (target > talkLevel ? 0.55 : 0.18);   // quick to rise, softer to settle
+    setTalk(talkLevel);
+    talkFrame = requestAnimationFrame(talkTick);
+  }
+  function setTalk(v) { document.querySelectorAll(".tg-panel").forEach(function (p) { p.style.setProperty("--tg-talk", v.toFixed(3)); }); }
+  function startTalk() {
+    if (talkFrame || !talkMeter || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+    talkFrame = requestAnimationFrame(talkTick);
+  }
+  // One request to the "speak" action: the whole text (a try-out) or one part of a reply.
+  // Resolves to { url, parts } (url null when there's nothing to say).
+  function fetchSpeech(content, settings, part) {
+    var body = { action: "speak", text: content };
+    if (settings) body.settings = settings;
+    if (part != null) body.part = part;
+    return Promise.resolve(cfg.getToken ? cfg.getToken() : null).then(function (token) {
+      var headers = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = "Bearer " + token;
+      return fetch(cfg.endpoint, { method: "POST", headers: headers, body: JSON.stringify(body) });
+    }).then(function (r) {
+      if (r.status === 204) return { url: null, parts: 0 };
+      if (!r.ok) throw new Error(r.status);
+      var parts = parseInt(r.headers.get("X-Speech-Parts"), 10) || 1;
+      return r.blob().then(function (b) { return { url: URL.createObjectURL(b), parts: parts }; });
+    });
+  }
+  // A reply is spoken in parts (functions/tangee.js splits it): the first is asked for at once
+  // and plays as soon as it arrives, while the rest are made meanwhile. Resolves to a list of
+  // promises of audio URLs, in order. Kept per reply, so Listen again doesn't pay twice.
+  function speechList(content) {
+    if (!spokenUrls[content]) {
+      spokenUrls[content] = fetchSpeech(content, null, 0).then(function (first) {
+        if (!first.url) return [];
+        var list = [Promise.resolve(first.url)];
+        for (var k = 1; k < first.parts; k++) list.push(fetchSpeech(content, null, k).then(function (x) { return x.url; }));
+        list.forEach(function (p) { p.catch(function () {}); });
+        return list;
+      });
+      spokenUrls[content].catch(function () { delete spokenUrls[content]; });
+    }
+    return spokenUrls[content];
+  }
+  // A try-out of unsaved settings, kept per combination so going back to one doesn't pay again.
+  function trySpeech(text, st) {
+    var key = "try|" + text + "|" + [st.voiceId, st.model, st.stability, st.similarity, st.style, st.speed].join("|");
+    if (!spokenUrls[key]) {
+      spokenUrls[key] = fetchSpeech(text, { voiceId: st.voiceId, voiceName: st.voiceName, model: st.model, stability: st.stability, similarity: st.similarity, style: st.style, speed: st.speed })
+        .then(function (x) { return x.url ? [Promise.resolve(x.url)] : []; });
+      spokenUrls[key].catch(function () { delete spokenUrls[key]; });
+    }
+    return spokenUrls[key];
+  }
+  // The voice changed (Settings): replies are spoken afresh in the new one.
+  function forgetSpeech() {
+    Object.keys(spokenUrls).forEach(function (k) {
+      spokenUrls[k].then(function (list) {
+        list.forEach(function (p) { p.then(function (u) { if (u) URL.revokeObjectURL(u); }, function () {}); });
+      }, function () {});
+    });
+    spokenUrls = {};
+  }
+  function markSpeaking() {
+    // While a reply is being spoken, Tangee's picture drops down at the top of the chat and
+    // bobs as he talks (.tg-speaking in tangee.css). Not for Settings' samples and try-outs.
+    var talking = !!speaking && speaking.playing && !/^voice-/.test(speaking.content);
+    // Only in a chat long enough to scroll; in a short one it would cover the first messages.
+    document.querySelectorAll(".tg-panel").forEach(function (p) {
+      var b = p.querySelector(".tg-body");
+      p.classList.toggle("tg-speaking", talking && !!b && b.scrollHeight > b.clientHeight + 24);
+      p.classList.toggle("tg-metered", !!talkMeter);
+    });
+    if (talking) startTalk();
+    document.querySelectorAll(".tg-listen").forEach(function (b) {
+      var on = !!speaking && speaking.content === b._content;
+      b.classList.toggle("on", on);
+      b.innerHTML = (on ? ICON.stopSquare : b._icon || ICON.listen) + "<span>" + (on ? (speaking.playing ? "Stop" : "Loading…") : b._label || "Listen") + "</span>";
+      b.setAttribute("aria-pressed", String(on));
+    });
+  }
+  function stopSpeaking() {
+    if (!speaking) return;
+    speaking = null; player.pause(); samplePlayer.pause(); markSpeaking();
+  }
+  // opts.settings: an owner trying unsaved voice settings (not kept); opts.src: a ready
+  // sound to play, such as an ElevenLabs voice's free sample. `content` names what plays.
+  function speakReply(content, opts) {
+    stopSpeaking(); unlockVoice(); opts = opts || {};
+    if (!cfg.endpoint || !content) return;
+    var out = opts.src ? samplePlayer : player;
+    var mine = speaking = { content: content, playing: false, out: out }; markSpeaking();
+    (opts.src ? Promise.resolve([Promise.resolve(opts.src)]) : opts.settings ? trySpeech(opts.text || content, opts.settings) : speechList(content)).then(function (list) {
+      if (speaking !== mine) return;
+      if (!list.length) return stopSpeaking();
+      var k = 0;
+      // Plays the parts one after another; each is usually ready before the one before ends.
+      mine.next = function () {
+        if (speaking !== mine) return;
+        if (k >= list.length) return stopSpeaking();
+        list[k++].then(function (url) {
+          if (speaking !== mine) return;
+          if (!url) return mine.next();
+          out.src = url;
+          if (talkCtx && talkCtx.state !== "running" && out === player) talkCtx.resume().catch(function () {});
+          return out.play().then(function () { if (speaking === mine && !mine.playing) { mine.playing = true; markSpeaking(); } });
+        }).catch(function () { if (speaking === mine) stopSpeaking(); });
+      };
+      mine.next();
+    }).catch(function () { if (speaking === mine) stopSpeaking(); });
+  }
+  [player, samplePlayer].forEach(function (a) {
+    a.onended = function () { if (speaking && speaking.out === a && speaking.playing && speaking.next) speaking.next(); };
+    a.onerror = function () { if (speaking && speaking.out === a && speaking.playing) stopSpeaking(); };
+    // Leaving the Tangee page stops him mid-sentence.
+    a.ontimeupdate = function () {
+      var p = document.querySelector(".tg-panel");
+      if (speaking && (!p || !p.offsetParent)) stopSpeaking();
+    };
+  });
+
+  function ask(text, files, spoken) {
     text = (text || "").trim(); files = files || []; if ((!text && !files.length) || busy) return;
+    stopSpeaking();
     busy = true; failed = null;
     var from = views.map(function (v) { return v.welcomeRect(); });   // big Tangee, if showing
     history.push(files.length ? { role: "user", content: text, files: files } : { role: "user", content: text }); save(); renderAll();
@@ -534,7 +724,8 @@
       history.pop(); save(); renderAll();
       views.forEach(function (v, i) { if (i === 0) v.putBack(text, files); });
     };
-    apiStream({ action: "chat", chatId: chatId, folderId: folderId, messages: history }, function (s) {
+    var aloud = !!spoken && voiceReplies();   // he's told the reply will be heard, so he talks rather than lists
+    apiStream({ action: "chat", chatId: chatId, folderId: folderId, messages: history, spoken: aloud }, function (s) {
       if (!busy) return;
       step = s;
       document.querySelectorAll(".tg-thinking-text").forEach(function (n) { n.textContent = s; });
@@ -547,6 +738,7 @@
         // He changed the to-do list or calendar: the admin page reloads them (planner.js).
         if (d.changed && d.changed.length) document.dispatchEvent(new CustomEvent("tangee:changed", { detail: d.changed }));
         done(d.reply, false, d.ask);
+        if (aloud) speakReply(d.reply);   // spoken to, so he answers out loud
         if (isNew || d.chatId) historyChanged();
       })
       .catch(function (e) {
@@ -562,6 +754,7 @@
   function markActive() { historyViews.forEach(function (h) { h.markActive(); }); }
   function openChat(id) {
     if (busy || id === chatId) return Promise.resolve();
+    stopSpeaking();
     return api({ action: "get", chatId: id }).then(function (d) {
       history = d.messages || []; chatId = d.id; folderId = d.folderId || null; failed = null; save(); renderAll(); markActive();
       views.forEach(function (v) { v.focus(); });
@@ -573,7 +766,7 @@
     });
   }
 
-  function reset() { closeLook(); if (busy) return; history = []; chatId = null; folderId = inFolder; failed = null; save(); renderAll(); historyChanged(); views.forEach(function (v) { v.focus(); }); }
+  function reset() { closeLook(); if (busy) return; stopSpeaking(); history = []; chatId = null; folderId = inFolder; failed = null; save(); renderAll(); historyChanged(); views.forEach(function (v) { v.focus(); }); }
 
   // Opens a folder in the chat list (null: out of it). A chat not started yet follows along.
   function enterFolder(id) {
@@ -777,13 +970,14 @@
     var wave = el("canvas", "tg-wave"); wave.hidden = true; wave.setAttribute("aria-hidden", "true");
     var caption = el("div", "tg-caption"), captionText = el("div", "tg-caption-text"); caption.appendChild(captionText);
     var voice = null;   // { rec, state: "starting" | "on" | "writing" }
+    var spokenDraft = false;   // the message box holds words from the mic, so the reply is read aloud
     function say(text, hint) { captionText.textContent = text || hint; captionText.classList.toggle("hint", !text); }
     function showVoice() {
       var on = !!voice, writing = on && voice.state === "writing";
       panel.classList.toggle("tg-listening", on); form.classList.toggle("tg-writing", writing);
       plus.hidden = input.hidden = on; cancel.hidden = wave.hidden = !on;
       mic.innerHTML = on ? ICON.stop : ICON.mic; mic.disabled = on && voice.state !== "on";
-      mic.title = on ? "Stop" : "Speak your message"; mic.setAttribute("aria-label", mic.title);
+      mic.title = on ? "Stop and send" : "Speak your message"; mic.setAttribute("aria-label", mic.title);
       sync();
     }
     function drawWave() {
@@ -803,6 +997,7 @@
     }
     function startVoice() {
       if (voice) return;
+      stopSpeaking();
       var mine = voice = { state: "starting" }; trayNote.textContent = "";
       say("", "Listening…"); showVoice(); drawWave();
       record(function (t) { if (voice === mine) say(t, "Listening…"); }, function () { endVoice(false); }).then(function (rec) {
@@ -823,6 +1018,7 @@
         voice = null; showVoice();
         if (!t) { trayNote.textContent = "Didn't catch that. Please try again."; return; }
         input.value = (input.value.trim() ? input.value.replace(/\s+$/, "") + " " : "") + t;
+        spokenDraft = true;
         input.dispatchEvent(new Event("input")); input.focus();
         if (thenSend && ready()) form.requestSubmit();
       }, function () {
@@ -831,7 +1027,9 @@
       });
     }
     function cancelVoice() { if (!voice) return; if (voice.rec) voice.rec.cancel(); voice = null; showVoice(); input.focus(); }
-    mic.onclick = function () { voice ? endVoice(false) : startVoice(); };
+    // Stopping (the button, or Enter while it has focus) sends what was said straight away;
+    // × cancels. Hitting the 3-minute limit or leaving the page only fills the message box.
+    mic.onclick = function () { unlockVoice(); voice ? endVoice(true) : startVoice(); };
     cancel.onclick = cancelVoice;
     panel.addEventListener("keydown", function (e) { if (e.key !== "Escape") return; if (voice) { e.stopPropagation(); cancelVoice(); } else if (!quoting && asking()) { e.stopPropagation(); closeAsk(); } });
     form.appendChild(plus); form.appendChild(cancel); form.appendChild(picker); form.appendChild(input); form.appendChild(wave); form.appendChild(mic); form.appendChild(send);
@@ -994,13 +1192,14 @@
       send.setAttribute("aria-label", stopping ? "Stop" : "Send"); send.title = stopping ? "Stop" : "";
       send.disabled = stopping ? false : voice ? voice.state !== "on" : !ready();
     }
-    input.addEventListener("input", function () { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 160) + "px"; sync(); });
+    input.addEventListener("input", function () { if (!input.value.trim()) spokenDraft = false; input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 160) + "px"; sync(); });
     input.addEventListener("keydown", function (e) { if (e.key === "Escape" && quoting) { e.stopPropagation(); setQuote(null); return; } if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!busy) form.requestSubmit(); } });
-    form.addEventListener("submit", function (e) { e.preventDefault(); if (voice) return endVoice(true); if (busy) return stopAsking(); var t = input.value; if (!ready()) return;
+    form.addEventListener("submit", function (e) { e.preventDefault(); unlockVoice(); if (voice) return endVoice(true); if (busy) return stopAsking(); var t = input.value; if (!ready()) return;
       var files = waiting.map(function (w) { return w.file; }); waiting = []; trayNote.textContent = ""; drawTray();
       var toAsk = !quoting && asking();
       if (quoting) t = withQuote(quoting, t.trim()); setQuote(null); input.value = ""; input.style.height = "";
-      if (toAsk) { answer(t.trim(), files); sync(); } else ask(t, files); });
+      var spoken = spokenDraft; spokenDraft = false;
+      if (toAsk) { answer(t.trim(), files); sync(); } else ask(t, files, spoken); });
 
     function botRow(inner) { var r = el("div", "tg-row bot"); r.appendChild(mascot(false)); var c = el("div", "tg-content"); c.appendChild(inner); r.appendChild(c); return r; }
     function actButton(icon, label, fn) { var b = el("button", "tg-act", icon + "<span>" + label + "</span>"); b.type = "button"; b.onclick = function () { fn(b); }; return b; }
@@ -1052,19 +1251,34 @@
         }
         var wrap = el("div"), md = el("div", "tg-md"); wrap.appendChild(md);
         // Text and drafts in turn: even parts are text, odd ones drafts.
-        var parts = said.split(new RegExp(DRAFT.source, "g")), rest = h.content.slice(said.length);
+        // Text, drafts and record cards in turn (BLOCK: text, kind, body, text…).
+        var parts = said.split(new RegExp(BLOCK.source, "g")), rest = h.content.slice(said.length);
+        var hasDraft = parts.some(function (p, k) { return k % 3 === 1 && p !== "record"; });
+        function rebuild() {
+          return parts.map(function (p, n) {
+            if (n % 3 === 0) return p;
+            if (n % 3 === 1) return "";
+            return "```" + (parts[n - 1] === "record" ? "record" : "draft") + "\n" + p + "\n```";
+          }).join("") + rest;
+        }
         if (parts.length === 1) md.innerHTML = markdown(said);
         else parts.forEach(function (part, k) {
-          if (!(k % 2)) { if (part.trim()) md.appendChild(el("div", null, markdown(part))); return; }
+          if (k % 3 === 0) { if (part.trim()) md.appendChild(el("div", null, markdown(part))); return; }
+          if (k % 3 === 1) return;
+          if (parts[k - 1] === "record") { md.appendChild(recordCards(part)); return; }
           md.appendChild(draftBox(part, function (t) {
             parts[k] = t;
-            h.content = parts.map(function (p, n) { return n % 2 ? "```draft\n" + p + "\n```" : p; }).join("") + rest; save();
+            h.content = rebuild(); save();
           }, function () { if (chatId && !busy) api({ action: "save", chatId: chatId, messages: history }).catch(function () {}); }));
         });
         var acts = el("div", "tg-actions");
         // A reply with a draft is copied from the draft's own box.
-        if (!DRAFT.test(said)) acts.appendChild(actButton(ICON.copy, "Copy", function (b) { copy(b, h.content.replace(/\n\n\*\*Sources:\*\*\n[\s\S]*$/, "")); }));
+        if (!hasDraft) acts.appendChild(actButton(ICON.copy, "Copy", function (b) { copy(b, noRecords(h.content.replace(/\n\n\*\*Sources:\*\*\n[\s\S]*$/, ""))); }));
         acts.appendChild(actButton(ICON.reply, "Reply", function () { setQuote(h.content); input.focus(); }));
+        if (cfg.endpoint) {
+          var lb = actButton(ICON.listen, "Listen", function () { speaking && speaking.content === h.content ? stopSpeaking() : speakReply(h.content); });
+          lb.classList.add("tg-listen"); lb._content = h.content; acts.appendChild(lb);
+        }
         wrap.appendChild(acts);
         var row = botRow(wrap); row.dataset.i = i; thread.appendChild(row);
       });
@@ -1389,8 +1603,455 @@
         grid.appendChild(b);
       });
       inner.appendChild(grid); page.appendChild(inner); page._mark = mark; mark();
+      inner.appendChild(voiceBox());
+      if (cfg.isOwner && cfg.isOwner()) inner.appendChild(costsBox());
+      inner.appendChild(chatsBox());
       w.appendChild(page);
     });
+  }
+
+  // Settings → Voice. "Speak replies" is per browser (Listen still works when it's off).
+  // The voice itself is one for the whole team, saved on the server (the "voice" and
+  // "saveVoice" actions in functions/tangee.js); only owners see the controls to change it.
+  var VOICE_SAMPLE = "Hi, I'm Tangee from HPH Renewable. A 2 kilowatt system starts at 130,000 pesos, and I'd be happy to book a site visit for you this week.";
+  var VOICE_SLIDERS = [
+    { key: "stability", name: "Steadiness", lo: 0, hi: 1, step: 0.05, low: "More expressive", high: "Steadier" },
+    { key: "similarity", name: "Clarity", lo: 0, hi: 1, step: 0.05, low: "Looser", high: "Closer to the voice" },
+    { key: "style", name: "Style", lo: 0, hi: 1, step: 0.05, low: "Neutral", high: "More character" },
+    { key: "speed", name: "Speed", lo: 0.7, hi: 1.2, step: 0.05, low: "Slower", high: "Faster" }
+  ];
+  var VOICE_SHORT = "Hi, I'm Tangee from HPH Renewable. How can I help you today?";   // the live preview's line
+  var LIVE_KEY = "tangee-voice-live", LIVE_MS = 600;
+  // Always on while the switch is hidden (a saved "off" would otherwise stick with no way back).
+  // With the switch: try { return localStorage.getItem(LIVE_KEY) !== "off"; } catch (e) { return true; }
+  function liveOn() { return true; }
+  var VOICE_DEFAULTS = { stability: 0.4, similarity: 0.8, style: 0.2, speed: 1, model: "natural" };   // as in functions/tangee.js
+  var voiceInfo = null;   // { settings, voices, voicesError }, kept for the visit
+  function voiceBox() {
+    var box = el("section", "tg-voice-set"); box.setAttribute("aria-label", "Voice");
+    var vhead = el("div", "tg-costs-head", "<h3>Voice</h3>"); box.appendChild(vhead);
+    foldable(box, vhead, false);   // starts folded
+    var row = el("label", "tg-voice-row");
+    row.appendChild(el("span", null, "<span class=\"tg-voice-name\">Speak replies</span><small>When you talk to " + esc(cfg.name) + " with the mic, he answers out loud.</small>"));
+    var box2 = el("input"); box2.type = "checkbox"; box2.className = "tg-switch"; box2.checked = voiceReplies();
+    box2.onchange = function () {
+      try { localStorage.setItem(VOICE_KEY, box2.checked ? "on" : "off"); } catch (e) {}
+      if (!box2.checked) stopSpeaking();
+    };
+    row.appendChild(box2); box.appendChild(row);
+    var detail = el("div", "tg-voice-detail"); box.appendChild(detail);
+    detail.appendChild(el("p", "tg-costs-note", "Loading…"));
+    // Each account has its own voice, so it's asked for every time Settings opens.
+    api({ action: "voice" }).then(function (d) { voiceInfo = d; return d; })
+      .then(function (d) { detail.textContent = ""; voiceEditor(detail, d); },
+        function () { detail.textContent = ""; detail.appendChild(el("p", "tg-costs-note", "Couldn\u2019t load the voice settings just now.")); });
+    return box;
+  }
+  function voiceEditor(host, d) {
+    var saved = d.settings, draft = Object.assign({}, saved), voices = d.voices || [];
+    function changed() { return ["voiceId", "model", "stability", "similarity", "style", "speed"].some(function (k) { return draft[k] !== saved[k]; }); }
+    function field(name, hint) {
+      var f = el("div", "tg-voice-field");
+      f.appendChild(el("div", "tg-voice-field-head", "<span class=\"tg-voice-name\">" + esc(name) + "</span>" + (hint ? "<small>" + esc(hint) + "</small>" : "")));
+      host.appendChild(f); return f;
+    }
+
+    // Which voice: filter by where it comes from (your ElevenLabs voices or their public
+    // library), gender and accent, then pick one. A typed voice ID when they can't be listed.
+    var vf = field(cfg.name + "\u2019s voice", "Your own " + cfg.name + ": only you hear this voice.");
+    var filters = el("div", "tg-voice-filters"), pick = el("div", "tg-voice-pick"), listNote = el("p", "tg-costs-note tg-voice-list-note");
+    vf.appendChild(filters); vf.appendChild(pick); vf.appendChild(listNote);
+    var current = { id: saved.voiceId, name: saved.voiceName || saved.voiceId, about: "", preview: "", gender: "", accent: "" };
+    var mine = voices.slice(), shown = [], from = "mine", gender = "", accent = "", lib = { voices: [], hasMore: false, page: 0, busy: false, key: "" };
+    function fsel(label, opts) {
+      var x = el("select", "tg-voice-select tg-voice-filter"); x.setAttribute("aria-label", label);
+      opts.forEach(function (o) { var op = el("option"); op.value = o[0]; op.textContent = o[1]; x.appendChild(op); });
+      filters.appendChild(x); return x;
+    }
+    var srcSel = fsel("Voices from", [["mine", "Your voices"], ["library", "Voice Library"]]);
+    var genderSel = fsel("Gender", [["", "Male & female"], ["male", "Male"], ["female", "Female"]]);
+    var accentSel = fsel("Accent", [["", "Any accent"]]);
+    function title(w) { return w.replace(/\b\w/g, function (c) { return c.toUpperCase(); }); }
+    function accentsFor() {
+      if (from === "library") return LIBRARY_ACCENTS;
+      var seen = {}; mine.forEach(function (v) { if (v.accent) seen[v.accent] = 1; }); return Object.keys(seen).sort();
+    }
+    function fillAccents() {
+      var keep = accent; accentSel.length = 1;
+      accentsFor().forEach(function (a) { var op = el("option"); op.value = a; op.textContent = title(a); accentSel.appendChild(op); });
+      accent = accentsFor().indexOf(keep) >= 0 ? keep : ""; accentSel.value = accent;
+    }
+    var sel = el("select", "tg-voice-select"); sel.setAttribute("aria-label", cfg.name + "\u2019s voice");
+    var sample = settingsButton(icon("play_arrow"), "Sample", function () {
+      var v = picked();
+      if (speaking && speaking.content === "voice-sample") return stopSpeaking();
+      if (v && v.preview) speakReply("voice-sample", { src: v.preview });
+    });
+    sample.classList.add("tg-listen"); sample._content = "voice-sample"; sample._label = "Sample"; sample._icon = icon("play_arrow"); sample.title = "ElevenLabs\u2019 own sample (free)";
+    var more = el("button", "tg-voice-btn quiet tg-voice-more", "More voices"); more.type = "button"; more.hidden = true;
+    pick.appendChild(sel); pick.appendChild(sample);
+    function picked() { return shown.concat([current]).filter(function (x) { return x.id === draft.voiceId; })[0]; }
+    function drawList() {
+      shown = from === "library" ? lib.voices : mine.filter(function (v) { return (!gender || v.gender === gender) && (!accent || v.accent === accent); });
+      sel.textContent = "";
+      // The chosen voice stays in the list (marked) even when the filters leave it out.
+      var outside = !shown.some(function (v) { return v.id === draft.voiceId; });
+      var list = outside ? [picked() || current].concat(shown) : shown;
+      list.forEach(function (v, k) {
+        var o = el("option"); o.value = v.id; o.textContent = v.name + (outside && !k ? " (current)" : "") + (v.about ? " \u2014 " + v.about : ""); sel.appendChild(o);
+      });
+      sel.value = draft.voiceId;
+      sample.hidden = !(picked() && picked().preview);
+      more.hidden = !(from === "library" && lib.hasMore);
+      listNote.textContent = from === "library" && lib.busy ? "Searching the Voice Library\u2026"
+        : from === "library" && lib.error ? (lib.error === "permission" ? "The ElevenLabs key can\u2019t search the Voice Library. Give it Voices \u2192 Read access." : "Couldn\u2019t reach the Voice Library just now.")
+        : !shown.length ? "No voices match. Try another accent or gender."
+        : from === "library" ? "Library voices are added to your ElevenLabs account when you save. Play the sample to hear one."
+        : "";
+      if (saveB) sync();   // not yet built on the first draw
+    }
+    function search(page) {
+      var key = gender + "|" + accent;
+      if (!page) { lib = { voices: [], hasMore: false, page: 0, busy: true, key: key }; }
+      lib.busy = true; drawList();
+      api({ action: "libraryVoices", gender: gender, accent: accent, page: page || 0 }).then(function (r) {
+        if (lib.key !== key) return;
+        lib.busy = false; lib.error = r.voicesError || ""; lib.page = page || 0; lib.hasMore = !!r.hasMore;
+        var have = {}; lib.voices.forEach(function (v) { have[v.id] = 1; });
+        lib.voices = lib.voices.concat((r.voices || []).filter(function (v) { return !have[v.id]; }));
+        drawList();
+      }, function () { if (lib.key !== key) return; lib.busy = false; lib.error = "unavailable"; drawList(); });
+    }
+    function refilter() { if (from === "library") search(0); else drawList(); }
+    srcSel.onchange = function () { from = srcSel.value; fillAccents(); refilter(); };
+    genderSel.onchange = function () { gender = genderSel.value; refilter(); };
+    accentSel.onchange = function () { accent = accentSel.value; refilter(); };
+    more.onclick = function () { search(lib.page + 1); };
+    sel.onchange = function () {
+      var v = shown.concat([current]).filter(function (x) { return x.id === sel.value; })[0];
+      draft.voiceId = sel.value; draft.voiceName = v ? v.name : "";
+      draft.libraryOwner = v && v.owner && !mine.some(function (m) { return m.id === v.id; }) ? v.owner : "";
+      if (v) current = v;
+      drawList(); livePreview();
+    };
+    vf.appendChild(more);
+    if (!mine.length) {
+      // The account's voices couldn't be listed: start on the library, or type an ID.
+      var idIn = el("input", "tg-voice-id"); idIn.type = "text"; idIn.placeholder = "Or paste a voice ID"; idIn.spellcheck = false; idIn.setAttribute("aria-label", "Voice ID");
+      idIn.oninput = function () { var id = idIn.value.trim(); if (!id) return; draft.voiceId = id; draft.voiceName = ""; draft.libraryOwner = ""; current = { id: id, name: id, about: "", preview: "" }; drawList(); };
+      vf.appendChild(idIn);
+      if (d.voicesError === "permission") vf.appendChild(el("p", "tg-costs-note", "To list your voices and search the library here, give the ElevenLabs key Voices \u2192 Read access."));
+    }
+    if (d.stock) vf.appendChild(el("p", "tg-costs-note", d.voicesError === "permission"
+      ? "Showing ElevenLabs\u2019 standard voices. To see your own voices and search the Voice Library, give the ElevenLabs key Voices \u2192 Read access."
+      : "Showing ElevenLabs\u2019 standard voices, because your own couldn\u2019t be loaded just now."));
+    fillAccents(); drawList();
+
+    // Natural or Fast model.
+    var mf = field("Quality", null), seg = el("div", "tg-voice-seg"); seg.setAttribute("role", "radiogroup"); seg.setAttribute("aria-label", "Quality");
+    [["natural", "Natural", "Most lifelike"], ["fast", "Fast", "Starts sooner, costs less"]].forEach(function (m) {
+      var b = el("button", null, "<span>" + m[1] + "</span><small>" + m[2] + "</small>"); b.type = "button"; b.dataset.model = m[0]; b.setAttribute("role", "radio");
+      b.onclick = function () { if (draft.model === m[0]) return; draft.model = m[0]; sync(); livePreview(); };
+      seg.appendChild(b);
+    });
+    mf.appendChild(seg);
+
+    // How he speaks.
+    var inputs = {};
+    VOICE_SLIDERS.forEach(function (sl) {
+      var f = field(sl.name, null), r = el("input", "tg-voice-range");
+      r.type = "range"; r.min = sl.lo; r.max = sl.hi; r.step = sl.step; r.value = draft[sl.key]; r.setAttribute("aria-label", sl.name);
+      var out = el("span", "tg-voice-out"); f.firstChild.appendChild(out);
+      r.oninput = function () { draft[sl.key] = Math.round(parseFloat(r.value) * 100) / 100; sync(); };
+      r.onchange = livePreview;   // on letting go (or each arrow-key step)
+      f.appendChild(r); f.appendChild(el("div", "tg-voice-ends", "<span>" + esc(sl.low) + "</span><span>" + esc(sl.high) + "</span>"));
+      inputs[sl.key] = { r: r, out: out, sl: sl };
+    });
+
+    // Play as I adjust: a short line in the new settings, a moment after each change
+    // (a slider let go, quality, a voice picked). Each new combination costs a few credits.
+    var liveRow = el("label", "tg-voice-row");
+    liveRow.appendChild(el("span", null, "<span class=\"tg-voice-name\">Play as I adjust</span><small>Hear a short line after each change. Uses a few ElevenLabs credits each time.</small>"));
+    var liveSw = el("input"); liveSw.type = "checkbox"; liveSw.className = "tg-switch"; liveSw.checked = liveOn();
+    liveSw.onchange = function () { try { localStorage.setItem(LIVE_KEY, liveSw.checked ? "on" : "off"); } catch (e) {} if (!liveSw.checked) { clearTimeout(liveTimer); stopSpeaking(); } };
+    liveRow.appendChild(liveSw);
+    // Hidden for now (2026-12-09, at the owner's request): the preview is always on. To bring
+    // the switch back, append liveRow to host again and restore liveOn() below.
+    // host.appendChild(liveRow);
+    var liveTimer = null;
+    function livePreview() {
+      if (!liveOn()) return;
+      clearTimeout(liveTimer);
+      liveTimer = setTimeout(function () {
+        if (!host.isConnected) return;
+        if (draft.libraryOwner) {   // not on the account yet: its free sample instead
+          var v = picked(); if (v && v.preview) speakReply("voice-sample", { src: v.preview });
+          return;
+        }
+        if (!VOICE_ID.test(draft.voiceId)) return;
+        speakReply("voice-try", { text: VOICE_SHORT, settings: draft });
+      }, LIVE_MS);
+    }
+
+    // Try (unsaved), Reset, Save.
+    var bar = el("div", "tg-voice-bar"), note = el("p", "tg-costs-note tg-voice-status");
+    var reset = el("button", "tg-voice-btn quiet", "Reset to defaults"); reset.type = "button";
+    var tryIt = settingsButton(ICON.listen, "Try it", function () {
+      if (speaking && speaking.content === "voice-try") return stopSpeaking();
+      if (!VOICE_ID.test(draft.voiceId)) { note.textContent = "That voice ID doesn\u2019t look right."; return; }
+      if (draft.libraryOwner) { note.textContent = "Save to add this library voice, then Try it with your settings. Sample plays it for free now."; return; }
+      note.textContent = "";
+      speakReply("voice-try", { text: VOICE_SAMPLE, settings: draft });
+    });
+    tryIt.classList.add("tg-listen", "tg-voice-btn"); tryIt._content = "voice-try"; tryIt._label = "Try it"; tryIt.title = "Hear a sample with these settings (uses a few ElevenLabs credits)";
+    var saveB = el("button", "tg-voice-btn primary", "Save"); saveB.type = "button";
+    reset.onclick = function () { Object.assign(draft, VOICE_DEFAULTS); sync(); livePreview(); };
+    saveB.onclick = function () {
+      if (!VOICE_ID.test(draft.voiceId)) { note.textContent = "That voice ID doesn\u2019t look right."; return; }
+      saveB.disabled = true; note.textContent = "Saving\u2026";
+      api({ action: "saveVoice", settings: draft }).then(function (r) {
+        var lv = draft.libraryOwner && shown.filter(function (x) { return x.id === draft.voiceId; })[0];
+        if (lv) { lv = Object.assign({}, lv, { id: r.settings.voiceId }); delete lv.owner; mine.push(lv); voiceInfo.voices = mine; }   // now one of yours
+        saved = r.settings; draft = Object.assign({}, saved); voiceInfo.settings = saved;
+        forgetSpeech(); note.textContent = "Saved. " + cfg.name + " speaks to you in this voice now."; sync();
+      }, function (e) { note.textContent = (e && e.say) || "Couldn\u2019t save. Please try again."; sync(); });
+    };
+    bar.appendChild(reset); bar.appendChild(tryIt); bar.appendChild(saveB);
+    host.appendChild(bar); host.appendChild(note);
+
+    function sync() {
+      Array.prototype.forEach.call(seg.children, function (b) { var on = b.dataset.model === draft.model; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
+      Object.keys(inputs).forEach(function (k) { var x = inputs[k]; x.r.value = draft[k]; x.out.textContent = k === "speed" ? draft[k].toFixed(2) + "\u00d7" : Math.round(draft[k] * 100) + "%"; });
+      saveB.disabled = !changed();
+      if (changed() && /^Saved/.test(note.textContent)) note.textContent = "";
+    }
+    sync(); markSpeaking();
+  }
+  var VOICE_ID = /^[A-Za-z0-9]{10,40}$/;   // as in functions/tangee.js
+  // A Settings section that folds to its heading (Voice starts folded, API costs open).
+  // The heading and an arrow at the far right of the head both fold it (call it after anything
+  // else goes in the head, so the arrow is last). Opening and closing slide and fade (FOLD_MS).
+  var FOLD_MS = 280;
+  function foldable(box, head, open) {
+    var h = head.querySelector("h3"), b = el("button", "tg-fold", "<span>" + h.innerHTML + "</span>");
+    b.type = "button"; h.textContent = ""; h.appendChild(b);
+    var arrow = el("button", "tg-fold-arrow", icon("expand_more")); arrow.type = "button";
+    head.appendChild(arrow);
+    var anim = null;
+    function set(on, animate) {
+      if (anim) anim.finish();   // a click mid-slide: finish the last one first
+      var label = (on ? "Fold " : "Open ") + h.textContent;
+      b.setAttribute("aria-expanded", String(on)); arrow.setAttribute("aria-expanded", String(on));
+      arrow.title = label; arrow.setAttribute("aria-label", label);
+      var still = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!animate || still || !box.isConnected || !box.animate) { box.classList.toggle("tg-folded", !on); return; }
+      // Measure both heights, then slide between them; closing folds once the slide ends.
+      var from = box.offsetHeight;
+      box.classList.toggle("tg-folded", !on); var to = box.offsetHeight;
+      if (!on) box.classList.remove("tg-folded");
+      var parts = Array.prototype.filter.call(box.children, function (c) { return c !== head; });
+      box.style.overflow = "hidden";
+      anim = box.animate([{ height: from + "px" }, { height: to + "px" }], { duration: FOLD_MS, easing: "cubic-bezier(.2,.7,.2,1)" });
+      parts.forEach(function (c) { c.animate([{ opacity: on ? 0 : 1 }, { opacity: on ? 1 : 0 }], { duration: on ? FOLD_MS : FOLD_MS * 0.6, easing: "ease", fill: "forwards" }); });
+      anim.onfinish = anim.oncancel = function () {
+        anim = null; box.style.overflow = "";
+        if (!on) box.classList.add("tg-folded");
+        parts.forEach(function (c) { c.getAnimations().forEach(function (a) { a.cancel(); }); });
+      };
+    }
+    b.onclick = arrow.onclick = function () { set(box.classList.contains("tg-folded"), true); };
+    set(open, false);
+  }
+  // Settings → Chats: delete all of this person's chats, after "Are you sure?" (the
+  // "deleteAllChats" action; folders and their files stay).
+  function chatsBox() {
+    var box = el("section", "tg-voice-set tg-chats-set"); box.setAttribute("aria-label", "Chats");
+    box.appendChild(el("div", "tg-costs-head", "<h3>Chats</h3>"));
+    var row = el("div", "tg-voice-row static");
+    row.appendChild(el("span", null, "<span class=\"tg-voice-name\">Delete chats</span><small>Removes all your chats with " + esc(cfg.name) + " and the files you sent in them. Your folders stay.</small>"));
+    var b = el("button", "tg-voice-btn tg-danger-btn", "Delete chats"); b.type = "button";
+    b.onclick = function () { confirmDeleteChats(); };
+    row.appendChild(b); box.appendChild(row);
+    return box;
+  }
+  function confirmDeleteChats() {
+    var d = el("dialog", "tg-folder tg-confirm");
+    d.setAttribute("aria-label", "Delete all chats");
+    d.innerHTML = "<form method=dialog>" +
+      '<div class="tg-folder-head"><h2>Delete all chats?</h2><button type="button" class="tg-icon-btn tg-folder-x" title="Close" aria-label="Close">' + ICON.close + "</button></div>" +
+      '<div class="tg-folder-body"><p class="tg-confirm-text">Are you sure you want to delete all your chats with ' + esc(cfg.name) + "? The files you sent in them are deleted too. Your folders and their knowledge stay. This can\u2019t be undone.</p>" +
+      '<p class="tg-folder-note" role="status"></p></div>' +
+      '<div class="tg-folder-foot"><span></span><button type="button" class="no">Cancel</button><button type="submit" class="yes tg-danger">Delete chats</button></div></form>';
+    function q(x) { return d.querySelector(x); }
+    var busyNow = false;
+    function shut() { if (busyNow) return; d.close(); d.remove(); }
+    q(".no").onclick = shut; q(".tg-folder-x").onclick = shut;
+    d.addEventListener("cancel", function (e) { e.preventDefault(); shut(); });
+    q("form").onsubmit = function (e) {
+      e.preventDefault(); if (busyNow) return;
+      busyNow = true; q(".yes").disabled = q(".no").disabled = true; q(".tg-folder-note").textContent = "Deleting\u2026";
+      api({ action: "deleteAllChats" }).then(function () {
+        busyNow = false; shut();
+        stopSpeaking(); if (busy) stopAsking(); history = []; chatId = null; failed = null; save();
+        closeLook(); renderAll(); historyChanged();
+      }, function () {
+        busyNow = false; q(".yes").disabled = q(".no").disabled = false;
+        q(".tg-folder-note").textContent = "Couldn\u2019t delete your chats. Please try again.";
+      });
+    };
+    document.body.appendChild(d); d.showModal(); q(".no").focus();
+  }
+
+  // Accents to search the Voice Library by (ElevenLabs' own accent labels).
+  var LIBRARY_ACCENTS = ["american", "british", "australian", "filipino", "indian", "irish", "scottish", "canadian", "south african", "new zealand", "singaporean", "malaysian", "standard"];
+  function settingsButton(ic, label, fn) { var b = el("button", "tg-act", ic + "<span>" + label + "</span>"); b.type = "button"; b.onclick = function () { fn(b); }; return b; }
+
+  // ---- API costs (owners only): what Anthropic and OpenAI bill, from their own reports
+  // (the "usage" action, functions/usage.js). Kept for the visit; Refresh asks again.
+  var costs = null, costsLoading = null;
+  var COST_PARTS = { tokens: "Chat and summaries", web_search: "Web searches", code_execution: "Code execution", session_usage: "Sessions", other: "Other" };
+  function usd(n) { return "$" + (n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function loadCosts(refresh) {
+    if (costsLoading) return costsLoading;
+    costsLoading = api({ action: "usage", refresh: !!refresh })
+      .then(function (d) { costs = d; return d; })
+      .finally(function () { costsLoading = null; });
+    return costsLoading;
+  }
+  function costsBox() {
+    var box = el("section", "tg-costs"); box.setAttribute("aria-label", "API costs");
+    var head = el("div", "tg-costs-head");
+    head.appendChild(el("h3", null, "API costs"));
+    var again = el("button", "tg-costs-refresh", icon("refresh")); again.type = "button"; again.title = "Refresh"; again.setAttribute("aria-label", "Refresh costs");
+    head.appendChild(again); box.appendChild(head);
+    foldable(box, head, true);   // starts open; refresh on the left, the arrow on the right
+    var body = el("div", "tg-costs-body"); box.appendChild(body);
+    function draw() {
+      body.textContent = "";
+      if (!costs) { body.appendChild(el("p", "tg-costs-note")).textContent = "Loading…"; return; }
+      body.appendChild(costRow("Claude", "Anthropic · chat, summaries, web", costs.claude, COST_PARTS));
+      body.appendChild(costRow("OpenAI", "Voice to text", costs.openai, null));
+      body.appendChild(creditRow("ElevenLabs", "Tangee’s voice replies", costs.elevenlabs));
+      var note = el("p", "tg-costs-note");
+      var when = new Date(costs.at);
+      note.textContent = "From each company’s billing, for their whole account. Claude and OpenAI in USD; ElevenLabs in plan credits. Anthropic’s figures can be up to a day behind. Checked " +
+        when.toLocaleString("en-PH", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + ".";
+      body.appendChild(note);
+    }
+    function fetchNow(refresh) {
+      again.disabled = true; box.classList.add("busy");
+      loadCosts(refresh).then(draw, function () {
+        body.textContent = "";
+        body.appendChild(el("p", "tg-costs-note")).textContent = "Couldn’t load the costs just now. Try Refresh.";
+      }).then(function () { again.disabled = false; box.classList.remove("busy"); });
+    }
+    again.onclick = function () { fetchNow(true); };
+    draw();
+    if (!costs) fetchNow(false);
+    return box;
+  }
+  // ElevenLabs bills a plan with monthly credits, not per-use dollars: credits
+  // used of the plan's limit, a meter, credits per day and per voice quality.
+  var VOICE_MODELS = { eleven_multilingual_v2: "Natural voice", eleven_flash_v2_5: "Fast voice", eleven_turbo_v2_5: "Turbo voice", eleven_v3: "Eleven v3" };
+  function credits(n) { return Math.round(n || 0).toLocaleString("en-US"); }
+  function shortDate(iso) { return new Date(iso).toLocaleDateString("en-PH", { month: "short", day: "numeric" }); }
+  function creditRow(name, what, d) {
+    var row = el("div", "tg-cost");
+    var top = el("div", "tg-cost-top");
+    var left = el("div"); left.appendChild(el("p", "tg-cost-name")).textContent = name; left.appendChild(el("p", "tg-cost-what")).textContent = what;
+    top.appendChild(left);
+    if (!d || d.error) {
+      row.appendChild(top);
+      row.appendChild(el("p", "tg-cost-error")).textContent = (d && d.error) || "No figures.";
+      return row;
+    }
+    var right = el("div", "tg-cost-sum");
+    right.appendChild(el("p", "tg-cost-total")).textContent = credits(d.used);
+    var sub = "of " + credits(d.limit) + " credits";
+    if (d.tier) sub += " · " + d.tier.charAt(0).toUpperCase() + d.tier.slice(1).replace(/_/g, " ") + " plan";
+    right.appendChild(el("p", "tg-cost-what")).textContent = sub;
+    top.appendChild(right); row.appendChild(top);
+
+    // How much of the plan's allowance is gone.
+    if (d.limit) {
+      var share = Math.min(1, d.used / d.limit);
+      var meter = el("div", "tg-credit-meter"); meter.setAttribute("role", "img");
+      meter.setAttribute("aria-label", Math.round(share * 100) + "% of this period’s credits used");
+      var fill = el("span"); fill.style.width = (share * 100).toFixed(1) + "%";
+      if (share >= 0.9) meter.classList.add("tg-credit-high");
+      meter.appendChild(fill); row.appendChild(meter);
+      var line = Math.round(share * 100) + "% used";
+      if (d.resetsAt) line += " · resets " + shortDate(d.resetsAt);
+      row.appendChild(el("p", "tg-cost-what tg-credit-line")).textContent = line;
+    }
+    var money = [];
+    if (d.overageUsd > 0) money.push("Overage so far " + usd(d.overageUsd));
+    if (d.nextInvoiceUsd != null) money.push("Next invoice " + usd(d.nextInvoiceUsd) + (d.nextInvoiceAt ? " on " + shortDate(d.nextInvoiceAt) : ""));
+    if (money.length) row.appendChild(el("p", "tg-cost-what tg-credit-line")).textContent = money.join(" · ");
+
+    var days = d.days || [], max = Math.max.apply(null, days.map(function (x) { return x.credits; }).concat([0]));
+    if (days.length && max) {
+      var bars = el("div", "tg-cost-bars"); bars.setAttribute("role", "img");
+      bars.setAttribute("aria-label", name + " credits per day this month");
+      days.forEach(function (x) {
+        var b = el("span"); b.style.height = Math.max(x.credits ? 4 : 1, Math.round(x.credits / max * 100)) + "%";
+        b.title = new Date(x.date + "T00:00:00Z").toLocaleDateString("en-PH", { month: "short", day: "numeric", timeZone: "UTC" }) + ": " + credits(x.credits) + " credits";
+        bars.appendChild(b);
+      });
+      row.appendChild(bars);
+    }
+    var parts = Object.keys(d.parts || {}).filter(function (k) { return d.parts[k]; }).sort(function (a, b) { return d.parts[b] - d.parts[a]; });
+    if (parts.length) {
+      var list = el("ul", "tg-cost-parts");
+      parts.forEach(function (k) {
+        var li = el("li");
+        li.appendChild(el("span")).textContent = VOICE_MODELS[k] || k;
+        li.appendChild(el("span")).textContent = credits(d.parts[k]) + " credits";
+        list.appendChild(li);
+      });
+      row.appendChild(list);
+    }
+    if (d.daysError) row.appendChild(el("p", "tg-cost-error")).textContent = d.daysError;
+    return row;
+  }
+  function costRow(name, what, d, labels) {
+    var row = el("div", "tg-cost");
+    var top = el("div", "tg-cost-top");
+    var left = el("div"); left.appendChild(el("p", "tg-cost-name")).textContent = name; left.appendChild(el("p", "tg-cost-what")).textContent = what;
+    top.appendChild(left);
+    if (!d || d.error) {
+      row.appendChild(top);
+      row.appendChild(el("p", "tg-cost-error")).textContent = (d && d.error) || "No figures.";
+      return row;
+    }
+    var right = el("div", "tg-cost-sum");
+    right.appendChild(el("p", "tg-cost-total")).textContent = usd(d.thisMonth);
+    right.appendChild(el("p", "tg-cost-what")).textContent = "This month · last month " + usd(d.lastMonth);
+    top.appendChild(right); row.appendChild(top);
+    // One bar per day this month (UTC), tallest = the most expensive day.
+    var days = d.days || [], max = Math.max.apply(null, days.map(function (x) { return x.usd; }).concat([0]));
+    if (days.length) {
+      var bars = el("div", "tg-cost-bars"); bars.setAttribute("role", "img");
+      bars.setAttribute("aria-label", name + " cost per day this month");
+      days.forEach(function (x) {
+        var b = el("span"); b.style.height = max ? Math.max(x.usd ? 4 : 1, Math.round(x.usd / max * 100)) + "%" : "1px";
+        b.title = new Date(x.date + "T00:00:00Z").toLocaleDateString("en-PH", { month: "short", day: "numeric", timeZone: "UTC" }) + ": " + usd(x.usd);
+        bars.appendChild(b);
+      });
+      row.appendChild(bars);
+    }
+    var parts = Object.keys(d.parts || {}).sort(function (a, b) { return d.parts[b] - d.parts[a]; });
+    if (parts.length) {
+      var list = el("ul", "tg-cost-parts");
+      parts.forEach(function (k) {
+        var li = el("li");
+        li.appendChild(el("span")).textContent = (labels && labels[k]) || k;
+        li.appendChild(el("span")).textContent = usd(d.parts[k]);
+        list.appendChild(li);
+      });
+      row.appendChild(list);
+    }
+    return row;
   }
 
   // ---- embedded chat (e.g. the admin page's Tangee tab) ----
@@ -1416,7 +2077,7 @@
     setUser: function (email) {
       email = email ? String(email).toLowerCase() : null;
       if (email === owner) return;
-      owner = email; history = []; chatId = null; folderId = inFolder = null; folders = []; failed = null; save();
+      owner = email; costs = null; history = []; chatId = null; folderId = inFolder = null; folders = []; failed = null; save();
       renderAll(); historyChanged();
       if (!email && window.Tangee.closeBubble) window.Tangee.closeBubble();
     },

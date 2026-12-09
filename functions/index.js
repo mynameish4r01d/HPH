@@ -23,7 +23,7 @@ const FROM = "HPH Alerts <alerts@hphtechsolutions.com>";
 // Must match the region of your Firestore database (us-central1 here).
 const REGION = "us-central1";
 
-const LOGO_URL = "https://hphtechsolutions.com/HPH%20RENEWABLE/global-elements/HPH%20Renewable%20Black.png";
+const LOGO_URL = "https://hphtechsolutions.com/HPH%20RENEWABLE/global-elements/element3.png";
 const ADMIN_URL = "https://hphtechsolutions.com/hphrenewable/admin/";
 
 // Google Maps directions for the Address link, like directionsUrl() in the
