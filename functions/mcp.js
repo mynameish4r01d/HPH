@@ -160,6 +160,8 @@ function visitOut(d) {
         roofPin: d.roofPin && Number.isFinite(d.roofPin.lat)
             ? `https://www.google.com/maps?q=${d.roofPin.lat},${d.roofPin.lng}${d.roofPin.adjusted ? "" : " (address only, not adjusted by the client)"}` : undefined,
         attachments: list(d.attachments).length + list(d.roofPhotos).length || undefined,
+        // Quotation PDFs filed on the admin page (or by Tangee): their names.
+        quotations: (Array.isArray(d.quotes) ? d.quotes : []).map((q) => (q && q.name) || "Quotation").join("; ") || undefined,
         openSolarStage: d.openSolarStage,
         createdAt: manila(d.createdAt), stageUpdatedAt: manila(d.stageUpdatedAt), stageUpdatedBy: d.stageUpdatedBy,
         editedAt: manila(d.editedAt),
@@ -245,7 +247,7 @@ function wishOut(d) {
 }
 
 // ---- server -----------------------------------------------------------------
-const json = (obj) => ({ content: [{ type: "text", text: JSON.stringify(obj, null, 1) }] });
+const json = (obj) => ({ content: [{ type: "text", text: JSON.stringify(obj) }] });
 const RO = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const limitArg = (def) => z.number().int().min(1).max(200).default(def).describe(`Max results (default ${def}).`);
 
@@ -320,7 +322,7 @@ function buildServer() {
             source: z.enum(VISIT_SOURCES).optional().describe("Only this source."),
             noContactOnly: z.boolean().optional().describe("Only requests at New for 48+ hours."),
             search: z.string().max(200).optional().describe("Text or phone number to look for."),
-            limit: limitArg(25),
+            limit: limitArg(15),
         },
         annotations: { title: "List Ocular visit requests", ...RO },
     }, async ({ stage, sinceDays, source, noContactOnly, search, limit }) => {
@@ -346,7 +348,7 @@ function buildServer() {
             stage: z.enum(WAITLIST_STAGES).optional().describe("Only this stage."),
             sinceDays: z.number().int().min(1).max(3650).optional().describe("Only sign-ups from the last N days."),
             search: z.string().max(200).optional().describe("Text or phone number to look for."),
-            limit: limitArg(25),
+            limit: limitArg(15),
         },
         annotations: { title: "List waitlist sign-ups", ...RO },
     }, async ({ stage, sinceDays, search, limit }) => {
@@ -368,7 +370,7 @@ function buildServer() {
             fromDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Earliest install date, YYYY-MM-DD."),
             toDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Latest install date, YYYY-MM-DD."),
             search: z.string().max(200).optional(),
-            limit: limitArg(50),
+            limit: limitArg(15),
         },
         annotations: { title: "List installations", ...RO },
     }, async ({ fromDate, toDate, search, limit }) => {
@@ -443,7 +445,7 @@ function buildServer() {
             item: z.string().max(200).optional().describe("Item name (partial, case ignored) or item id."),
             job: z.string().max(200).optional().describe("Job / client the stock was used for (partial)."),
             sinceDays: z.number().int().min(1).max(3650).default(30).describe("How far back, in days (default 30)."),
-            limit: limitArg(50),
+            limit: limitArg(15),
         },
         annotations: { title: "Inventory history", ...RO },
     }, async ({ item, job, sinceDays, limit }) => {
@@ -467,7 +469,7 @@ function buildServer() {
         title: "List installer checklists",
         description: "Installer checklists (one per job: Site inspection and Commissioning), most recently updated first, with client, " +
             "address, system and how many items have an answer (approximate; the admin page shows exact progress).",
-        inputSchema: { search: z.string().max(200).optional().describe("Matches client name and address."), limit: limitArg(50) },
+        inputSchema: { search: z.string().max(200).optional().describe("Matches client name and address."), limit: limitArg(15) },
         annotations: { title: "List installer checklists", ...RO },
     }, async ({ search, limit }) => {
         const rows = (await readAll("checklists"))
@@ -483,7 +485,7 @@ function buildServer() {
         inputSchema: {
             minRating: z.number().int().min(1).max(5).optional(),
             maxRating: z.number().int().min(1).max(5).optional(),
-            limit: limitArg(50),
+            limit: limitArg(15),
         },
         annotations: { title: "List customer feedback", ...RO },
     }, async ({ minRating, maxRating, limit }) => {
@@ -508,7 +510,7 @@ function buildServer() {
         inputSchema: {
             response: z.enum(["agree", "disagree"]).optional().describe("Only agreed or only declined."),
             search: z.string().max(200).optional().describe("Matches name, email, phone, reference and company."),
-            limit: limitArg(50),
+            limit: limitArg(15),
         },
         annotations: { title: "List NDA responses", ...RO },
     }, async ({ response, search, limit }) => {
@@ -533,7 +535,7 @@ function buildServer() {
         inputSchema: {
             sinceDays: z.number().int().min(1).max(3650).optional().describe("Only sign-ups from the last N days."),
             search: z.string().max(200).optional().describe("Matches name, phone, email and event."),
-            limit: limitArg(50),
+            limit: limitArg(15),
         },
         annotations: { title: "List event contacts", ...RO },
     }, async ({ sinceDays, search, limit }) => {

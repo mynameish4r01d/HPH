@@ -601,3 +601,14 @@ select.tg-voice-select{
 @media (prefers-reduced-motion:reduce){ .tg-switch, .tg-switch::after{transition:none} }
 
 @media (max-width:750px){ .tg-page-mascot{width:140px; height:140px} .tg-swatches{gap:8px} .tg-swatch{width:32px; height:32px} .tg-swatch .tg-icon{font-size:18px} }
+
+/* Which model answered (Settings → Thinking): small grey text at the end of a reply's actions */
+.tg-model-tag{margin-left:auto; padding:4px 7px; color:var(--tg-muted); font-size:11px; letter-spacing:.02em}
+
+/* Model and effort under the message box (2026-12-10): quiet text dropdowns with the admin page's chevron */
+.tg-brain{max-width:760px; margin:6px auto 0; display:flex; gap:2px; padding:0 4px}
+select.tg-brain-select{appearance:none; -webkit-appearance:none; background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%237D8187' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 7px center / 9px 6px;
+  border:0; border-radius:var(--tg-r-xs); padding:4px 22px 4px 7px; color:var(--tg-muted); font:inherit; font-size:12px; cursor:pointer}
+select.tg-brain-select:hover:not(:disabled){background-color:var(--tg-surface); color:var(--tg-text)}
+select.tg-brain-select:disabled{opacity:.5; cursor:default}
+select.tg-brain-select:focus-visible{outline:2px solid var(--admin-mark, #0071FC); outline-offset:1px}

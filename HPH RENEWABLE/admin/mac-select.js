@@ -157,6 +157,9 @@
         if (canPopover) { try { menu.showPopover(); } catch (e) { /* already shown */ } }
         place(select, menu, items);
         if (!reduced.matches) menu.classList.add("ms-in");
+        // The list pages' filters and the add/edit forms have 4px corners,
+        // so their menus do too.
+        if (select.closest(".admin-sidebar, .admin-install-form")) menu.classList.add("ms-tight");
 
         open = { select, menu, items, active: -1, openedAt: Date.now(), moved: false, busy: false, how };
         select.setAttribute("aria-expanded", "true");

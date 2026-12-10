@@ -34,6 +34,8 @@
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   // Google's Material Symbols (the page loads the font).
   function icon(name) { return '<span class="material-symbols-rounded tg-icon" aria-hidden="true">' + name + "</span>"; }
+  // Model ids → the short name shown under a reply (as MODEL_NAMES in functions/tangee.js).
+  var MODEL_TAGS = { "claude-haiku-5-5": "Haiku", "claude-sonnet-5-5": "Sonnet" };
   var ICON = {
     send: icon("arrow_upward"),
     close: icon("close"),
@@ -694,11 +696,8 @@
   [player, samplePlayer].forEach(function (a) {
     a.onended = function () { if (speaking && speaking.out === a && speaking.playing && speaking.next) speaking.next(); };
     a.onerror = function () { if (speaking && speaking.out === a && speaking.playing) stopSpeaking(); };
-    // Leaving the Tangee page stops him mid-sentence.
-    a.ontimeupdate = function () {
-      var p = document.querySelector(".tg-panel");
-      if (speaking && (!p || !p.offsetParent)) stopSpeaking();
-    };
+    // He keeps talking when another admin page or browser tab is opened (2026-12-09,
+    // at the owner's request); Stop on the reply, a new message or another chat stops him.
   });
 
   function ask(text, files, spoken) {
@@ -709,10 +708,15 @@
     history.push(files.length ? { role: "user", content: text, files: files } : { role: "user", content: text }); save(); renderAll();
     views.forEach(function (v, i) { if (from[i]) v.fly(from[i]); });
 
-    function done(reply, isErr, questions) {
+    function done(reply, isErr, questions, meta) {
       busy = false; step = ""; stopper = null;
       if (isErr) { history.pop(); save(); failed = { text: text, files: files, message: reply }; }
-      else { history.push(questions && questions.length ? { role: "assistant", content: reply, ask: questions } : { role: "assistant", content: reply }); save(); }
+      else {
+        var m = questions && questions.length ? { role: "assistant", content: reply, ask: questions } : { role: "assistant", content: reply };
+        // Which model answered and how hard it thought (Settings → Thinking), kept with the reply.
+        if (meta && meta.model) { m.model = meta.model; m.effort = meta.effort; }
+        history.push(m); save();
+      }
       renderAll();
     }
     var control = window.AbortController ? new AbortController() : null;
@@ -737,7 +741,7 @@
         if (d.chatId) chatId = d.chatId;
         // He changed the to-do list or calendar: the admin page reloads them (planner.js).
         if (d.changed && d.changed.length) document.dispatchEvent(new CustomEvent("tangee:changed", { detail: d.changed }));
-        done(d.reply, false, d.ask);
+        done(d.reply, false, d.ask, d);
         if (aloud) speakReply(d.reply);   // spoken to, so he answers out loud
         if (isNew || d.chatId) historyChanged();
       })
@@ -1178,6 +1182,7 @@
     dock.appendChild(quoteBar);
     dock.appendChild(tray); dock.appendChild(trayNote);
     dock.appendChild(form);
+    if (cfg.endpoint) { dock.appendChild(brainBar()); input.addEventListener("focus", loadBrain); }   // retried if it loaded before sign-in
     dock.appendChild(el("div", "tg-foot", esc(cfg.footer)));
     panel.appendChild(dock);
     host.appendChild(panel);
@@ -1278,6 +1283,12 @@
         if (cfg.endpoint) {
           var lb = actButton(ICON.listen, "Listen", function () { speaking && speaking.content === h.content ? stopSpeaking() : speakReply(h.content); });
           lb.classList.add("tg-listen"); lb._content = h.content; acts.appendChild(lb);
+        }
+        // Which model answered (Auto picks Haiku or Sonnet), in small grey type.
+        if (MODEL_TAGS[h.model]) {
+          var tag = el("span", "tg-model-tag", MODEL_TAGS[h.model]);
+          tag.title = "Answered by " + MODEL_TAGS[h.model] + (h.effort ? ", " + h.effort + " effort" : "");
+          acts.appendChild(tag);
         }
         wrap.appendChild(acts);
         var row = botRow(wrap); row.dataset.i = i; thread.appendChild(row);
@@ -1862,6 +1873,46 @@
     b.onclick = arrow.onclick = function () { set(box.classList.contains("tg-folded"), true); };
     set(open, false);
   }
+  // Model and effort, under the message box (2026-12-10, at the owner's request; first
+  // built in Settings): saved per account (the "brain" and "saveBrain" actions in
+  // functions/tangee.js), as soon as a choice changes. Auto sends light messages to Haiku
+  // and heavier ones to Sonnet. One setting for every Tangee view on the page (brainSels).
+  var BRAIN_CHOICES = {
+    model: [["auto", "Auto", "Quick questions go to Haiku, drafts and bigger jobs to Sonnet. Cheapest."], ["haiku", "Haiku", "Always the quick, low-cost model."], ["sonnet", "Sonnet", "Always the stronger model. Costs about 20 times more than Haiku."]],
+    effort: [["low", "Low effort", "Fastest and cheapest. Fine for most questions and drafts."], ["medium", "Medium effort", "Thinks a bit more before answering."], ["high", "High effort", "For tricky work. Slower, and costs noticeably more."]]
+  };
+  var brain = null, brainLoading = null, brainSels = [];
+  function loadBrain() {
+    if (brain || brainLoading || !cfg.endpoint) return;
+    brainLoading = api({ action: "brain" }).then(function (d) { brain = d.settings; syncBrain(); }, function () {})
+      .then(function () { brainLoading = null; });
+  }
+  function hintOf(key, value) { var c = BRAIN_CHOICES[key].filter(function (x) { return x[0] === value; })[0]; return c ? c[1] + ": " + c[2] : ""; }
+  function syncBrain() {
+    brainSels.forEach(function (x) {
+      x.sel.disabled = !brain;
+      if (brain) { x.sel.value = brain[x.key]; x.sel.title = hintOf(x.key, brain[x.key]); }
+    });
+  }
+  function brainBar() {
+    var bar = el("div", "tg-brain");
+    ["model", "effort"].forEach(function (key) {
+      var sel = el("select", "tg-brain-select"); sel.disabled = true;
+      sel.setAttribute("aria-label", key === "model" ? "Model" : "Effort");
+      BRAIN_CHOICES[key].forEach(function (c) { var o = el("option"); o.value = c[0]; o.textContent = c[1]; sel.appendChild(o); });
+      sel.onchange = function () {
+        if (!brain) return;
+        var before = brain, next = Object.assign({}, brain); next[key] = sel.value;
+        brain = next; syncBrain();
+        api({ action: "saveBrain", settings: next }).then(function (d) { brain = d.settings; syncBrain(); },
+          function () { brain = before; syncBrain(); });
+      };
+      brainSels.push({ key: key, sel: sel }); bar.appendChild(sel);
+    });
+    syncBrain(); loadBrain();
+    return bar;
+  }
+
   // Settings → Chats: delete all of this person's chats, after "Are you sure?" (the
   // "deleteAllChats" action; folders and their files stay).
   function chatsBox() {

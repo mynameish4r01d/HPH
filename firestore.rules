@@ -37,7 +37,8 @@ service cloud.firestore {
       allow update: if (isOwner() && (isValidStatusChange() || isValidOpenSolarSync() || isValidVisitMerge()))
         || (can('visits', 2)
             && (isValidStageChange(['new', 'contacted', 'scheduled', 'visited', 'quoted', 'installing', 'installed'])
-                || isValidVisitEdit()));
+                || isValidVisitEdit()
+                || isValidQuoteChange()));
       allow delete: if can('visits', 3);
     }
 
@@ -747,6 +748,21 @@ service cloud.firestore {
         && data.editedBy == request.auth.token.email;
     }
 
+    // The Quotations section of an Ocular Visits entry (admin page, and Tangee
+    // through functions/quotes.js, which checks the same with the Admin SDK):
+    // quotation PDFs added or removed. Only `quotes` (a list of { path, name,
+    // addedAt, addedBy, viaTangee? }, at most 20; MAX_QUOTES in admin.js and
+    // quotes.js) and who changed it, when, may change.
+    function isValidQuoteChange() {
+      let data = request.resource.data;
+      return data.diff(resource.data).affectedKeys()
+               .hasOnly(['quotes', 'quotesUpdatedAt', 'quotesUpdatedBy'])
+        && data.quotes is list
+        && data.quotes.size() <= 20
+        && data.quotesUpdatedAt == request.time
+        && data.quotesUpdatedBy == request.auth.token.email;
+    }
+
     // Alerts page: undoing a combine puts the removed entry back exactly as it
     // was copied to visitMerges.
     function isRestoredVisit(requestId) {
@@ -763,12 +779,14 @@ service cloud.firestore {
                          'preferredDate', 'preferredTime', 'usagePattern', 'referralCode', 'aircons',
                          'installId', 'waitlistId', 'addressPlace', 'roofPin', 'attachments', 'roofPhotos',
                          'openSolarIds', 'openSolarStage', 'openSolarLast', 'openSolarSyncedAt', 'mergedIds',
+                         'quotes', 'quotesUpdatedAt', 'quotesUpdatedBy',
                          'message', 'stage', 'stageUpdatedAt', 'stageUpdatedBy', 'editedAt', 'editedBy'])
         && data.diff(resource.data).affectedKeys().hasAny(['mergedIds'])
         && isText(data.name, 1, 100)
         && isText(data.message, 0, 2000)
         && data.get('attachments', []).size() <= 10
         && data.get('mergedIds', []).size() <= 50
+        && data.get('quotes', []).size() <= 40
         && data.get('stage', 'new') in ['new', 'contacted', 'scheduled', 'visited', 'quoted', 'installing', 'installed']
         && data.editedAt == request.time
         && data.editedBy == request.auth.token.email;

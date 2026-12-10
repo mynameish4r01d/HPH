@@ -168,10 +168,6 @@ const detailPane = document.querySelector(".admin-detail-pane");
 const installActions = document.querySelector(".admin-install-actions");
 const checklistActions = document.querySelector(".admin-checklist-actions");
 const addEntryActions = document.querySelector(".admin-add-entry-actions");
-const visitActions = document.querySelector(".admin-visit-actions");
-const openSolarButton = document.querySelector(".admin-opensolar-import");
-const openSolarFile = document.querySelector(".admin-opensolar-file");
-const openSolarStatus = document.querySelector(".admin-opensolar-status");
 
 // Desktop layout (sidebar + detail pane); matches the 750px mobile breakpoint
 // in styles.css. Phones open entries in place instead.
@@ -3344,6 +3340,7 @@ function renderVisit(v) {
     if (v.editedAt) list.append(editedRow(v));
     appendStage("visits", v, list, details);
     addAttachments(details, paths);
+    addQuotes(details, v);
     addAttachments(details, roofPaths, "Roof location");
     addRoofMap(details, v.roofPin);
     return details;
@@ -3482,6 +3479,242 @@ function addAttachments(details, paths, label = "Attachments") {
         if (details.open && !fileList.childElementCount) loadAttachments(paths, fileList);
     });
 }
+
+// ------------------------------------------------------------ quotations
+
+// An Ocular Visits entry's quotation PDFs (`quotes`: [{ path, name, addedAt,
+// addedBy, viaTangee? }]), in their own section under the attachments. Edit on
+// Ocular Visits adds them (button or drag and drop) and removes them. Files go
+// to visitRequests/<id>/quote-<time>-<n>-<name>.pdf. Only `quotes`,
+// `quotesUpdatedAt` and `quotesUpdatedBy` change (isValidQuoteChange() in
+// /firestore.rules). Tangee files them too, after asking (functions/quotes.js),
+// and nothing else. Keep MAX_QUOTES in step with the rule and quotes.js.
+const MAX_QUOTES = 20;
+const MAX_QUOTE_BYTES = 10 * 1024 * 1024;
+const quoteList = (v) => (Array.isArray(v && v.quotes) ? v.quotes.filter((q) => q && typeof q.path === "string") : []);
+const isPdf = (file) => fileType(file) === "application/pdf" || /\.pdf$/i.test(file.name);
+
+// `card`: Tangee's record card, which only lists them (no adding or removing).
+function quotesSection(v, details, { card = false } = {}) {
+    const quotes = quoteList(v);
+    const editable = !card && can("visits", "edit");
+    if (!quotes.length && !editable) return null;
+    const box = el("div", "admin-attachments admin-quotes");
+    box.append(el("span", "admin-attachments-label", quotes.length ? `Quotations (${quotes.length})` : "Quotations"));
+    const list = el("ul", "admin-quote-list");
+    const status = el("p", "admin-quote-status");
+    status.setAttribute("role", "status");
+    const links = new Map();
+    for (const q of quotes) {
+        const item = el("li", "admin-quote");
+        const link = el("a", "admin-file-card admin-quote-card");
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.title = `Open ${q.name || "quotation"}`;
+        const when = toDate(q.addedAt);
+        const by = [q.addedBy && `by ${q.addedBy}`, q.viaTangee && "via Tangee"].filter(Boolean).join(" ");
+        link.append(
+            el("span", "material-symbols-rounded", "picture_as_pdf"),
+            el("span", "admin-file-name", q.name || "Quotation.pdf"),
+            el("span", "admin-file-type", [`PDF${when ? ` · added ${formatDate(when)}` : ""}`, by].filter(Boolean).join(" ")),
+        );
+        links.set(q.path, link);
+        item.append(link);
+        if (editable) {
+            const remove = el("button", "admin-quote-remove");
+            remove.type = "button";
+            remove.title = `Remove ${q.name || "this quotation"}`;
+            remove.setAttribute("aria-label", remove.title);
+            remove.append(el("span", "material-symbols-rounded", "close"));
+            remove.addEventListener("click", () => removeQuote(v, q, details, status, remove));
+            item.append(remove);
+        }
+        list.append(item);
+    }
+    if (quotes.length) box.append(list);
+
+    if (editable) {
+        const input = el("input");
+        input.type = "file";
+        input.accept = "application/pdf,.pdf";
+        input.multiple = true;
+        input.hidden = true;
+        const drop = el("button", "admin-quote-drop");
+        drop.type = "button";
+        drop.append(
+            el("span", "material-symbols-rounded", "upload_file"),
+            el("span", "admin-quote-drop-text", quotes.length >= MAX_QUOTES ? `${MAX_QUOTES} quotations is the most per entry` : "Add quotation PDFs, or drop them here"),
+        );
+        drop.disabled = quotes.length >= MAX_QUOTES;
+        drop.addEventListener("click", () => input.click());
+        input.addEventListener("change", () => {
+            const files = [...input.files];
+            input.value = "";
+            addQuoteFiles(v, files, details, status, drop);
+        });
+        // Dropped files (the page ignores drops anywhere else).
+        drop.addEventListener("dragover", (e) => {
+            if (drop.disabled) return;
+            e.preventDefault();
+            drop.classList.add("admin-quote-drop-over");
+        });
+        drop.addEventListener("dragleave", () => drop.classList.remove("admin-quote-drop-over"));
+        drop.addEventListener("drop", (e) => {
+            e.preventDefault();
+            drop.classList.remove("admin-quote-drop-over");
+            if (!drop.disabled) addQuoteFiles(v, [...e.dataTransfer.files], details, status, drop);
+        });
+        box.append(drop, input);
+    }
+    box.append(status);
+
+    // Links are fetched the first time it's shown.
+    let loaded = false;
+    const load = async () => {
+        if (loaded || !links.size) return;
+        loaded = true;
+        try {
+            const { storageSdk, storage } = await loadStorage();
+            await Promise.all([...links].map(async ([path, link]) => {
+                try {
+                    link.href = await storageSdk.getDownloadURL(storageSdk.ref(storage, path));
+                } catch (err) {
+                    console.error("Admin: quotation link failed", path, err);
+                    link.classList.add("admin-quote-missing");
+                    link.querySelector(".admin-file-type").textContent = "Couldn't open this file";
+                }
+            }));
+        } catch (err) {
+            loaded = false;
+            storagePromise = null;
+            status.textContent = "Couldn't load the quotations. Check your connection.";
+        }
+    };
+    if (card) load();
+    else details.addEventListener("toggle", () => { if (details.open) load(); });
+    return box;
+}
+
+function addQuotes(details, v) {
+    const quotes = quoteList(v);
+    if (quotes.length) {
+        const tag = el("span", "admin-entry-files admin-entry-quotes");
+        tag.title = plural(quotes.length, ["quotation", "quotations"]);
+        tag.append(el("span", "material-symbols-rounded", "request_quote"), String(quotes.length));
+        details.querySelector(".admin-entry-heading").append(tag);
+    }
+    const box = quotesSection(v, details);
+    if (box) details.append(box);
+}
+
+// Saves the new list in a transaction, so quotations added meanwhile (by
+// someone else, or Tangee) aren't lost.
+async function saveQuotes(id, change) {
+    const ref = firestore.doc(db, "visitRequests", id);
+    const email = auth.currentUser.email;
+    let quotes = [];
+    await firestore.runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) throw userError("This entry was deleted. Refresh the page.");
+        quotes = change(quoteList(snap.data()));
+        if (quotes.length > MAX_QUOTES) throw userError(`An entry can have up to ${MAX_QUOTES} quotations. Remove some first.`);
+        tx.update(ref, { quotes, quotesUpdatedAt: firestore.serverTimestamp(), quotesUpdatedBy: email });
+    });
+    return quotes;
+}
+
+async function addQuoteFiles(v, files, details, status, drop) {
+    if (!files.length) return;
+    const pdfs = files.filter(isPdf);
+    const tooBig = pdfs.filter((f) => f.size > MAX_QUOTE_BYTES);
+    const ok = pdfs.filter((f) => f.size <= MAX_QUOTE_BYTES);
+    const skipped = [
+        files.length > pdfs.length && `${plural(files.length - pdfs.length, ["file isn't a PDF", "files aren't PDFs"])}`,
+        tooBig.length && `${plural(tooBig.length, ["file is", "files are"])} over 10 MB`,
+    ].filter(Boolean).join(", ");
+    if (!ok.length) {
+        status.textContent = `Nothing added: ${skipped}.`;
+        return;
+    }
+    if (quoteList(v).length + ok.length > MAX_QUOTES) {
+        status.textContent = `An entry can have up to ${MAX_QUOTES} quotations. Remove some first.`;
+        return;
+    }
+    drop.disabled = true;
+    status.textContent = `Uploading ${plural(ok.length, ["quotation", "quotations"])}…`;
+    const email = auth.currentUser.email;
+    const uploaded = [];
+    try {
+        const { storageSdk, storage } = await loadStorage();
+        const stamp = Date.now();
+        for (const [i, file] of ok.entries()) {
+            const name = file.name.replace(/\.pdf$/i, "").trim().slice(0, 80) + ".pdf";
+            const path = `visitRequests/${v.id}/quote-${stamp}-${i + 1}-${safeFileName(name)}`;
+            await storageSdk.uploadBytes(storageSdk.ref(storage, path), file, { contentType: "application/pdf" });
+            uploaded.push({ path, name, addedAt: firestore.Timestamp.now(), addedBy: email });
+        }
+        v.quotes = await saveQuotes(v.id, (quotes) => [...quotes, ...uploaded]);
+        v.quotesUpdatedAt = firestore.Timestamp.now();
+        v.quotesUpdatedBy = email;
+        redrawVisit(v, details, `Added ${plural(uploaded.length, ["quotation", "quotations"])}.${skipped ? ` Skipped: ${skipped}.` : ""}`);
+    } catch (err) {
+        console.error("Admin: adding a quotation failed", err);
+        // Files uploaded before the failure aren't left behind.
+        if (uploaded.length) {
+            const { storageSdk, storage } = await loadStorage();
+            await Promise.all(uploaded.map((q) => storageSdk.deleteObject(storageSdk.ref(storage, q.path)).catch(() => {})));
+        }
+        status.textContent = err.userMessage || (err.code === "permission-denied"
+            ? "Permission denied. Publish the latest /firestore.rules in the Firebase console."
+            : "Couldn't add the quotation. Check your connection and try again.");
+        drop.disabled = false;
+    }
+}
+
+async function removeQuote(v, q, details, status, button) {
+    if (!confirm(`Remove “${q.name || "this quotation"}” from ${v.name || "this client"}'s quotations? The PDF is deleted for good.`)) return;
+    button.disabled = true;
+    status.textContent = "";
+    try {
+        v.quotes = await saveQuotes(v.id, (quotes) => quotes.filter((x) => x.path !== q.path));
+        // The file goes too, unless it belongs to another entry.
+        if (!linkedFile("visits", v, q.path)) {
+            const { storageSdk, storage } = await loadStorage();
+            await storageSdk.deleteObject(storageSdk.ref(storage, q.path)).catch((err) => {
+                if (err.code !== "storage/object-not-found") console.warn("Admin: couldn't delete a removed quotation", q.path, err);
+            });
+        }
+        redrawVisit(v, details, "Quotation removed.");
+    } catch (err) {
+        console.error("Admin: removing a quotation failed", err);
+        status.textContent = err.userMessage || (err.code === "permission-denied"
+            ? "Permission denied. Publish the latest /firestore.rules in the Firebase console."
+            : "Couldn't remove it. Check your connection and try again.");
+        button.disabled = false;
+    }
+}
+
+// Redraws the entry where it's shown (the desktop pane, or in place in the
+// phone list), kept open, with a note under its quotations.
+function redrawVisit(v, details, note) {
+    let updated;
+    if (detailPane.contains(details)) {
+        renderList();
+        showEntry("visits", v.id);
+        updated = detailPane.querySelector("details.admin-entry");
+    } else {
+        updated = renderEntry("visits", v);
+        updated.open = true;
+        details.replaceWith(updated);
+    }
+    const status = updated && updated.querySelector(".admin-quote-status");
+    if (status) status.textContent = note;
+}
+
+// Tangee filed quotations: the lists reload.
+document.addEventListener("tangee:changed", (e) => {
+    if (Array.isArray(e.detail) && e.detail.includes("visits") && auth.currentUser) loadSubmissions({ quiet: true });
+});
 
 function renderFeedback(f) {
     const rating = typeof f.rating === "number" ? f.rating : 0;
@@ -3810,6 +4043,7 @@ const CSV_COLUMNS = {
         ["Updated by", (v) => v.stageUpdatedBy || v.completedBy],
         ["Attachments", (v) => (Array.isArray(v.attachments) ? v.attachments.length : 0)],
         ["Roof screenshots", (v) => serialList(v.roofPhotos).length],
+        ["Quotations", (v) => quoteList(v).map((q) => q.name).join("; ")],
         ["Roof pin", (v) => (hasRoofPin(v) ? `${v.roofPin.lat}, ${v.roofPin.lng}${v.roofPin.adjusted === false ? " (address, not adjusted)" : ""}` : "")],
         ["Request ID", (v) => v.id],
     ],
@@ -4267,10 +4501,12 @@ const SERIAL_LENGTH = { inverter: 16, panel: 19, battery: 16 };
 // them in step with isValidInstall() in /firestore.rules; a new model or a
 // new prefix is one line here.
 const BATTERY_MODELS = [
-    { id: "mau5000", name: "MAU5000 Elite", prefix: "N001A96F0308", ext: "b5000" },
-    { id: "b5000", name: "B5000 Elite", prefix: "N001A970000A", head: "mau5000" },
+    // Sold today first: a new install's battery batch starts on the first.
     { id: "msu4000", name: "MSU4000 Elite", prefix: "N001A8650207", ext: "b4000" },
     { id: "b4000", name: "B4000 Elite", prefix: "N001A9720019", head: "msu4000" },
+    // No longer sold (2026-11-29), kept for older installs.
+    { id: "mau5000", name: "MAU5000 Elite", prefix: "N001A96F0308", ext: "b5000" },
+    { id: "b5000", name: "B5000 Elite", prefix: "N001A970000A", head: "mau5000" },
 ];
 const BATTERIES_PER_HEAD = 4;
 // Battery serials of this form are kept unique across installs (serials/).
@@ -4469,7 +4705,7 @@ function serialPicker(box, type, { add, addMany = 0, startWith = 0, models = nul
                 });
                 head.append(select, el("span", "admin-sn-head-label", "Prefix"), prefixInput);
             } else {
-                head.append(el("span", "admin-sn-head-label", groups.length > 1 ? `Batch ${gi + 1} prefix` : "Batch prefix"), prefixInput);
+                head.append(el("span", "admin-sn-head-label", groups.length > 1 ? `Batch ${gi + 1} prefix` : "Prefix"), prefixInput);
             }
             if (groups.length > 1) {
                 head.append(removeButton(`Remove batch ${gi + 1}`, () => {
@@ -4583,9 +4819,9 @@ function serialPicker(box, type, { add, addMany = 0, startWith = 0, models = nul
     // A new batch, its prefix copied from the last one to edit. For
     // batteries, the next model: a head unit's extension battery, else the
     // first model not listed yet.
-    const addBatch = el("button", "admin-action");
+    const addBatch = el("button", "admin-link-button admin-sn-more");
     addBatch.type = "button";
-    addBatch.append(el("span", "material-symbols-rounded", "playlist_add"), models ? "Add another model" : "Add another prefix");
+    addBatch.textContent = models ? "Add another model" : "Add another prefix";
     addBatch.addEventListener("click", () => {
         const last = groups[groups.length - 1];
         if (models) {
@@ -4600,7 +4836,7 @@ function serialPicker(box, type, { add, addMany = 0, startWith = 0, models = nul
             render({ g: groups.length - 1, prefix: true });
         }
     });
-    const paste = el("button", "admin-link-button admin-sn-toggle");
+    const paste = el("button", "admin-link-button admin-sn-toggle admin-sn-more");
     paste.type = "button";
     paste.textContent = "Paste full serials";
     paste.addEventListener("click", () => {
@@ -4650,9 +4886,18 @@ function installForm(install) {
         if (placeholder) input.placeholder = placeholder;
         input.value = value === null || value === undefined ? "" : value;
         Object.entries(attrs).forEach(([key, val]) => input.setAttribute(key, val));
-        wrap.append(el("span", "admin-label", required ? `${label} *` : label), input);
+        let count = null;
+        if (section) {
+            // Serial sections: a title with the count on the right.
+            const head = el("div", "admin-install-section-head");
+            count = el("span", "admin-install-count");
+            head.append(el("span", "admin-install-section-title", label), count);
+            wrap.append(head, input);
+        } else {
+            wrap.append(el("span", "admin-label", required ? `${label} *` : label), input);
+        }
         grid.append(wrap);
-        return { wrap, input };
+        return { wrap, input, count };
     };
 
     const name = field("Client name", "input", { name: "clientName", value: v.clientName, required: true, attrs: { maxlength: 150, autocomplete: "off" } });
@@ -4660,32 +4905,40 @@ function installForm(install) {
     const contact = field("Contact number", "input", { name: "contact", type: "tel", value: v.contact, attrs: { maxlength: 100 } });
     const email = field("Email", "input", { name: "email", type: "email", value: v.email, attrs: { maxlength: 200 } });
     const address = field("Address", "input", { name: "address", value: v.address, wide: true, attrs: { maxlength: 300 } });
-    const inverters = field("MX2250 serial numbers", "textarea", {
+    const inverters = field("MX2250 micro inverters", "textarea", {
         name: "inverterSerials", value: serialList(v.inverterSerials).join("\n"), wide: true, section: true, rows: 4,
         placeholder: "One per line, e.g. Y0019A57121D00D2",
     });
-    const panels = field("Solar panel serial numbers", "textarea", {
+    const panels = field("Solar panels", "textarea", {
         name: "panelSerials", value: serialList(v.panelSerials).join("\n"), wide: true, section: true, rows: 6,
         placeholder: "One per line, e.g. Z2026300G1210029683",
     });
-    const batteries = field("Battery serial numbers", "textarea", {
+    const batteries = field("Batteries", "textarea", {
         name: "batterySerials", value: serialList(v.batterySerials).join("\n"), wide: true, section: true, rows: 2,
     });
     // Number of panels isn't typed in: it's the number of panel serials.
     // Older installs (from the sheet) may also have panels with no recorded
     // serial; those are kept on top, so editing them never drops panels.
     const unserialised = install ? Math.max(0, panelCountOf(install) - serialList(install.panelSerials).length) : 0;
-    const countWrap = el("div", "admin-field");
-    const countValue = el("span", "admin-capacity-value");
-    countWrap.append(el("span", "admin-label", "Number of solar panels (from serials)"), countValue);
-    grid.append(countWrap);
-    // Capacity isn't typed in: it's the panel count × 0.65 kWp, shown here
-    // and saved with the install. An install that already has a capacity
-    // (e.g. from the sheet) keeps it unless its panel count changes.
-    const capacityWrap = el("div", "admin-field");
-    const capacityValue = el("span", "admin-capacity-value");
-    capacityWrap.append(el("span", "admin-label", "Capacity (calculated)"), capacityValue);
-    grid.append(capacityWrap);
+    // The system at a glance, worked out from the serials: MX2250s, panels
+    // and capacity (capacity is never typed in; see capacityOf below).
+    const system = el("div", "admin-field admin-install-wide admin-install-section admin-install-system");
+    const systemHead = el("div", "admin-install-section-head");
+    systemHead.append(el("span", "admin-install-section-title", "System"));
+    const stats = el("div", "admin-install-stats");
+    const stat = (label) => {
+        const item = el("div", "admin-install-stat");
+        const value = el("span", "admin-install-stat-value");
+        const note = el("span", "admin-install-stat-note");
+        item.append(el("span", "admin-install-stat-label", label), value, note);
+        stats.append(item);
+        return { value, note };
+    };
+    const inverterStat = stat("MX2250s");
+    const countStat = stat("Solar panels");
+    const capacityStat = stat("Capacity");
+    system.append(systemHead, stats);
+    grid.append(system);
     const capacityOf = (count) => (install && Number.isFinite(install.capacityKwp) && count === panelCountOf(install)
         ? install.capacityKwp
         : capacityFor(count));
@@ -4699,19 +4952,21 @@ function installForm(install) {
             const parsed = parseSerials(box.input.value, pattern);
             out.classList.toggle("bad", parsed.invalid.length > 0);
             box.input.classList.toggle("invalid", parsed.invalid.length > 0);
-            out.replaceChildren(plural(parsed.valid.length, noun));
-            if (parsed.placeholders) out.append(` · ${parsed.placeholders} all-zero ${parsed.placeholders === 1 ? "placeholder" : "placeholders"} skipped (not real serials)`);
-            if (parsed.invalid.length) out.append(` · not recognised: ${parsed.invalid.join(", ")}`);
-            if (parsed.dupes.length) out.append(` · repeats ignored: ${parsed.dupes.join(", ")}`);
+            box.count.textContent = plural(parsed.valid.length, noun);
+            const notes = [];
+            if (parsed.invalid.length) notes.push(`Not recognised: ${parsed.invalid.join(", ")}`);
+            if (parsed.dupes.length) notes.push(`Repeats ignored: ${parsed.dupes.join(", ")}`);
+            if (parsed.placeholders) notes.push(`${parsed.placeholders} all-zero ${parsed.placeholders === 1 ? "placeholder" : "placeholders"} skipped (not real serials)`);
+            out.textContent = notes.join(" · ");
             return parsed;
         };
         box.input.addEventListener("input", update);
         update();
         return update;
     };
-    const readInverters = summary(inverters, INVERTER_SN, ["MX2250 serial", "MX2250 serials"]);
-    const readPanels = summary(panels, PANEL_SN_ANY, ["panel serial", "panel serials"]);
-    const readBatteries = summary(batteries, null, ["battery serial", "battery serials"]);
+    const readInverters = summary(inverters, INVERTER_SN, ["serial", "serials"]);
+    const readPanels = summary(panels, PANEL_SN_ANY, ["serial", "serials"]);
+    const readBatteries = summary(batteries, null, ["serial", "serials"]);
 
     // Quick entry: a row per unit with the batch prefix filled in, so only the
     // last 4 characters are typed. Writes into the serial boxes above (now
@@ -4754,18 +5009,24 @@ function installForm(install) {
     // as panel serials are added or removed.
     const updateCapacity = () => {
         const count = currentPanelCount();
-        countValue.replaceChildren(el("strong", "", plural(count, ["panel", "panels"])));
-        countValue.append(unserialised
-            ? ` · ${count - unserialised} from serials + ${unserialised} recorded without serials`
-            : ` · from ${plural(count, ["serial", "serials"])}`);
+        countStat.value.textContent = String(count);
+        countStat.note.textContent = unserialised
+            ? `${count - unserialised} from serials + ${unserialised} without`
+            : "from serials";
         const kwp = capacityOf(count);
-        capacityValue.replaceChildren(el("strong", "", kwp === null ? "—" : `${kwp} kWp`));
+        capacityStat.value.textContent = kwp === null ? "—" : `${kwp} kWp`;
         const kept = install && Number.isFinite(install.capacityKwp) && count === panelCountOf(install)
             && install.capacityKwp !== capacityFor(count);
-        capacityValue.append(kept
-            ? ` · as recorded (${count} × 650 W would be ${capacityFor(count)} kWp)`
-            : ` · ${plural(count, ["panel", "panels"])} × 650 W`);
+        capacityStat.note.textContent = kept
+            ? `as recorded (${count} × 650 W would be ${capacityFor(count)} kWp)`
+            : `${count} × 650 W`;
     };
+    const updateInverterStat = () => {
+        inverterStat.value.textContent = String(readInverters().valid.length);
+        inverterStat.note.textContent = "micro inverters";
+    };
+    inverters.input.addEventListener("input", updateInverterStat);
+    updateInverterStat();
     panels.input.addEventListener("input", updateCapacity);
     updateCapacity();
 
@@ -4981,32 +5242,6 @@ async function deleteInstall(install) {
     await batch.commit();
 }
 
-// A CSV file as rows of cells (quoted fields allowed); blank rows dropped.
-function parseCSV(text) {
-    const rows = [];
-    let row = [];
-    let field = "";
-    let inQuotes = false;
-    for (let i = 0; i < text.length; i++) {
-        const char = text[i];
-        if (inQuotes) {
-            if (char === '"' && text[i + 1] === '"') { field += '"'; i++; }
-            else if (char === '"') inQuotes = false;
-            else field += char;
-        } else if (char === '"') inQuotes = true;
-        else if (char === ",") { row.push(field); field = ""; }
-        else if (char === "\n" || char === "\r") {
-            if (char === "\r" && text[i + 1] === "\n") i++;
-            row.push(field);
-            rows.push(row);
-            row = [];
-            field = "";
-        } else field += char;
-    }
-    if (field || row.length) { row.push(field); rows.push(row); }
-    return rows.filter((r) => r.some((cell) => cell.trim()));
-}
-
 document.querySelector(".admin-add-install").addEventListener("click", () => showInstallForm(null));
 
 
@@ -5198,145 +5433,22 @@ async function syncWaitlistToVisits() {
 }
 
 
-// ----- import from OpenSolar (admins only)
+// ----- OpenSolar (owners)
 
-// Reads an OpenSolar project export (CSV) into Ocular Visits. Safe to repeat
-// with every new export: each entry stores its OpenSolar project ids
-// (openSolarIds), so a project already on the dashboard updates its entry
-// instead of adding another, and new entries get the ID
-// "opensolar-<first project id>", so Firebase can't hold two copies.
-//   - Projects for the same client at the same address (alternative designs)
-//     are grouped into one entry, at the furthest stage among them.
-//   - OpenSolar's stage only ever moves ours forward (OPENSOLAR_STAGES).
-//   - Name, phone, email and address: each entry keeps what OpenSolar last
-//     said (openSolarLast). A value is updated when OpenSolar's changed since
-//     the last import (so a change made in OpenSolar comes through, but an
-//     edit made on the dashboard isn't undone by an old OpenSolar value), or
-//     when ours is empty. A blank in OpenSolar never clears ours, and the
-//     address used as a stand-in name never replaces a real name. Details
-//     come from the group's most advanced project (detailChanges()).
-//   - The first time, each client is compared with existing entries not yet
-//     linked to OpenSolar (clientScore(): phone, name allowing middle names /
-//     initials / titles, address). A strong match is proposed; on the review
-//     screen every match and new client has a "Same client as…" picker.
-// Checked by isValidOpenSolarVisit / isValidOpenSolarSync in /firestore.rules.
-
-// OpenSolar stage -> our Ocular Visits stage. "project_installed" -> Installed.
-// Clients only get an OpenSolar project once they've been visited, so
-// OpenSolar's New is at least Visited here.
-const OPENSOLAR_STAGES = {
-    new: "visited",
-    designing: "visited",
-    selling: "quoted",
-    installing: "installing",
-};
+// OpenSolar clients come in through the automatic sync (functions/opensolar.js,
+// every 10 minutes). Clients it couldn't place wait on the Alerts page, whose
+// "New in OpenSolar" choices save through runOpenSolarImport() below. (The
+// earlier "Import OpenSolar" CSV button was removed on 2026-12-10, since the
+// sync does the same.) Checked by isValidOpenSolarVisit / isValidOpenSolarSync
+// in /firestore.rules.
 
 const visitRank = (key) => TABS.visits.pipeline.stages.findIndex((s) => s.key === key);
 
-// "Mr. Jeffrey Co" -> "Jeffrey Co" (titles left off names).
-function cleanPersonName(first, family) {
-    let name = (first || "").replace(/^\s*(mr|ms|mrs|miss|engr|dr|atty|arch)\s*\.?\s+/i, "").replace(/\s+/g, " ").trim();
-    const last = (family || "").trim();
-    if (last && last.length > 1 && !name.toLowerCase().endsWith(last.toLowerCase())) name = `${name} ${last}`.trim();
-    return name;
-}
-
-// "(63)09175194725" / "(63)9178652363" -> "09175194725" / "09178652363";
-// "(63)" alone -> "".
-function cleanOpenSolarPhone(text) {
-    let digits = (text || "").replace(/\D/g, "");
-    if (digits.startsWith("63")) digits = digits.slice(2);
-    if (digits.length === 10 && digits.startsWith("9")) digits = `0${digits}`;
-    return digits.length >= 7 ? digits : "";
-}
-
-// OpenSolar fills in "<id>@os.code" when there's no real email.
-const cleanOpenSolarEmail = (text) => (/@os\.code$/i.test(text || "") ? "" : (text || "").trim());
-
-// The export as projects, then grouped per client and address.
-function openSolarGroups(text) {
-    const rows = parseCSV(text);
-    const header = (rows[0] || []).map((h) => h.trim().toLowerCase());
-    const col = (name) => header.indexOf(name);
-    const c = {
-        id: col("id"), address: col("address"), business: col("business_name"), first: col("contact_first_name"),
-        family: col("contact_family_name"), email: col("contact_email"), phone: col("contact_phone"),
-        stage: col("stage"), residential: col("is_residential"), sold: col("project_sold"), installed: col("project_installed"),
-    };
-    if (c.id === -1 || c.stage === -1) throw userError("This doesn't look like an OpenSolar project export (no id / stage columns).");
-
-    const projects = rows.slice(1).map((r) => {
-        const cell = (i) => (i >= 0 && r[i] ? r[i].trim() : "");
-        const installed = /^(1|true|yes)$/i.test(cell(c.installed));
-        const raw = cell(c.stage);
-        return {
-            id: cell(c.id),
-            name: cell(c.business) || cleanPersonName(cell(c.first), cell(c.family)),
-            address: cell(c.address),
-            phone: cleanOpenSolarPhone(cell(c.phone)),
-            email: cleanOpenSolarEmail(cell(c.email)),
-            residential: !/^false$/i.test(cell(c.residential)),
-            openSolarStage: installed ? "Installed" : raw,
-            stage: installed ? TABS.visits.pipeline.won : (OPENSOLAR_STAGES[raw.toLowerCase()] || "new"),
-        };
-    }).filter((p) => /^\d+$/.test(p.id));
-
-    // Group: same address and same client name; a project with no name joins
-    // the address's only named client, if there's exactly one.
-    const byAddress = new Map();
-    for (const p of projects) {
-        const key = nameKey(p.address) || `#${p.id}`;
-        if (!byAddress.has(key)) byAddress.set(key, []);
-        byAddress.get(key).push(p);
-    }
-    const groups = [];
-    for (const list of byAddress.values()) {
-        const names = [...new Set(list.map((p) => nameKey(p.name)).filter(Boolean))];
-        const byName = new Map();
-        for (const p of list) {
-            const key = nameKey(p.name) || (names.length === 1 ? names[0] : "");
-            if (!byName.has(key)) byName.set(key, []);
-            byName.get(key).push(p);
-        }
-        groups.push(...byName.values());
-    }
-    return groups.map((list) => {
-        list.sort((a, b) => Number(a.id) - Number(b.id));
-        // Details come from the most advanced project (the earliest, on a
-        // tie), falling back to the group's other projects for blanks.
-        const furthest = list.reduce((best, p) => (visitRank(p.stage) > visitRank(best.stage) ? p : best), list[0]);
-        const from = (field) => furthest[field] || (list.find((p) => p[field]) || {})[field] || "";
-        const last = {
-            name: from("name").slice(0, 100),
-            phone: from("phone").slice(0, 30),
-            email: from("email").slice(0, 200),
-            address: from("address").slice(0, 300),
-        };
-        return {
-            ids: list.map((p) => p.id),
-            // No client name in OpenSolar: the address, else the project id
-            // (only for a new entry's name; never replaces a real one).
-            name: (last.name || last.address || `OpenSolar project ${list[0].id}`).slice(0, 100),
-            address: last.address,
-            phone: last.phone,
-            email: last.email,
-            last,
-            residential: list.every((p) => p.residential),
-            stage: furthest.stage,
-            openSolarStage: furthest.openSolarStage.slice(0, 30),
-        };
-    });
-}
-
-// What the import would do: for each group, the entry it updates (by a
-// linked project id), a proposed match (same name or phone, no OpenSolar
-// link yet), or a new entry.
 // Name and contact details to update on an entry from OpenSolar: filled in
 // where ours is empty; replaced where OpenSolar's value changed since the
 // last import (openSolarLast). On a first link (a match) only blanks are
 // filled. Blank OpenSolar values are skipped.
 const OPENSOLAR_FIELDS = ["name", "phone", "email", "address"];
-const OPENSOLAR_FIELD_LABELS = { name: "Name", phone: "Phone", email: "Email", address: "Address" };
 
 function detailChanges(visit, group, firstLink) {
     const last = visit.openSolarLast && typeof visit.openSolarLast === "object" ? visit.openSolarLast : null;
@@ -5351,10 +5463,8 @@ function detailChanges(visit, group, firstLink) {
     return changes;
 }
 
-const sameLast = (a, b) => Boolean(a) && OPENSOLAR_FIELDS.every((f) => (a[f] || "") === (b[f] || ""));
-
-// Looser client matching, for linking an OpenSolar client to an existing
-// entry (e.g. a website lead) the first time.
+// Looser name and address matching, used by the Alerts page's duplicate
+// finder.
 const NAME_TITLES = new Set(["mr", "ms", "mrs", "miss", "engr", "dr", "atty", "arch", "jr", "sr", "fr", "father", "rev", "reverend"]);
 const ADDRESS_FILLER = new Set(["st", "street", "ave", "avenue", "rd", "road", "blvd", "dr", "drive", "ext", "extension",
     "city", "brgy", "barangay", "village", "subd", "subdivision", "lot", "blk", "block", "phase", "the", "of", "metro", "manila"]);
@@ -5370,220 +5480,6 @@ function tokenOverlap(a, b) {
     let shared = 0;
     for (const t of A) if (B.has(t)) shared++;
     return { shared, smaller: Math.min(A.size, B.size), larger: Math.max(A.size, B.size) };
-}
-
-// How alike an OpenSolar client and an entry are, with the reasons:
-// same phone +3; same name (every word of the shorter name in the longer,
-// at least 2 words, or identical) +3; similar name (2+ shared words, or
-// shared surname-length word) +1.5; same address +2; similar address +1.
-// 3 or more is proposed as a match.
-function clientScore(group, visit) {
-    let score = 0;
-    const reasons = [];
-    const phone = digitsKey(group.phone);
-    if (phone.length >= 7 && digitsKey(visit.phone) === phone) {
-        score += 3;
-        reasons.push("same phone");
-    }
-    const names = tokenOverlap(nameTokens(group.last.name), nameTokens(visit.name));
-    if (names.smaller && names.shared === names.smaller && (names.smaller >= 2 || names.larger === 1)) {
-        score += 3;
-        reasons.push("same name");
-    } else if (names.shared >= 2 || (names.shared === 1 && names.smaller >= 2)) {
-        score += 1.5;
-        reasons.push("similar name");
-    }
-    const addresses = tokenOverlap(addressTokens(group.address), addressTokens(visit.address));
-    if (addresses.smaller >= 2 && addresses.shared / addresses.smaller >= 0.6) {
-        score += 2;
-        reasons.push("same address");
-    } else if (addresses.shared >= 2) {
-        score += 1;
-        reasons.push("similar address");
-    }
-    return { score, reasons };
-}
-
-// Entries an OpenSolar client could be, best first (score > 0): visit
-// requests not yet linked to OpenSolar.
-function clientCandidates(group) {
-    return data.visits
-        .filter((v) => !serialList(v.openSolarIds).length)
-        .map((visit) => ({ visit, ...clientScore(group, visit) }))
-        .filter((c) => c.score > 0)
-        .sort((a, b) => b.score - a.score);
-}
-
-function openSolarPlan(groups) {
-    const linked = new Map();
-    for (const v of data.visits) for (const id of serialList(v.openSolarIds)) linked.set(id, v);
-    return groups.map((group) => {
-        const visit = group.ids.map((id) => linked.get(id)).find(Boolean);
-        if (visit) {
-            const newIds = group.ids.filter((id) => !serialList(visit.openSolarIds).includes(id));
-            const forward = visitRank(group.stage) > visitRank(stageOf("visits", visit));
-            const changes = detailChanges(visit, group, false);
-            const recordsDetails = !sameLast(visit.openSolarLast, group.last);
-            const changed = newIds.length || forward || changes.length || recordsDetails || visit.openSolarStage !== group.openSolarStage;
-            return { group, visit, kind: changed ? "update" : "same", newIds, forward, changes, recordsDetails };
-        }
-        const candidates = clientCandidates(group);
-        const best = candidates[0];
-        return best && best.score >= 3
-            ? { group, visit: best.visit, kind: "match", changes: detailChanges(best.visit, group, true), candidates }
-            : { group, kind: "new", candidates };
-    });
-}
-
-function showOpenSolarReview(plan, fileName) {
-    formOpen = true;
-    selected = null;
-    setBackButton();
-    const count = (kind) => plan.filter((p) => p.kind === kind).length;
-    detailPane.querySelector(".admin-detail-kind").textContent = "Import from OpenSolar";
-    const main = el("div", "admin-entry-main");
-    main.append(
-        el("span", "admin-entry-title", "Review the OpenSolar import"),
-        el("span", "admin-entry-meta", `${fileName} · ${plural(plan.reduce((n, p) => n + p.group.ids.length, 0), ["project", "projects"])} in ${plural(plan.length, ["client", "clients"])}. Nothing is saved until you click Import.`),
-    );
-    detailPane.querySelector(".admin-detail-title").replaceChildren(main);
-
-    const form = el("form", "admin-install-form admin-os-review");
-    form.noValidate = true;
-    const summary = el("div", "admin-os-summary");
-    for (const [kind, label] of [["new", "new"], ["match", "likely existing"], ["update", "to update"], ["same", "unchanged"]]) {
-        const chip = el("span", `admin-os-chip admin-os-${kind}`);
-        chip.append(el("strong", "", String(count(kind))), ` ${label}`);
-        summary.append(chip);
-    }
-    form.append(summary);
-
-    const stageLabel = (key) => stageInfo("visits", key).label;
-    // "Phone: 0917 111 2222 → 0918 333 4444", "adds email".
-    const describeChanges = (changes) => changes.map((c) => (c.from
-        ? `${OPENSOLAR_FIELD_LABELS[c.field]}: ${c.from} → ${c.to}`
-        : `adds ${OPENSOLAR_FIELD_LABELS[c.field].toLowerCase()}`));
-
-    // "Same client as…": suggestions first (with why), then every other entry
-    // not yet linked to OpenSolar, or "Add as a new client".
-    const unlinked = data.visits
-        .filter((v) => !serialList(v.openSolarIds).length)
-        .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-    const pickers = new Map();
-    const picker = (item) => {
-        const select = el("select", "admin-select admin-os-pick");
-        select.setAttribute("aria-label", `Same client as… (${item.group.name})`);
-        const none = el("option", "", "Add as a new client");
-        none.value = "";
-        select.append(none);
-        const label = (v, why) => [v.name || "(no name)", stageLabel(stageOf("visits", v)), v.phone || v.address, why].filter(Boolean).join(" · ");
-        const suggested = el("optgroup");
-        suggested.label = "Suggested";
-        for (const c of item.candidates.slice(0, 6)) {
-            const option = el("option", "", `Same as ${label(c.visit, c.reasons.join(", "))}`);
-            option.value = c.visit.id;
-            suggested.append(option);
-        }
-        if (suggested.children.length) select.append(suggested);
-        const others = el("optgroup");
-        others.label = "All other clients";
-        const shown = new Set(item.candidates.slice(0, 6).map((c) => c.visit.id));
-        for (const v of unlinked) {
-            if (shown.has(v.id)) continue;
-            const option = el("option", "", `Same as ${label(v)}`);
-            option.value = v.id;
-            others.append(option);
-        }
-        if (others.children.length) select.append(others);
-        select.value = item.kind === "match" ? item.visit.id : "";
-        pickers.set(item, select);
-        return select;
-    };
-
-    const section = (kind, title, describe) => {
-        const items = plan.filter((p) => p.kind === kind);
-        if (!items.length) return;
-        form.append(el("h3", "admin-os-heading", `${title} (${items.length})`));
-        const list = el("ul", "admin-os-list");
-        for (const item of items) {
-            const row = el("li", "admin-os-row");
-            const text = el("span", "admin-os-name", item.group.name);
-            text.append(el("span", "admin-os-meta", describe(item)));
-            if (kind === "match" || kind === "new") {
-                row.classList.add("admin-os-row-pick");
-                row.append(text, picker(item));
-            } else {
-                row.append(text);
-            }
-            list.append(row);
-        }
-        form.append(list);
-    };
-    const projects = (g) => `${plural(g.ids.length, ["project", "projects"])} #${g.ids.join(", #")}`;
-    section("match", "Likely existing clients", (p) => [p.group.address, projects(p.group), `OpenSolar: ${p.group.openSolarStage || "—"}`, ...describeChanges(p.changes), "change the choice if it's a different client"].filter(Boolean).join(" · "));
-    section("new", "New clients", (p) => [p.group.address, `${stageLabel(p.group.stage)} (OpenSolar: ${p.group.openSolarStage || "—"})`, projects(p.group),
-        p.candidates.length ? "possible matches in the list" : ""].filter(Boolean).join(" · "));
-    section("update", "Updates", (p) => [
-        p.forward ? `${stageLabel(stageOf("visits", p.visit))} → ${stageLabel(p.group.stage)}` : "",
-        p.newIds.length ? `+ ${plural(p.newIds.length, ["project", "projects"])}` : "",
-        ...describeChanges(p.changes),
-        !p.forward && !p.newIds.length && !p.changes.length
-            ? (p.visit.openSolarStage !== p.group.openSolarStage ? `OpenSolar now: ${p.group.openSolarStage}` : "saves OpenSolar's details to track future changes")
-            : "",
-    ].filter(Boolean).join(" · "));
-    if (count("same")) form.append(el("p", "admin-os-note", `${plural(count("same"), ["client", "clients"])} already up to date, left as they are.`));
-
-    const actions = el("div", "admin-install-form-actions");
-    const error = el("p", "admin-action-error admin-install-error");
-    error.setAttribute("role", "alert");
-    const cancel = el("button", "admin-action");
-    cancel.type = "button";
-    cancel.textContent = "Cancel";
-    cancel.addEventListener("click", closeEntry);
-    const go = el("button", "admin-action admin-action-primary");
-    go.type = "submit";
-    const work = plan.filter((p) => p.kind !== "same").length;
-    go.disabled = !work;
-    go.append(el("span", "material-symbols-rounded", "cloud_download"), work ? "Import" : "Nothing to import");
-    actions.append(error, cancel, go);
-    form.append(actions);
-
-    form.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        error.textContent = "";
-        go.disabled = true;
-        cancel.disabled = true;
-        go.replaceChildren(el("span", "material-symbols-rounded", "hourglass_top"), "Importing…");
-        // Each match / new client goes by its "Same client as…" choice.
-        const final = plan.map((p) => {
-            if (!pickers.has(p)) return p;
-            const visit = data.visits.find((v) => v.id === pickers.get(p).value);
-            return visit
-                ? { group: p.group, kind: "match", visit, changes: detailChanges(visit, p.group, true) }
-                : { group: p.group, kind: "new" };
-        });
-        try {
-            const result = await runOpenSolarImport(final);
-            formOpen = false;
-            await loadSubmissions();
-            closeEntry();
-            setOpenSolarStatus(`OpenSolar import: ${result.created} new, ${result.updated} updated${result.skipped ? `, ${result.skipped} already there` : ""}.`);
-        } catch (err) {
-            console.error("Admin: OpenSolar import failed", err);
-            error.textContent = err.code === "permission-denied"
-                ? "Permission denied. Publish the latest /firestore.rules in the Firebase console, then try again."
-                : "The import stopped. Check your connection and try again (what was saved stays, and re-importing won't duplicate it).";
-            go.disabled = false;
-            cancel.disabled = false;
-            go.replaceChildren(el("span", "material-symbols-rounded", "cloud_download"), "Import");
-        }
-    });
-    detailPane.querySelector(".admin-detail-body").replaceChildren(form);
-    overview.hidden = true;
-    detailPane.hidden = false;
-    mainArea.scrollTop = 0;
-    if (!desktop.matches) detailPane.scrollIntoView({ block: "start" });
-    markSelected();
 }
 
 async function runOpenSolarImport(plan) {
@@ -5652,28 +5548,6 @@ async function runOpenSolarImport(plan) {
     }
     return { created, updated, skipped };
 }
-
-function setOpenSolarStatus(text) {
-    openSolarStatus.textContent = text;
-    openSolarStatus.hidden = !text;
-}
-
-openSolarButton.addEventListener("click", () => openSolarFile.click());
-openSolarFile.addEventListener("change", async () => {
-    const file = openSolarFile.files[0];
-    openSolarFile.value = "";
-    if (!file || role !== "admin") return;
-    setOpenSolarStatus("");
-    try {
-        const plan = openSolarPlan(openSolarGroups(await file.text()));
-        if (!plan.length) throw userError("No OpenSolar projects found in that file.");
-        showOpenSolarReview(plan, file.name);
-    } catch (err) {
-        console.error("Admin: reading OpenSolar export failed", err);
-        setOpenSolarStatus(err.userMessage || "Couldn't read that file. Export the projects from OpenSolar as CSV and try again.");
-    }
-});
-
 
 // ------------------------------------------------------- edit and delete
 
@@ -5791,7 +5665,7 @@ function deleteButton(tab, entry, errorText) {
     remove.type = "button";
     remove.append(el("span", "material-symbols-rounded", "delete"), "Delete");
     remove.addEventListener("click", async () => {
-        const files = tab === "visits" || tab === "waitlist" ? serialList(entry.attachments).length + serialList(entry.roofPhotos).length : 0;
+        const files = tab === "visits" || tab === "waitlist" ? serialList(entry.attachments).length + serialList(entry.roofPhotos).length + quoteList(entry).length : 0;
         const what = `${TABS[tab].label.toLowerCase()} from ${entry.name || entry.clientName || entry.fullName || "this client"}`;
         if (!confirm(`Delete this ${what}?${files ? ` Its ${plural(files, ["attachment", "attachments"])} will be deleted too.` : ""} It's removed from Firebase for good and can't be undone.`)) return;
         remove.disabled = true;
@@ -5828,7 +5702,7 @@ async function deleteEntry(tab, entry) {
             .catch((err) => console.warn("Admin: couldn't delete a combined entry's copy", id, err))));
     }
     // A visit request's roof screenshots (roofPhotos) go with it too.
-    const paths = tab === "visits" || tab === "waitlist" ? [...serialList(entry.attachments), ...serialList(entry.roofPhotos)].filter((path) => !linkedFile(tab, entry, path) && !linkedToVisit(tab, entry, path))
+    const paths = tab === "visits" || tab === "waitlist" ? [...serialList(entry.attachments), ...serialList(entry.roofPhotos), ...quoteList(entry).map((q) => q.path)].filter((path) => !linkedFile(tab, entry, path) && !linkedToVisit(tab, entry, path))
         : tab === "checklists" ? checklistPhotoPaths(entry) : [];
     if (paths.length) {
         const { storageSdk, storage } = await loadStorage();
@@ -6641,6 +6515,9 @@ window.tangeeRecord = (type, id) => {
     card.append(head);
     const list = details.querySelector("dl.admin-details");
     if (list) card.append(list);
+    // A visit's quotation PDFs, to open (filed on its page or by Tangee).
+    const quotes = tab === "visits" ? quotesSection(entry, details, { card: true }) : null;
+    if (quotes) card.append(quotes);
     const open = el("button", "admin-tg-card-open", `Open in ${TABS[tab].label}`);
     open.type = "button";
     open.addEventListener("click", () => openFromTangee(tab, entry.id));
@@ -6899,6 +6776,12 @@ function combinedFields(keep, drop, dropId) {
     if (out.attachments && out.attachments.length > MAX_ATTACHMENTS) {
         throw userError(`Together they have more than ${MAX_ATTACHMENTS} attachments. Remove some from either entry first.`);
     }
+    // Quotation PDFs ({ path, name, … }) are joined too.
+    const dropQuotes = quoteList(drop).filter((q) => !quoteList(keep).some((k) => k.path === q.path));
+    if (dropQuotes.length) {
+        out.quotes = [...quoteList(keep), ...dropQuotes];
+        if (out.quotes.length > MAX_QUOTES) throw userError(`Together they have more than ${MAX_QUOTES} quotations. Remove some from either entry first.`);
+    }
 
     // Details that differ are kept as a note.
     const differs = Object.keys(MERGE_NOTED).filter((f) => !blank(f, drop[f]) && !blank(f, keep[f])
@@ -6965,7 +6848,12 @@ async function undoCombine(merge) {
         const keep = keepSnap.data();
         const update = { editedAt: now, editedBy: email };
         for (const f of Object.keys(after)) {
-            if (MERGE_LISTS.includes(f)) {
+            if (f === "quotes") {
+                // Takes back the removed entry's quotations, keeping any added since.
+                const theirs = quoteList(removed).map((q) => q.path);
+                const left = quoteList(keep).filter((q) => !theirs.includes(q.path));
+                update.quotes = left.length || f in before ? left : firestore.deleteField();
+            } else if (MERGE_LISTS.includes(f)) {
                 const had = serialList(before[f]);
                 const left = serialList(keep[f]).filter((x) => had.includes(x) || !after[f].includes(x));
                 update[f] = left.length || f in before ? left : firestore.deleteField();
@@ -10701,7 +10589,6 @@ function selectTab(name) {
     categoryFilter.hidden = name !== "inventory";
     // Add buttons only where this account can edit.
     installActions.hidden = name !== "installs" || !can("installs", "edit");
-    visitActions.hidden = name !== "visits" || role !== "admin";
     checklistActions.hidden = name !== "checklists" || !can("checklists", "edit");
     addEntryActions.hidden = !["visits", "waitlist"].includes(name) || !can(name, "edit");
     addEntryActions.querySelector(".admin-add-entry-text").textContent = name === "waitlist" ? "Add sign-up" : "Add visit request";

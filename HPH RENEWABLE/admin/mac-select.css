@@ -173,4 +173,9 @@
     }
 }
 
+/* Menus of the list pages' filters: 4px corners like their boxes. */
+.ms-menu.ms-tight{
+    border-radius: var(--admin-radius-xs, 4px);
+}
+
 :where(b, strong, h1, h2, h3, h4, h5, h6, th) { font-weight: 600; }

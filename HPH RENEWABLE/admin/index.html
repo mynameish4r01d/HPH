@@ -706,13 +706,9 @@
 
                 <p class="admin-error admin-load-error" role="alert" hidden></p>
 
-                <!-- How many entries the list shows, and a CSV export of them. -->
+                <!-- How many entries the list shows (Export CSV is in the bar under the list). -->
                 <div class="admin-list-bar">
                     <span class="admin-list-count"></span>
-                    <button type="button" class="admin-export" title="Download what the list shows as a CSV file">
-                        <span class="material-symbols-rounded">download</span>
-                        <span class="admin-action-label">Export CSV</span>
-                    </button>
                 </div>
 
                 <!-- Desktop: only this part scrolls; the tabs and filters stay put. -->
@@ -795,16 +791,15 @@
                     </button>
                 </div>
 
-                <!-- Ocular Visits, admins only: import an OpenSolar project export (CSV).
-                     A review screen opens before anything is saved. -->
-                <div class="admin-install-actions admin-visit-actions" hidden>
-                    <button type="button" class="admin-action admin-opensolar-import" title="Import an OpenSolar project export (CSV). Safe to repeat: projects already imported are updated, not duplicated.">
-                        <span class="material-symbols-rounded">upload_file</span>
-                        <span class="admin-action-label">Import OpenSolar</span>
-                    </button>
-                    <input type="file" class="admin-opensolar-file" accept=".csv,text/csv" hidden>
-                    <p class="admin-import-status admin-opensolar-status" role="status" hidden></p>
                 </div>
+
+                <!-- Every list tab: download what the list shows as a CSV file. Last in
+                     the bar, so it sits beside or under the tab's own buttons. -->
+                <div class="admin-install-actions admin-export-actions">
+                    <button type="button" class="admin-action admin-export" title="Download what the list shows as a CSV file">
+                        <span class="material-symbols-rounded">download</span>
+                        <span class="admin-action-label">Export CSV</span>
+                    </button>
                 </div>
                 </div>
             </aside>
