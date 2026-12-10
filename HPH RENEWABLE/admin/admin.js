@@ -259,6 +259,7 @@ authSdk.onAuthStateChanged(auth, async (user) => {
         delete document.body.dataset.view;
         tangeeUser(null);
         resetPlanner();
+        forgetMcpLink();
         attentionClosed = false;
         brief = null;
         setMenu(false);
@@ -755,6 +756,7 @@ function showSettings() {
     const count = document.querySelector('.admin-tab-count[data-count="accounts"]');
     settingsPane.querySelector('[data-settings-count="accounts"]').textContent = count ? count.textContent : "";
     updateSupplierCount();
+    hideMcpLink();
     document.querySelectorAll(".admin-tab").forEach((t) => {
         t.classList.remove("active");
         t.setAttribute("aria-selected", "false");
@@ -764,6 +766,113 @@ function showSettings() {
 }
 
 navProfile.addEventListener("click", showSettings);
+
+// ---- Settings → Tangee connector (owners)
+// The connector's full link (functions/mcp.js, key in Secret Manager) comes
+// from Tangee's function (action "mcpLink", owners only) the first time it's
+// shown or copied, and is kept in memory only until sign-out. It's hidden
+// again each time Settings opens.
+const mcpRow = settingsPane.querySelector(".admin-mcp");
+const mcpLinkText = mcpRow.querySelector(".admin-mcp-link");
+const mcpShow = mcpRow.querySelector(".admin-mcp-show");
+const mcpCopy = mcpRow.querySelector(".admin-mcp-copy");
+const mcpError = mcpRow.querySelector(".admin-mcp-error");
+const MCP_MASKED = "https://…/claudeMcp/••••••••••••";
+let mcpUrl = null;
+let mcpLoading = null;
+let mcpCopyTimer;
+
+function hideMcpLink() {
+    mcpLinkText.textContent = MCP_MASKED;
+    mcpLinkText.classList.remove("shown");
+    mcpShow.querySelector(".material-symbols-rounded").textContent = "visibility";
+    mcpShow.querySelector(".admin-mcp-label").textContent = "Show";
+    mcpError.textContent = "";
+}
+
+function forgetMcpLink() {
+    mcpUrl = null;
+    mcpLoading = null;
+    hideMcpLink();
+}
+
+function loadMcpLink() {
+    if (mcpUrl) return Promise.resolve(mcpUrl);
+    if (mcpLoading) return mcpLoading;
+    const signedIn = currentEmail;
+    mcpLoading = (async () => {
+        try {
+            const cfg = window.TANGEE_CONFIG;
+            const token = await window.tangeeIdToken();
+            if (!cfg || !cfg.endpoint || !token) throw new Error("Not signed in");
+            const res = await fetch(cfg.endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ action: "mcpLink" }),
+                cache: "no-store",
+            });
+            const out = await res.json().catch(() => ({}));
+            if (!res.ok || !out.url) throw new Error(out.error || `HTTP ${res.status}`);
+            if (currentEmail !== signedIn) throw new Error("Signed out");
+            mcpUrl = out.url;
+            return mcpUrl;
+        } finally {
+            mcpLoading = null;
+        }
+    })();
+    return mcpLoading;
+}
+
+function mcpFailed(err) {
+    console.error("Admin: Tangee connector link", err);
+    mcpError.textContent = /owners/i.test(err.message) ? "Only owners can see the connector link."
+        : /isn't set/i.test(err.message) ? "The connector key isn't set up yet (MCP_ACCESS_KEY)."
+        : "Couldn't get the link just now. Try again.";
+}
+
+mcpShow.addEventListener("click", async () => {
+    if (mcpLinkText.classList.contains("shown")) { hideMcpLink(); return; }
+    mcpError.textContent = "";
+    mcpLinkText.textContent = "Getting the link…";
+    try {
+        const url = await loadMcpLink();
+        mcpLinkText.textContent = url;
+        mcpLinkText.classList.add("shown");
+        mcpShow.querySelector(".material-symbols-rounded").textContent = "visibility_off";
+        mcpShow.querySelector(".admin-mcp-label").textContent = "Hide";
+    } catch (err) {
+        hideMcpLink();
+        mcpFailed(err);
+    }
+});
+
+mcpCopy.addEventListener("click", async () => {
+    mcpError.textContent = "";
+    try {
+        if (mcpUrl) {
+            await copyText(mcpUrl);
+        } else if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+            // Safari only allows copying during the click, so hand it the
+            // link as a promise instead of waiting for it first.
+            const blob = loadMcpLink().then((url) => new Blob([url], { type: "text/plain" }));
+            await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+        } else {
+            await copyText(await loadMcpLink());
+        }
+    } catch (err) {
+        mcpFailed(err);
+        return;
+    }
+    mcpCopy.classList.add("copied");
+    mcpCopy.querySelector(".material-symbols-rounded").textContent = "check";
+    mcpCopy.querySelector(".admin-mcp-label").textContent = "Copied";
+    clearTimeout(mcpCopyTimer);
+    mcpCopyTimer = setTimeout(() => {
+        mcpCopy.classList.remove("copied");
+        mcpCopy.querySelector(".material-symbols-rounded").textContent = "content_copy";
+        mcpCopy.querySelector(".admin-mcp-label").textContent = "Copy link";
+    }, 1600);
+});
 settingsPane.querySelector(".admin-settings-signout").addEventListener("click", () => authSdk.signOut(auth));
 
 // ---- Settings → Suppliers
@@ -3483,8 +3592,11 @@ function addAttachments(details, paths, label = "Attachments") {
 // ------------------------------------------------------------ quotations
 
 // An Ocular Visits entry's quotation PDFs (`quotes`: [{ path, name, addedAt,
-// addedBy, viaTangee? }]), in their own section under the attachments. Edit on
-// Ocular Visits adds them (button or drag and drop) and removes them. Files go
+// addedBy, viaTangee?, approved?, approvedAt?, approvedBy? }]), in their own
+// section under the attachments. Edit on Ocular Visits adds them (button or
+// drag and drop), removes them, and marks one as the approved quotation (at
+// most one per entry; the others are options). The approved one is listed
+// first, with an "Approved" tag. Files go
 // to visitRequests/<id>/quote-<time>-<n>-<name>.pdf. Only `quotes`,
 // `quotesUpdatedAt` and `quotesUpdatedBy` change (isValidQuoteChange() in
 // /firestore.rules). Tangee files them too, after asking (functions/quotes.js),
@@ -3492,11 +3604,17 @@ function addAttachments(details, paths, label = "Attachments") {
 const MAX_QUOTES = 20;
 const MAX_QUOTE_BYTES = 10 * 1024 * 1024;
 const quoteList = (v) => (Array.isArray(v && v.quotes) ? v.quotes.filter((q) => q && typeof q.path === "string") : []);
+const approvedQuote = (v) => quoteList(v).find((q) => q.approved === true) || null;
+// The approved quotation first, the rest in the order they were added.
+const sortedQuotes = (v) => {
+    const quotes = quoteList(v);
+    return [...quotes.filter((q) => q.approved === true), ...quotes.filter((q) => q.approved !== true)];
+};
 const isPdf = (file) => fileType(file) === "application/pdf" || /\.pdf$/i.test(file.name);
 
 // `card`: Tangee's record card, which only lists them (no adding or removing).
 function quotesSection(v, details, { card = false } = {}) {
-    const quotes = quoteList(v);
+    const quotes = sortedQuotes(v);
     const editable = !card && can("visits", "edit");
     if (!quotes.length && !editable) return null;
     const box = el("div", "admin-attachments admin-quotes");
@@ -3506,21 +3624,36 @@ function quotesSection(v, details, { card = false } = {}) {
     status.setAttribute("role", "status");
     const links = new Map();
     for (const q of quotes) {
-        const item = el("li", "admin-quote");
+        const item = el("li", q.approved === true ? "admin-quote admin-quote-approved" : "admin-quote");
         const link = el("a", "admin-file-card admin-quote-card");
         link.target = "_blank";
         link.rel = "noopener";
         link.title = `Open ${q.name || "quotation"}`;
         const when = toDate(q.addedAt);
         const by = [q.addedBy && `by ${q.addedBy}`, q.viaTangee && "via Tangee"].filter(Boolean).join(" ");
+        const approvedWhen = toDate(q.approvedAt);
+        const approvedNote = q.approved === true
+            ? `Approved${approvedWhen ? ` ${formatDate(approvedWhen)}` : ""}${q.approvedBy ? ` by ${q.approvedBy}` : ""}`
+            : "";
         link.append(
             el("span", "material-symbols-rounded", "picture_as_pdf"),
             el("span", "admin-file-name", q.name || "Quotation.pdf"),
-            el("span", "admin-file-type", [`PDF${when ? ` · added ${formatDate(when)}` : ""}`, by].filter(Boolean).join(" ")),
+            el("span", "admin-file-type", [`PDF${when ? ` · added ${formatDate(when)}` : ""}`, by, approvedNote && `· ${approvedNote}`].filter(Boolean).join(" ")),
         );
         links.set(q.path, link);
         item.append(link);
+        // View-only and Tangee's card: just the tag.
+        if (q.approved === true && !editable) item.append(el("span", "admin-quote-tag", "Approved"));
         if (editable) {
+            const approve = el("button", "admin-quote-approve");
+            approve.type = "button";
+            const on = q.approved === true;
+            approve.setAttribute("aria-pressed", String(on));
+            approve.title = on ? "This is the approved quotation. Click to unmark it." : "Mark this as the approved quotation";
+            approve.append(el("span", "material-symbols-rounded", on ? "check_circle" : "radio_button_unchecked"), on ? "Approved" : "Approve");
+            approve.addEventListener("click", () => approveQuote(v, q, !on, details, status, approve));
+            item.append(approve);
+
             const remove = el("button", "admin-quote-remove");
             remove.type = "button";
             remove.title = `Remove ${q.name || "this quotation"}`;
@@ -3599,7 +3732,8 @@ function addQuotes(details, v) {
     const quotes = quoteList(v);
     if (quotes.length) {
         const tag = el("span", "admin-entry-files admin-entry-quotes");
-        tag.title = plural(quotes.length, ["quotation", "quotations"]);
+        tag.title = plural(quotes.length, ["quotation", "quotations"]) + (approvedQuote(v) ? ", 1 approved" : "");
+        if (approvedQuote(v)) tag.classList.add("admin-entry-quotes-approved");
         tag.append(el("span", "material-symbols-rounded", "request_quote"), String(quotes.length));
         details.querySelector(".admin-entry-heading").append(tag);
     }
@@ -3690,6 +3824,38 @@ async function removeQuote(v, q, details, status, button) {
         status.textContent = err.userMessage || (err.code === "permission-denied"
             ? "Permission denied. Publish the latest /firestore.rules in the Firebase console."
             : "Couldn't remove it. Check your connection and try again.");
+        button.disabled = false;
+    }
+}
+
+// Marks one quotation as the approved one (and every other as an option), or
+// unmarks it. Saved in the same transaction as adding and removing, by path,
+// so quotations added meanwhile keep their place.
+async function approveQuote(v, q, on, details, status, button) {
+    if (!on && !confirm(`Unmark “${q.name || "this quotation"}” as the approved quotation? It stays in the list as an option.`)) return;
+    const current = approvedQuote(v);
+    if (on && current && current.path !== q.path
+        && !confirm(`“${current.name || "Another quotation"}” is marked as approved. Approve “${q.name || "this quotation"}” instead?`)) return;
+    button.disabled = true;
+    status.textContent = "";
+    const email = auth.currentUser.email;
+    try {
+        v.quotes = await saveQuotes(v.id, (quotes) => {
+            if (on && !quotes.some((x) => x.path === q.path)) throw userError("That quotation was removed. Refresh the page.");
+            return quotes.map((x) => {
+                const { approved, approvedAt, approvedBy, ...rest } = x;
+                if (on && x.path === q.path) return { ...rest, approved: true, approvedAt: firestore.Timestamp.now(), approvedBy: email };
+                return rest;
+            });
+        });
+        v.quotesUpdatedAt = firestore.Timestamp.now();
+        v.quotesUpdatedBy = email;
+        redrawVisit(v, details, on ? `“${q.name || "Quotation"}” is now the approved quotation.` : "Unmarked. No quotation is approved.");
+    } catch (err) {
+        console.error("Admin: approving a quotation failed", err);
+        status.textContent = err.userMessage || (err.code === "permission-denied"
+            ? "Permission denied. Publish the latest /firestore.rules in the Firebase console."
+            : "Couldn't save it. Check your connection and try again.");
         button.disabled = false;
     }
 }
@@ -4043,7 +4209,7 @@ const CSV_COLUMNS = {
         ["Updated by", (v) => v.stageUpdatedBy || v.completedBy],
         ["Attachments", (v) => (Array.isArray(v.attachments) ? v.attachments.length : 0)],
         ["Roof screenshots", (v) => serialList(v.roofPhotos).length],
-        ["Quotations", (v) => quoteList(v).map((q) => q.name).join("; ")],
+        ["Quotations", (v) => sortedQuotes(v).map((q) => (q.approved === true ? `${q.name} (approved)` : q.name)).join("; ")],
         ["Roof pin", (v) => (hasRoofPin(v) ? `${v.roofPin.lat}, ${v.roofPin.lng}${v.roofPin.adjusted === false ? " (address, not adjusted)" : ""}` : "")],
         ["Request ID", (v) => v.id],
     ],
@@ -6779,7 +6945,13 @@ function combinedFields(keep, drop, dropId) {
     // Quotation PDFs ({ path, name, … }) are joined too.
     const dropQuotes = quoteList(drop).filter((q) => !quoteList(keep).some((k) => k.path === q.path));
     if (dropQuotes.length) {
-        out.quotes = [...quoteList(keep), ...dropQuotes];
+        // Only one approved: the kept entry's, else the removed one's.
+        const keepHasApproved = quoteList(keep).some((q) => q.approved === true);
+        out.quotes = [...quoteList(keep), ...dropQuotes.map((q) => {
+            if (!keepHasApproved || q.approved !== true) return q;
+            const { approved, approvedAt, approvedBy, ...rest } = q;
+            return rest;
+        })];
         if (out.quotes.length > MAX_QUOTES) throw userError(`Together they have more than ${MAX_QUOTES} quotations. Remove some from either entry first.`);
     }
 
@@ -9403,43 +9575,72 @@ async function deleteItem(item) {
     await deletePhotos(serialList(item.photos));
 }
 
-// Stock on hand: item / running-low / out-of-stock tiles and the restock
-// list. Shown as the installer's home on the Inventory tab, and in the admin
-// overview's Inventory box. `onOpen(item)` opens a restock row's item.
+// Stock on hand: Items / Running low / Out of stock as three flat stats
+// (like the overview's Needs attention: a grey label with a thin icon over
+// the count, hairlines between, no boxes), then the restock list as flat
+// hairline rows with the item's photo. Shown as the installer's home on the
+// Inventory tab and admins' on desktop. `onOpen(item)` opens a restock row's
+// item. Running low / Out of stock turn on the sidebar's restock filter.
 function inventorySummary(onOpen) {
     const items = data.inventory;
-    const low = items.filter(needsRestock);
+    const low = [...items.filter(needsRestock)].sort(byStock);
+    const lowCount = low.filter((i) => stockState(i) === "low").length;
+    const outCount = low.filter((i) => stockState(i) === "out").length;
     const home = el("div", "admin-inv-home");
-    const tiles = el("div", "admin-inv-tiles");
-    const tile = (value, label, tone) => {
-        const t = el("div", `admin-inv-tile${tone ? ` admin-inv-tile-${tone}` : ""}`);
-        t.append(el("span", "admin-inv-tile-value", String(value)), el("span", "admin-inv-tile-label", label));
-        return t;
+
+    const stats = el("ul", "admin-inv-stats");
+    const stat = (value, label, icon, tone, note, onClick) => {
+        const li = el("li");
+        const box = el(onClick ? "button" : "div", `admin-inv-stat${tone && value ? ` admin-inv-stat-${tone}` : ""}`);
+        if (onClick) {
+            box.type = "button";
+            box.addEventListener("click", onClick);
+        }
+        const head = el("span", "admin-inv-stat-label");
+        head.append(el("span", "material-symbols-rounded admin-inv-stat-icon", icon), el("span", "", label));
+        if (onClick) head.append(el("span", "material-symbols-rounded admin-inv-stat-go", "arrow_forward"));
+        box.append(head, el("span", "admin-inv-stat-count", value.toLocaleString()), el("span", "admin-inv-stat-note", note));
+        li.append(box);
+        return li;
     };
-    tiles.append(
-        tile(items.length, "Items"),
-        tile(low.filter((i) => stockState(i) === "low").length, "Running low", low.some((i) => stockState(i) === "low") ? "low" : ""),
-        tile(low.filter((i) => stockState(i) === "out").length, "Out of stock", low.some((i) => stockState(i) === "out") ? "out" : ""),
+    const showRestock = () => {
+        lowOnly = true;
+        renderLowFilter();
+        renderList();
+    };
+    const categories = new Set(items.map((i) => i.category).filter(Boolean)).size;
+    stats.append(
+        stat(items.length, "Items", "inventory_2", "", categories ? `In ${plural(categories, ["category", "categories"])}` : "In stock list"),
+        stat(lowCount, "Running low", "warning", "low", lowCount ? "At or below restock level" : "None", lowCount ? showRestock : null),
+        stat(outCount, "Out of stock", "error", "out", outCount ? "None left" : "None", outCount ? showRestock : null),
     );
     // "Add item" is in the sidebar of the Inventory tab, next to "Restock needed".
-    home.append(tiles);
+    home.append(stats);
 
     if (low.length) {
         const section = el("section", "admin-inv-restock");
-        section.append(el("h3", "admin-ck-section-title", "Restock needed"));
+        const head = el("div", "admin-inv-restock-head");
+        head.append(el("h3", "admin-inv-restock-title", "Restock needed"), el("span", "admin-inv-restock-count", plural(low.length, ["item", "items"])));
         const list = el("ul", "admin-inv-restock-list");
         list.append(...low.map((item) => {
+            const state = stockState(item);
             const li = el("li");
-            const button = el("button", `admin-inv-restock-row admin-inv-restock-${stockState(item)}`);
+            const button = el("button", `admin-inv-restock-row admin-inv-restock-${state}`);
             button.type = "button";
             const info = el("span", "admin-inv-restock-info");
-            info.append(el("strong", "", item.name), el("span", "", item.lowAt > 0 ? `Restock at ${item.lowAt.toLocaleString()}` : "Restock"));
-            button.append(info, el("span", "admin-inv-restock-qty", qtyText(item)), el("span", "material-symbols-rounded", "chevron_right"));
+            const note = [item.category, item.lowAt > 0 ? `Restock at ${item.lowAt.toLocaleString()}` : ""].filter(Boolean).join(" · ");
+            info.append(el("span", "admin-inv-restock-name", item.name), el("span", "admin-inv-restock-note", note || "Restock"));
+            const qty = el("span", "admin-inv-restock-qty");
+            qty.append(
+                el("span", "material-symbols-rounded admin-inv-restock-icon", state === "out" ? "error" : "warning"),
+                el("span", "", qtyText(item)),
+            );
+            button.append(itemThumb(item), info, qty, el("span", "material-symbols-rounded admin-inv-restock-go", "chevron_right"));
             button.addEventListener("click", () => onOpen(item));
             li.append(button);
             return li;
         }));
-        section.append(list);
+        section.append(head, list);
         home.append(section);
     } else if (items.length) {
         home.append(el("p", "admin-ck-intro", "Everything is above its restock level. Open an item in the list to use some, add stock or correct the count."));

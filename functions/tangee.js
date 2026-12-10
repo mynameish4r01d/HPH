@@ -38,6 +38,7 @@ const ELEVENLABS_API_KEY = defineSecret("ELEVENLABS_API_KEY");   // Tangee's voi
 const TODOIST_TOKEN = defineSecret("TODOIST_TOKEN");     // one person's Todoist (todoist.js)
 const ANTHROPIC_ADMIN_KEY = defineSecret("ANTHROPIC_ADMIN_KEY");   // API costs for owners (usage.js)
 const OPENAI_ADMIN_KEY = defineSecret("OPENAI_ADMIN_KEY");         // API costs for owners (usage.js)
+const MCP_ACCESS_KEY = defineSecret("MCP_ACCESS_KEY");             // the Claude connector's key (mcp.js), shown to owners in Settings
 
 // Keep in step with OWNER_EMAILS / LEGACY_ACCESS in admin.js and isOwner() in firestore.rules.
 const OWNER_EMAILS = ["harold.t.hermosa@gmail.com", "jeff.hermosa@hphtechsolutions.com", "lerin.hermosa@hphtechsolutions.com"];
@@ -160,7 +161,7 @@ SHARED LINKS AND QUOTATIONS
 - Filing quotations: when the staff member asks you to add, upload, attach or file quotation PDFs to their clients' Ocular Visits entries, read each PDF, find its client with list_visit_requests (search by the name, phone or address on the quote), then call file_quotations once with every match. It doesn't add anything straight away: they're asked Yes / No first, and only a yes adds them. Name each file clearly (e.g. the original name, or "Quotation - <client>.pdf").
 - If a quote's client isn't clear, or matches more than one entry, or no entry, leave it out and say so, or ask with ask_user. Never guess which client a quote belongs to.
 - Only PDFs can be filed, up to 10 MB each and 20 per entry. A PDF attached in the chat can be filed too, by its attachment id.
-- That's the only change you can make to an Ocular Visits entry. You can't change its details, stage or other files, or delete a quotation. Say where to do those on the admin page (the entry's Quotations section removes a quotation). Don't move the stage to Quote sent; remind them to, if it fits.
+- That's the only change you can make to an Ocular Visits entry. You can't change its details, stage or other files, or delete a quotation. Say where to do those on the admin page (the entry's Quotations section removes a quotation, and its Approve button marks which quotation the client approved). A quotation marked "(approved)" in a visit's quotations is the one the client accepted; the others are options. Don't move the stage to Quote sent; remind them to, if it fits.
 - If file_quotations isn't available, their account can't edit Ocular Visits; an owner can change that in Settings → Accounts.
 - When a message tells you what happened to the filing, just confirm it.
 
@@ -1250,7 +1251,7 @@ async function makeBrief(person, refresh) {
 //   "brief"           { refresh? }           -> { text, at, cached }  (the Overview's summary, kept BRIEF_HOURS)
 //   "usage"           { refresh? }           -> Claude, OpenAI and ElevenLabs usage (owners only, usage.js)
 exports.tangee = onRequest(
-  { secrets: [ANTHROPIC_API_KEY, OPENAI_API_KEY, ELEVENLABS_API_KEY, TODOIST_TOKEN, ANTHROPIC_ADMIN_KEY, OPENAI_ADMIN_KEY], region: "us-central1", invoker: "public", maxInstances: 5, memory: "1GiB", timeoutSeconds: 180, cors: ALLOWED_ORIGINS },
+  { secrets: [ANTHROPIC_API_KEY, OPENAI_API_KEY, ELEVENLABS_API_KEY, TODOIST_TOKEN, ANTHROPIC_ADMIN_KEY, OPENAI_ADMIN_KEY, MCP_ACCESS_KEY], region: "us-central1", invoker: "public", maxInstances: 5, memory: "1GiB", timeoutSeconds: 180, cors: ALLOWED_ORIGINS },
   async (req, res) => {
     if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
     const person = await staffMember(req);
@@ -1340,6 +1341,14 @@ exports.tangee = onRequest(
       if (action === "usage") {
         if (!person.owner) return res.status(403).json({ error: "Owners only" });
         return res.json(await apiCosts({ anthropicKey: ANTHROPIC_ADMIN_KEY.value(), openaiKey: OPENAI_ADMIN_KEY.value(), elevenKey: ELEVENLABS_API_KEY.value(), refresh: body.refresh === true }));
+      }
+      if (action === "mcpLink") {   // the Claude connector's full link, for Settings (owners only; never logged or saved)
+        if (!person.owner) return res.status(403).json({ error: "Owners only" });
+        const key = (MCP_ACCESS_KEY.value() || "").trim();
+        if (!key) return res.status(503).json({ error: "The connector key isn't set" });
+        const project = process.env.GCLOUD_PROJECT || "hphrenewable-7c146";
+        res.set("Cache-Control", "no-store");
+        return res.json({ url: `https://us-central1-${project}.cloudfunctions.net/claudeMcp/${encodeURIComponent(key)}` });
       }
       if (action === "brief") return res.json(await makeBrief(person, body.refresh === true));
       if (action === "upload") return res.json({ file: await saveFile(email, body) });

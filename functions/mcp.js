@@ -161,7 +161,7 @@ function visitOut(d) {
             ? `https://www.google.com/maps?q=${d.roofPin.lat},${d.roofPin.lng}${d.roofPin.adjusted ? "" : " (address only, not adjusted by the client)"}` : undefined,
         attachments: list(d.attachments).length + list(d.roofPhotos).length || undefined,
         // Quotation PDFs filed on the admin page (or by Tangee): their names.
-        quotations: (Array.isArray(d.quotes) ? d.quotes : []).map((q) => (q && q.name) || "Quotation").join("; ") || undefined,
+        quotations: (Array.isArray(d.quotes) ? d.quotes : []).map((q) => `${(q && q.name) || "Quotation"}${q && q.approved === true ? " (approved)" : ""}`).join("; ") || undefined,
         openSolarStage: d.openSolarStage,
         createdAt: manila(d.createdAt), stageUpdatedAt: manila(d.stageUpdatedAt), stageUpdatedBy: d.stageUpdatedBy,
         editedAt: manila(d.editedAt),

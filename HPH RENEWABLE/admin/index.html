@@ -611,6 +611,26 @@
                                 <span class="admin-settings-count" data-settings-count="accounts"></span>
                                 <span class="material-symbols-rounded admin-settings-chevron" aria-hidden="true">chevron_right</span>
                             </button>
+                            <!-- The Tangee connector's link (the MCP server in functions/mcp.js), fetched from Tangee's function (mcpLink) only when shown or copied. -->
+                            <div class="admin-settings-row admin-settings-info admin-mcp">
+                                <span class="admin-settings-tile" aria-hidden="true">
+                                    <span class="material-symbols-rounded">hub</span>
+                                </span>
+                                <span class="admin-settings-text">
+                                    <span class="admin-settings-name">Tangee connector</span>
+                                    <span class="admin-settings-desc">Connects Tangee, or any app that takes MCP connectors (in claude.ai: Customize → Connectors → Add custom connector), to the admin data. Anyone with this link can read client data, so keep it private.</span>
+                                    <span class="admin-mcp-link" aria-live="polite">https://…/claudeMcp/••••••••••••</span>
+                                    <span class="admin-mcp-tools">
+                                        <button type="button" class="admin-mcp-btn admin-mcp-show">
+                                            <span class="material-symbols-rounded" aria-hidden="true">visibility</span><span class="admin-mcp-label">Show</span>
+                                        </button>
+                                        <button type="button" class="admin-mcp-btn admin-mcp-copy">
+                                            <span class="material-symbols-rounded" aria-hidden="true">content_copy</span><span class="admin-mcp-label">Copy link</span>
+                                        </button>
+                                    </span>
+                                    <span class="admin-mcp-error" role="alert"></span>
+                                </span>
+                            </div>
                         </div>
                     </section>
 

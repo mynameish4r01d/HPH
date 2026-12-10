@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Pick a battery from 4 kWh to 20 kWh and the appliances you want to keep running, from inverter aircons to TVs, and see how long your home stays powered in a brownout.">
+    <meta name="description" content="Pick a battery from 4 kWh to 45 kWh and the appliances you want to keep running, from inverter aircons to TVs, and see how long your home stays powered in a brownout.">
     <title>Battery Simulator | HPH Renewable</title>
     <link rel="icon" type="image/x-icon" href="../../global-elements/element1.png">
 
@@ -636,8 +636,7 @@
                                         <a href="../../schedule-a-visit/?product=MX2250" class="mega-link">Schedule</a>
                                     </div>
                                 </div>
-                                <!-- Hidden for now (SigenStor Neo, 2026-12-01; may change battery). Remove the comment to restore.
-<div class="mega-product">
+                                <div class="mega-product">
                                     <a href="../../sigenstor-neo/" class="mega-product-main">
                                         <span class="mega-product-photo"><img src="../../global-elements/mega/element4.png" style="--s: 0.89" class="mega-product-fade" alt="The SigenStor Neo home energy storage system" loading="lazy"></span>
                                         <span class="mega-product-name">SigenStor Neo</span>
@@ -647,7 +646,6 @@
                                         <a href="../../join-waitlist/?product=SigenStor%20Neo" class="mega-link">Reserve</a>
                                     </div>
                                 </div>
-                                -->
                                 <!-- Hidden for now (Power Ocean 2, 2026-12-10): coming soon, in the SigenStor Neo's place; no page yet, so no links
                                 <div class="mega-product mega-product-coming">
                                     <div class="mega-product-main">
@@ -769,8 +767,7 @@
                                 <a href="../../schedule-a-visit/?product=MX2250" class="menu-product-link">Schedule</a>
                             </div>
                         </div>
-                        <!-- Hidden for now (SigenStor Neo, 2026-12-01; may change battery). Remove the comment to restore.
-<div class="menu-product">
+                        <div class="menu-product">
                             <a href="../../sigenstor-neo/" class="menu-product-photo" tabindex="-1" aria-hidden="true"><img src="../../global-elements/mega/element4.png" class="menu-product-fade" style="--s: 0.87" alt="" loading="lazy"></a>
                             <div class="menu-product-text">
                                 <a href="../../sigenstor-neo/" class="menu-product-name">SigenStor Neo</a>
@@ -778,7 +775,6 @@
                                 <a href="../../join-waitlist/?product=SigenStor%20Neo" class="menu-product-link">Reserve</a>
                             </div>
                         </div>
-                        -->
                         <!-- Hidden for now (Power Ocean 2, 2026-12-10): coming soon, in the SigenStor Neo's place; no page yet, so no links
                         <div class="menu-product">
                             <span class="menu-product-photo" aria-hidden="true"><img src="../../global-elements/mega/element5.png" class="menu-product-fade" style="--s: 0.87" alt="" loading="lazy"></span>
@@ -836,7 +832,7 @@
             <h1 class="bs-headline rise rise-2">Battery Simulator</h1>
             <div class="bs-info">
                 <div class="bs-info-a rise rise-3">
-                    <p class="bs-info-label">4 kWh to 20 kWh</p><!-- Hidden for now (SigenStor Neo, 2026-12-01), was: 4 kWh to 45 kWh -->
+                    <p class="bs-info-label">4 kWh to 45 kWh</p>
                 </div>
                 <div class="bs-info-b rise rise-4">
                     <p>Pick a battery size and the appliances you want to run, from inverter aircons to the TV, and see how long a full battery powers your home in a power outage, or with the grid on.</p>
@@ -883,8 +879,7 @@
                         </div>
                     </div>
                     <!-- Battery type: 4 kWh or 7.5 kWh batteries (battery.js, FAMILIES). -->
-                    <!-- Hidden for now (SigenStor Neo, 2026-12-01): the 7.5 kWh batteries are the SigenStor Neo; remove style="display: none" to restore. -->
-                    <div class="bs-family" role="radiogroup" aria-label="Battery type" style="display: none">
+                    <div class="bs-family" role="radiogroup" aria-label="Battery type">
                         <button type="button" role="radio" aria-checked="true" data-family="4">4 kWh batteries</button>
                         <button type="button" role="radio" aria-checked="false" data-family="7.5">7.5 kWh batteries</button>
                     </div>
@@ -944,7 +939,7 @@
         <!-- The simulation's assumptions and sources (the "Find the right size for your
              home" call to action that held them was removed at the owner's request). -->
         <section class="bs-notes" aria-label="About this simulation">
-            <p class="bs-note">This simulation is simplified for illustration, not a quotation. It assumes the battery starts full, keeps 10% in reserve and loses 5% between the battery and your appliances, with no solar, and that everything you pick runs the whole time (in real life lights, fans and TVs get switched off, so the battery often lasts longer). In a power outage, the battery runs your home alone and switches off above its power limit. With the grid on (grid-tie), the battery gives up to that limit and the grid supplies the rest; "Grid power replaced" is the energy a full battery gives your home, at ₱16 per kWh. An inverter aircon draws close to its full power for the first 30 minutes while it cools the room, then slows down to hold the temperature; a non-inverter aircon runs at full power most of the time and its compressor surges when it starts, which can trip the backup. Figures are typical for each size and vary by brand and room. The 4 kWh batteries' 2,500&nbsp;W output (the same for every size) and ≤10&nbsp;ms switch-over are from the TSUN data sheet.<!-- Hidden for now (SigenStor Neo, 2026-12-01), was: The 7.5&nbsp;kWh batteries (7.52&nbsp;kWh each) give up to 4,800&nbsp;W each, up to 12,000&nbsp;W in all, and switch over in 0&nbsp;ms, from the Sigenergy data sheets. --> With solar panels, the battery lasts longer: <a href="../brownout-backup/">try the Brownout Backup Simulator</a>.</p>
+            <p class="bs-note">This simulation is simplified for illustration, not a quotation. It assumes the battery starts full, keeps 10% in reserve and loses 5% between the battery and your appliances, with no solar, and that everything you pick runs the whole time (in real life lights, fans and TVs get switched off, so the battery often lasts longer). In a power outage, the battery runs your home alone and switches off above its power limit. With the grid on (grid-tie), the battery gives up to that limit and the grid supplies the rest; "Grid power replaced" is the energy a full battery gives your home, at ₱16 per kWh. An inverter aircon draws close to its full power for the first 30 minutes while it cools the room, then slows down to hold the temperature; a non-inverter aircon runs at full power most of the time and its compressor surges when it starts, which can trip the backup. Figures are typical for each size and vary by brand and room. The 4 kWh batteries' 2,500&nbsp;W output (the same for every size) and ≤10&nbsp;ms switch-over are from the TSUN data sheet. The 7.5&nbsp;kWh batteries (7.52&nbsp;kWh each) give up to 4,800&nbsp;W each, up to 12,000&nbsp;W in all, and switch over in 0&nbsp;ms, from the Sigenergy data sheets. With solar panels, the battery lasts longer: <a href="../brownout-backup/">try the Brownout Backup Simulator</a>.</p>
         </section>
     </main>
 
@@ -959,9 +954,7 @@
                         <a href="../../products/product-pages/coming-soon/power-pack/" target="_blank" class="footer-link">Power Pack</a>
                         <a href="../../products/product-pages/content1/page1/" target="_blank" class="footer-link">MX2250</a>
                         <a href="../../products/product-pages/content1/page2/" target="_blank" class="footer-link">MSU4000 Elite</a>
-                        <!-- Hidden for now (SigenStor Neo, 2026-12-01; may change battery). Remove the comment to restore.
-<a href="../../products/product-pages/coming-soon/sigenstor-neo/" target="_blank" class="footer-link">SigenStor Neo</a>
--->
+                        <a href="../../products/product-pages/coming-soon/sigenstor-neo/" target="_blank" class="footer-link">SigenStor Neo</a>
                     </div>
 
                     <div class="title title-spaced">Product Data Sheets</div>
@@ -1053,9 +1046,7 @@
                     <a href="../../products/product-pages/coming-soon/power-pack/" class="mobile-footer-link">Power Pack</a>
                     <a href="../../products/product-pages/content1/page1/" class="mobile-footer-link">MX2250</a>
                     <a href="../../products/product-pages/content1/page2/" class="mobile-footer-link">MSU4000 Elite</a>
-                    <!-- Hidden for now (SigenStor Neo, 2026-12-01; may change battery). Remove the comment to restore.
-<a href="../../products/product-pages/coming-soon/sigenstor-neo/" class="mobile-footer-link">SigenStor Neo</a>
--->
+                    <a href="../../products/product-pages/coming-soon/sigenstor-neo/" class="mobile-footer-link">SigenStor Neo</a>
                 </div>
             </details>
 

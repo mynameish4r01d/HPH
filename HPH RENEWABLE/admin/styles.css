@@ -24,12 +24,14 @@ a:link{
 }
 
 :root{
-    /* Corner radii, used everywhere on the page: xs for tiny tags and focus
-       rings, sm for controls (buttons, inputs, thumbnails, list rows), md for
-       cards and panels, pill for chips, badges, segmented controls, steppers
-       and progress bars. Circles stay 50%. */
+    /* Corner radii (2026-12-10, at the owner's request: one 4px corner for
+       every box on the page). xs and sm are both 4px, so buttons, inputs,
+       cards, panels, menus, row highlights and tags all match; the two names
+       are kept so a future change can split them again. md is unused. pill
+       is only for thin progress/data bars and on/off switches; circles stay
+       50%. Planner, the Mac-style menus and Tangee follow these tokens. */
     --admin-radius-xs: 4px;
-    --admin-radius-sm: 8px;
+    --admin-radius-sm: 4px;
     --admin-radius-md: 12px;
     --admin-radius-pill: 999px;
     --admin-bg: rgb(255, 255, 255);
@@ -1044,10 +1046,11 @@ a.admin-button{
 /* Click-to-copy details (makeCopyable() in admin.js). */
 .admin-detail-copy{
     position: relative;
-    /* The whole row highlights, square, flush with the lines. */
+    /* The whole row highlights, flush with the lines, with the page's 4px
+       corners like every other row highlight. */
     margin: 0;
     padding: 12px 36px 12px 0;
-    border-radius: 0;
+    border-radius: var(--admin-radius-xs);
     cursor: pointer;
     transition: background-color 0.15s ease;
 
@@ -1386,6 +1389,60 @@ a.admin-button{
             border-color: var(--admin-border);
             color: var(--admin-subtle);
         }
+    }
+
+    /* Approved quotation (approveQuote() in admin.js): listed first, its
+       button solid black (white in dark mode); the others are quiet
+       outlined "Approve" buttons. View-only and Tangee's card get a tag. */
+    .admin-quote-approve{
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 28px;
+        padding: 0 10px 0 8px;
+        border: 1px solid var(--admin-border);
+        border-radius: var(--admin-radius-sm);
+        background: none;
+        color: var(--admin-subtle);
+        font: inherit;
+        font-size: 12px;
+        white-space: nowrap;
+        cursor: pointer;
+
+        .material-symbols-rounded{
+            font-size: 16px;
+            font-variation-settings: 'FILL' 0, 'wght' 300;
+        }
+
+        &:hover, &:focus-visible{
+            border-color: var(--admin-text);
+            color: var(--admin-text);
+        }
+
+        &[aria-pressed="true"]{
+            border-color: var(--admin-text);
+            background: var(--admin-text);
+            color: var(--admin-bg, #fff);
+        }
+
+        &:disabled{
+            opacity: 0.4;
+            cursor: default;
+        }
+    }
+
+    .admin-quote-tag{
+        flex-shrink: 0;
+        padding: 2px 8px;
+        border-radius: var(--admin-radius-xs);
+        background: var(--admin-text);
+        color: var(--admin-bg, #fff);
+        font-size: 11px;
+    }
+
+    .admin-quote-approved .admin-file-name{
+        font-weight: 600;
     }
 
     .admin-quote-status{
@@ -3641,54 +3698,147 @@ body:not([data-role="admin"]){
     display: none;
 }
 
-/* The installer's "Stock on hand" home. */
+/* The "Stock on hand" home (restyled 2026-12-10 to match the overview's
+   Needs attention and the list pages): black and white, three flat stats with
+   hairlines between and no boxes, then the restock list as hairline rows.
+   Status colour only on the small icons, always beside a label. */
 .admin-inv-home{
     display: grid;
-    gap: 18px;
-    padding-top: 6px;
+    gap: 40px;
+    padding-top: 8px;
 
     .admin-ck-intro{
         margin: 0;
     }
 }
 
-.admin-inv-tiles{
+.admin-inv-stats{
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 10px;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    li{
+        min-width: 0;
+        padding: 0 20px;
+        border-left: 1px solid var(--admin-border);
+    }
+
+    li:first-child{
+        padding-left: 0;
+        border-left: none;
+    }
+
+    li:last-child{
+        padding-right: 0;
+    }
 }
 
-.admin-inv-tile{
+.admin-inv-stat{
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: 14px;
-    border-radius: var(--admin-radius-sm);
-    background-color: var(--admin-surface);
+    align-items: flex-start;
+    gap: 6px;
+    width: 100%;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--admin-text);
+    font-family: inherit;
+    text-align: left;
+    -webkit-tap-highlight-color: transparent;
+}
 
-    &.admin-inv-tile-low{
-        background-color: var(--admin-warn-bg);
-        color: var(--admin-warn-text);
+button.admin-inv-stat{
+    cursor: pointer;
+
+    &:hover{
+        .admin-inv-stat-label{
+            color: var(--admin-text);
+        }
+
+        .admin-inv-stat-go{
+            opacity: 1;
+            transform: translateX(0);
+        }
     }
 
-    &.admin-inv-tile-out{
-        background-color: var(--admin-stale-bg);
-        color: var(--admin-stale-text);
+    &:focus-visible{
+        outline: 2px solid var(--admin-text);
+        outline-offset: 4px;
+        border-radius: var(--admin-radius-xs);
     }
 }
 
-.admin-inv-tile-value{
-    font-size: 28px;
-    font-weight: 600;
+.admin-inv-stat-label{
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--admin-muted);
+    transition: color 0.15s ease;
+
+    > span:nth-child(2){
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.admin-inv-stats .admin-inv-stat-icon, .admin-inv-stats .admin-inv-stat-go,
+.admin-inv-restock .admin-inv-restock-icon{
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    font-size: 18px;
     line-height: 1;
+    font-weight: 300;
+    font-variation-settings: "FILL" 0;
+}
+
+.admin-inv-stat-low .admin-inv-stat-icon, .admin-inv-restock-low .admin-inv-restock-icon{
+    color: var(--admin-warn-text);
+}
+
+.admin-inv-stat-out .admin-inv-stat-icon, .admin-inv-restock-out .admin-inv-restock-icon{
+    color: var(--admin-stale-text);
+}
+
+.admin-inv-stats .admin-inv-stat-go{
+    margin-left: auto;
+    color: var(--admin-text);
+    opacity: 0;
+    transform: translateX(-4px);
+    transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.admin-inv-stat-count{
+    font-size: 30px;
+    font-weight: 600;
     letter-spacing: -0.02em;
+    line-height: 1.1;
     font-variant-numeric: tabular-nums;
 }
 
-.admin-inv-tile-label{
+.admin-inv-stat-note{
+    max-width: 100%;
     font-size: 12px;
-    color: inherit;
-    opacity: 0.8;
+    color: var(--admin-subtle);
+}
+
+@media (prefers-reduced-motion: reduce){
+    .admin-inv-stats .admin-inv-stat-go{
+        transition: none;
+    }
 }
 
 /* Inventory "System presets" pane: a card per system with its Use button and
@@ -3872,50 +4022,78 @@ body:not([data-role="admin"]){
     }
 }
 
+.admin-inv-restock-head{
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--admin-border);
+}
+
+.admin-inv-restock-title{
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--admin-text);
+}
+
+.admin-inv-restock-count{
+    font-size: 12px;
+    color: var(--admin-subtle);
+    font-variant-numeric: tabular-nums;
+}
+
 .admin-inv-restock-list{
-    display: grid;
-    gap: 8px;
-    margin: 10px 0 0;
+    margin: 0;
     padding: 0;
     list-style: none;
+
+    li{
+        border-bottom: 1px solid var(--admin-border);
+    }
 }
 
 .admin-inv-restock-row{
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 14px;
     width: 100%;
-    padding: 12px 14px;
-    border: 1px solid var(--admin-border);
-    border-radius: 0;
-    background-color: var(--admin-bg);
+    padding: 12px 8px;
+    margin: 0;
+    border: none;
+    border-radius: var(--admin-radius-xs);
+    background: none;
     color: var(--admin-text);
     font-family: inherit;
     text-align: left;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-    transition: border-color 0.15s ease, background-color 0.15s ease;
+    transition: background-color 0.15s ease;
+
+    .admin-inv-thumb{
+        width: 40px;
+        height: 40px;
+        border-radius: var(--admin-radius-xs);
+
+        .material-symbols-rounded{
+            font-size: 20px;
+            font-weight: 300;
+            font-variation-settings: "FILL" 0;
+        }
+    }
 
     &:hover{
-        border-color: var(--admin-subtle);
         background-color: var(--admin-surface);
+
+        .admin-inv-restock-go{
+            color: var(--admin-text);
+        }
     }
 
-    > .material-symbols-rounded{
-        color: var(--admin-subtle);
-    }
-
-    /* A straight coloured edge on the left. */
-    &.admin-inv-restock-low, &.admin-inv-restock-out{
-        border-left-width: 3px;
-    }
-
-    &.admin-inv-restock-low{
-        border-left-color: var(--admin-warn-text);
-    }
-
-    &.admin-inv-restock-out{
-        border-left-color: var(--admin-stale-text);
+    &:focus-visible{
+        outline: 2px solid var(--admin-text);
+        outline-offset: -2px;
     }
 }
 
@@ -3926,33 +4104,39 @@ body:not([data-role="admin"]){
     gap: 2px;
     min-width: 0;
 
-    strong{
+    > span{
         overflow: hidden;
-        font-size: 14px;
-        font-weight: 600;
         text-overflow: ellipsis;
         white-space: nowrap;
     }
+}
 
-    span{
-        font-size: 12px;
-        color: var(--admin-muted);
-    }
+.admin-inv-restock-name{
+    font-size: 14px;
+    color: var(--admin-text);
+}
+
+.admin-inv-restock-note{
+    font-size: 12px;
+    color: var(--admin-subtle);
 }
 
 .admin-inv-restock-qty{
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     font-size: 14px;
-    font-weight: 600;
+    color: var(--admin-text);
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
 
-.admin-inv-restock-low .admin-inv-restock-qty{
-    color: var(--admin-warn-text);
-}
-
-.admin-inv-restock-out .admin-inv-restock-qty{
-    color: var(--admin-stale-text);
+.admin-inv-restock .admin-inv-restock-go{
+    font-size: 20px;
+    font-weight: 300;
+    font-variation-settings: "FILL" 0;
+    color: var(--admin-subtle);
+    transition: color 0.15s ease;
 }
 
 @media only screen and (max-width:750px){
@@ -3970,12 +4154,31 @@ body:not([data-role="admin"]){
     }
 
 
-    .admin-inv-tile{
-        padding: 12px;
+    .admin-inv-home{
+        gap: 28px;
     }
 
-    .admin-inv-tile-value{
-        font-size: 24px;
+    /* Phones: the three stats stay side by side, a little smaller. */
+    .admin-inv-stats{
+        li{
+            padding: 0 12px;
+        }
+
+        .admin-inv-stat-go{
+            display: none;
+        }
+    }
+
+    .admin-inv-stat-count{
+        font-size: 26px;
+    }
+
+    .admin-inv-stat-note{
+        display: none;
+    }
+
+    .admin-inv-restock-row{
+        padding: 12px 0;
     }
 }
 
@@ -5071,6 +5274,79 @@ body:not([data-role="admin"]){
     flex: 0 0 auto;
     color: var(--admin-subtle);
     transition: transform 0.15s ease, color 0.15s ease;
+}
+
+/* Settings → Tangee connector: the link (hidden until Show) with Show / Copy. */
+.admin-mcp{
+    align-items: flex-start;
+
+    .admin-settings-tile{
+        margin-top: 1px;
+    }
+}
+
+.admin-mcp-link{
+    margin-top: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--admin-subtle);
+    overflow-wrap: anywhere;
+    user-select: none;
+
+    &.shown{
+        color: var(--admin-text);
+        user-select: all;
+    }
+}
+
+.admin-mcp-tools{
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.admin-mcp-btn{
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    background: none;
+    color: var(--admin-text);
+    font-family: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    transition: border-color 0.15s ease;
+
+    .material-symbols-rounded{
+        font-size: 17px;
+        font-weight: 300;
+        font-variation-settings: "FILL" 0;
+    }
+
+    &:hover{
+        border-color: var(--admin-accent);
+    }
+
+    &:focus-visible{
+        outline: 2px solid var(--admin-mark);
+        outline-offset: 2px;
+    }
+}
+
+.admin-mcp-error{
+    font-size: 13px;
+    color: var(--admin-error);
+
+    &:empty{
+        display: none;
+    }
 }
 
 @media only screen and (max-width:750px){
@@ -8852,28 +9128,6 @@ body:not([data-role="admin"]){
             --detail-label-w: 104px;
         }
     }
-}
-
-/* List pages' controls (2026-12-10, at the owner's request): the list column
-   shared by Ocular Visits, Waitlist, Feedback and the other list pages uses
-   the smaller 4px corners, like Tangee's and To-do's rows: the search, the
-   filter dropdowns (their menus too, .ms-tight in mac-select.css), the
-   Waitlist product filter, Export CSV and the pinned buttons (Add visit
-   request, Add sign-up…). */
-.admin-sidebar :is(.admin-search, .admin-status-filter, .admin-source-filter, .admin-category-filter,
-    .admin-product-toggle, .admin-product-chip, .admin-export, .admin-list-tools .admin-action){
-    border-radius: var(--admin-radius-xs);
-}
-
-/* Add / edit forms (2026-12-10, at the owner's request, who found 8px too
-   round on Add installation): every form built on .admin-install-form (Add
-   installation, Edit details / Add visit request / Add sign-up, inventory
-   items, suppliers, accounts) uses the same 4px corners as the list column:
-   text boxes, dropdowns (their menus too, .ms-tight), serial rows, the
-   capacity box, warnings and the buttons. */
-.admin-install-form :is(input, textarea, select, .admin-select, .admin-action,
-    .admin-capacity-value, .admin-battery-warn, .admin-sn-remove, .admin-sn-model){
-    border-radius: var(--admin-radius-xs);
 }
 
 :where(b, strong, h1, h2, h3, h4, h5, h6, th) { font-weight: 600; }
