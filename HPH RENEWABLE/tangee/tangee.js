@@ -478,15 +478,35 @@
       });
   }
 
-  // ---- attached files (the server keeps them; limits match functions/tangee.js) ----
-  var MAX_FILES = 5, MAX_FILE = 10 * 1024 * 1024, MAX_TEXT = 300 * 1024, PHOTO_EDGE = 2000;
+  // ---- attached files (the server keeps them) ----
+  // No limit on how many or how big (2026-12-10, at the owner's request). Files go up and
+  // come back in PART_SIZE pieces, because a request or reply can't be over 32 MB; keep it
+  // in step with functions/tangee.js.
+  var PART_SIZE = 8 * 1024 * 1024, PHOTO_EDGE = 2000;
+  function uploadFile(blob, name, type) {
+    var parts = Math.max(1, Math.ceil(blob.size / PART_SIZE));
+    function send(n, id) {
+      return base64(blob.slice(n * PART_SIZE, (n + 1) * PART_SIZE)).then(function (data) {
+        return api(parts === 1 ? { action: "upload", name: name, type: type, data: data }
+          : { action: "upload", name: name, type: type, data: data, part: n, parts: parts, id: id });
+      }).then(function (r) { return r.file ? r : send(n + 1, r.id); });
+    }
+    return send(0);
+  }
   var fileUrls = {};   // file id -> promise of a local URL, so each is fetched once
   function fileUrl(f) {
     if (!fileUrls[f.id]) {
-      fileUrls[f.id] = api({ action: "file", fileId: f.id }).then(function (d) {
-        var bin = atob(d.data), bytes = new Uint8Array(bin.length);
-        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        return URL.createObjectURL(new Blob([bytes], { type: f.type }));
+      var pieces = [];
+      var get = function (n) {
+        return api({ action: "file", fileId: f.id, part: n }).then(function (d) {
+          var bin = atob(d.data), bytes = new Uint8Array(bin.length);
+          for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          pieces.push(bytes);
+          return n + 1 < (d.parts || 1) ? get(n + 1) : null;
+        });
+      };
+      fileUrls[f.id] = get(0).then(function () {
+        return URL.createObjectURL(new Blob(pieces, { type: f.type }));
       });
       fileUrls[f.id].catch(function () { delete fileUrls[f.id]; });
     }
@@ -813,11 +833,10 @@
       note.textContent = "";
       Array.prototype.forEach.call(picker.files, function (file) {
         var type = fileType(file);
-        if (!type || (type === "text/plain" ? file.size > MAX_TEXT : type !== "image" && file.size > MAX_FILE)) { note.textContent = "Photos, PDFs (up to 10 MB), and text or CSV files (up to 300 KB) only."; return; }
-        if (files.length + loading >= 10) { note.textContent = "Up to 10 files per folder."; return; }
+        if (!type) { note.textContent = "Photos, PDFs, and text or CSV files only."; return; }
         loading++; note.textContent = "Adding files…";
         (type === "image" ? shrink(file) : Promise.resolve(file)).then(function (blob) {
-          return base64(blob).then(function (data) { return api({ action: "upload", name: file.name, type: type === "image" ? blob.type : type, data: data }); });
+          return uploadFile(blob, file.name, type === "image" ? blob.type : type);
         }).then(function (r) { files.push(r.file); added.push(r.file); if (loading === 1) note.textContent = ""; }, function () { note.textContent = "Couldn't add " + file.name + "."; })
           .then(function () { loading--; draw(); });
       });
@@ -1062,16 +1081,11 @@
       Array.prototype.forEach.call(list, function (file) {
         var type = fileType(file);
         if (!type) { trayNote.textContent = "Tangee can read photos, PDFs, text and CSV files. Save Word or Excel files as PDF or CSV first."; return; }
-        if (waiting.length >= MAX_FILES) { trayNote.textContent = "Up to " + MAX_FILES + " files per message."; return; }
-        if (type === "text/plain" && file.size > MAX_TEXT) { trayNote.textContent = file.name + " is too long (300 KB at most)."; return; }
-        if (type !== "image" && file.size > MAX_FILE) { trayNote.textContent = file.name + " is over 10 MB."; return; }
         var w = { name: file.name || "Photo", type: type === "image" ? "image/jpeg" : type };
         waiting.push(w);
         (type === "image" ? shrink(file) : Promise.resolve(file)).then(function (blob) {
           if (type === "image") { w.type = blob.type; w.url = URL.createObjectURL(blob); if (!w.gone) drawTray(); }
-          return base64(blob);
-        }).then(function (data) {
-          return api({ action: "upload", name: w.name, type: w.type, data: data });
+          return uploadFile(blob, w.name, w.type);
         }).then(function (d) {
           if (w.gone) { api({ action: "unfile", fileId: d.file.id }).catch(function () {}); return; }
           w.file = d.file; if (w.url) fileUrls[d.file.id] = Promise.resolve(w.url);
@@ -1128,7 +1142,7 @@
     function closeAsk() { quiz.off = true; render(); input.focus(); }
     function answer(text, files) {
       var all = quiz.msg.ask, q = quiz;
-      q.files = q.files.concat(files || []).slice(0, MAX_FILES);
+      q.files = q.files.concat(files || []);
       q.answers.push(q.picked.concat(text || []).join(", ") || "See attached"); q.picked = []; q.other = "";
       if (q.answers.length < all.length) { drawAsk(); if (!all[q.answers.length].options.length) askBox.querySelector(".tg-ask-other").focus(); return; }
       ask(all.map(function (a, i) { return a.question + "\n" + q.answers[i]; }).join("\n\n"), q.files);

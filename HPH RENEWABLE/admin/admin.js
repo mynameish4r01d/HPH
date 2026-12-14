@@ -3877,9 +3877,9 @@ function redrawVisit(v, details, note) {
     if (status) status.textContent = note;
 }
 
-// Tangee filed quotations: the lists reload.
+// Tangee filed quotations or changed stock: the lists reload.
 document.addEventListener("tangee:changed", (e) => {
-    if (Array.isArray(e.detail) && e.detail.includes("visits") && auth.currentUser) loadSubmissions({ quiet: true });
+    if (Array.isArray(e.detail) && (e.detail.includes("visits") || e.detail.includes("inventory")) && auth.currentUser) loadSubmissions({ quiet: true });
 });
 
 function renderFeedback(f) {
@@ -9280,7 +9280,7 @@ async function loadItemHistory(item, list) {
             const line = el("div", "admin-inv-log-line");
             line.append(el("strong", "", info.label), el("span", "", log.job ? ` for ${log.job}` : ""));
             main.append(line);
-            main.append(el("div", "admin-inv-log-meta", [formatDate(toDate(log.at)), log.by].filter(Boolean).join(" · ")));
+            main.append(el("div", "admin-inv-log-meta", [formatDate(toDate(log.at)), log.by, log.viaTangee ? "via Tangee" : ""].filter(Boolean).join(" · ")));
             if (log.note) main.append(el("div", "admin-inv-log-note", log.note));
             const change = el("div", "admin-inv-log-change");
             change.append(

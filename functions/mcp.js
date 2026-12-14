@@ -460,7 +460,7 @@ function buildServer() {
             matching: rows.length, shown: Math.min(limit, rows.length),
             changes: rows.slice(0, limit).map((d) => compact({
                 at: manila(d.at), item: d.itemName, itemId: d.itemId, reason: reasons[d.reason] || d.reason,
-                change: d.change, before: d.qtyBefore, after: d.qtyAfter, job: d.job, note: d.note, by: d.by,
+                change: d.change, before: d.qtyBefore, after: d.qtyAfter, job: d.job, note: d.note, by: d.by, viaTangee: d.viaTangee || undefined,
             })),
         });
     });
