@@ -1432,6 +1432,12 @@ textarea.pl-input{
     }
 }
 
+/* The event a link opened. */
+.pl-event-linked{
+    border-radius: var(--admin-radius-xs);
+    background: var(--admin-surface);
+}
+
 .pl-event-body{
     flex: 1;
     min-width: 0;

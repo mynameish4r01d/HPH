@@ -141,7 +141,8 @@ ${message ? `<tr><td style="padding-top:28px;"><div style="border:1px solid #E5E
     }
 );
 
-// Read-only Claude connector (remote MCP server) over the admin data; see mcp.js.
+// Tangee connector (remote MCP server) over the admin data: one key reads, the other can
+// also change inventory stock; see mcp.js.
 exports.claudeMcp = require("./mcp").claudeMcp;
 
 // OpenSolar stage changes -> Ocular Visits stages, every 10 minutes; see opensolar.js.

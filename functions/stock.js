@@ -1,5 +1,8 @@
-/* ===== Tangee's inventory changes =====
-   Used by functions/tangee.js. change_stock lets Tangee use, add or set stock, and add
+/* ===== Inventory changes by Tangee and the connector =====
+   Shared by both: planChanges() checks a list of changes against the current counts and
+   saveChanges() writes them, all or none, in one transaction.
+
+   In-house Tangee (functions/tangee.js): change_stock lets Tangee use, add or set stock, and add
    new items, from a message or a photo of a receipt.
 
    It never saves straight away: tangee.js stops his turn there (prepareStock), the
@@ -11,10 +14,16 @@
    - Answering twice can't save twice: the records' ids come from the question's id.
    - A receipt number that's already in the history is pointed out before they answer.
 
+   The connector (functions/mcp.js, only with the stock key) keeps nothing between
+   requests, so it has no question to wait on. previewStock() saves nothing and returns
+   each before → after; the app asks its user, then changeStock() saves, given those
+   before counts (refused if any has moved) and a request id (a retry saves once).
+
    The Admin SDK bypasses the rules, so access (Edit on Inventory) and the limits are
    checked here. Keep the item and history fields in step with isValidInventoryItem /
    isValidInventoryLog in /firestore.rules, and CATEGORIES / UNITS with admin.js. History
-   records written here also have viaTangee: true and, from a receipt, receiptKey.
+   records written here also have viaTangee: true, or viaConnector: true and
+   connectorRequest, and, from a receipt, receiptKey.
 */
 const crypto = require("node:crypto");
 const admin = require("firebase-admin");
@@ -55,8 +64,10 @@ async function receiptUsed(key) {
   return `${when} by ${last.by}`;
 }
 
-async function prepareStock(person, input) {
-  if (inventoryLevel(person) < 2) return { error: "Your account can't change the inventory. An owner can give you Edit on Inventory in Settings → Accounts." };
+// Checks a list of changes against the counts as they are now. Saves nothing. Returns
+// the changes that can be made (each with before and after, one per item) and what's
+// wrong with the rest, or { error } when there's nothing to check.
+async function planChanges(input) {
   const raw = input && Array.isArray(input.changes) ? input.changes : [];
   if (!raw.length) return { error: "There was nothing to change." };
   if (raw.length > MAX_CHANGES) return { error: `That's ${raw.length} changes. I can do up to ${MAX_CHANGES} at a time, so please split it up.` };
@@ -113,6 +124,14 @@ async function prepareStock(person, input) {
     if (r.error) problems.push(`${l.name}: ${r.error}`);
     else changes.push({ ...l, after: r.next });
   }
+  return { changes, problems, byId, receiptNo, receiptNote, receiptKey, used: await receiptUsed(receiptKey) };
+}
+
+async function prepareStock(person, input) {
+  if (inventoryLevel(person) < 2) return { error: "Your account can't change the inventory. An owner can give you Edit on Inventory in Settings → Accounts." };
+  const plan = await planChanges(input);
+  if (plan.error) return plan;
+  const { changes, problems, receiptNo, receiptNote, receiptKey, used } = plan;
   if (!changes.length) return { error: `Nothing was changed. ${problems.join("; ")}.` };
 
   const shown = (c) => (c.action === "create"
@@ -120,7 +139,6 @@ async function prepareStock(person, input) {
     : `${c.name}: ${count(c.before)} → ${count(c.after)} ${c.unit} (${c.action === "count" ? "count set" : `${c.after > c.before ? "+" : "−"}${count(Math.abs(c.after - c.before))}`}${c.job ? `, for ${c.job.slice(0, 60)}` : ""})`);
   const one = changes.length === 1;
   const question = one ? `Save this stock change? ${shown(changes[0])}` : `Save these ${changes.length} stock changes?`;
-  const used = await receiptUsed(receiptKey);
   return {
     ask: [{ question, multi: false, options: [{ label: "Yes, save", detail: used ? "Receipt already used once" : "" }, { label: "No, don't", detail: "" }] }],
     text: [
@@ -143,6 +161,53 @@ function saidYes(content, question) {
   return YES.test(answer) && !answer.replace(FILLER, "").replace(/[\s.,!👍]+/gu, "");
 }
 
+// Writes every change with its history record, all or none, in one transaction. `id`
+// starts the new records' ids, so the same one can't be saved twice. `mark` is added to
+// the history records. Returns moved: null when this id was already saved, [] when it
+// saved, or why not (a count isn't what the change was checked against); and low: the
+// items now at or below their restock level.
+async function saveChanges({ id, changes, by, receiptKey, mark }) {
+  const inventory = db().collection("inventory");
+  const logs = db().collection("inventoryLog");
+  const now = admin.firestore.FieldValue.serverTimestamp();
+  const rows = changes.map((c, i) => ({
+    c,
+    ref: c.action === "create" ? inventory.doc(`${id}-${i}`) : inventory.doc(c.id),
+    log: logs.doc(`${id}-${i}`),
+  }));
+  const low = [];
+  const moved = await db().runTransaction(async (tx) => {
+    low.length = 0;
+    const [first, ...items] = await tx.getAll(rows[0].log, ...rows.map((r) => r.ref));
+    if (first.exists) return null;   // already saved (e.g. the reply was lost and it was sent again)
+    const off = rows.flatMap(({ c }, i) => {
+      if (c.action === "create") return [];
+      if (!items[i].exists) return [`${c.name} was deleted`];
+      const q = qtyOf(items[i].data());
+      return q === c.before ? [] : [`${c.name} is now ${count(q)} (it was ${count(c.before)})`];
+    });
+    if (off.length) return off;
+    rows.forEach(({ c, ref, log }, i) => {
+      const stamp = { qty: c.after, lastLogId: log.id, updatedAt: now, updatedBy: by };
+      if (c.action === "create") {
+        tx.create(ref, { name: c.name, category: c.category, unit: c.unit, lowAt: 0, note: "", photos: [], createdAt: now, createdBy: by, ...stamp });
+      } else {
+        tx.update(ref, stamp);
+        const at = items[i].get("lowAt") || 0;
+        if (c.after < c.before && c.after <= at) low.push(c.after ? `${c.name} (${count(c.after)} ${c.unit} left)` : `${c.name} (none left)`);
+      }
+      tx.create(log, {
+        itemId: ref.id, itemName: c.action === "create" ? c.name : items[i].get("name"), reason: c.action,
+        change: c.after - c.before, qtyBefore: c.before, qtyAfter: c.after,
+        job: c.job, note: c.note, at: now, by, ...mark,
+        ...(receiptKey ? { receiptKey } : {}),
+      });
+    });
+    return [];
+  });
+  return { moved, low };
+}
+
 // Saves on a yes, and returns a note for Tangee saying what happened.
 async function resolveStock(person, pending, content, state) {
   if (!pending || !pending.id || !Array.isArray(pending.changes)) return null;
@@ -156,44 +221,7 @@ async function resolveStock(person, pending, content, state) {
   if (Date.now() - (pending.at || 0) > PENDING_MS) return `The staff member said yes to "${pending.question}", but that was asked over an hour ago, so nothing was saved. If they still want it, call change_stock again. The list was: ${list}`;
   if (inventoryLevel(person) < 2) return `The staff member said yes to "${pending.question}", but their account can no longer change the inventory, so nothing was saved.`;
 
-  const inventory = db().collection("inventory");
-  const logs = db().collection("inventoryLog");
-  const now = admin.firestore.FieldValue.serverTimestamp();
-  const rows = pending.changes.map((c, i) => ({
-    c,
-    ref: c.action === "create" ? inventory.doc(`tangee-${pending.id}-${i}`) : inventory.doc(c.id),
-    log: logs.doc(`tangee-${pending.id}-${i}`),
-  }));
-  const low = [];
-  const moved = await db().runTransaction(async (tx) => {
-    low.length = 0;
-    const [first, ...items] = await tx.getAll(rows[0].log, ...rows.map((r) => r.ref));
-    if (first.exists) return null;   // this yes was already saved (e.g. the reply was lost and it was sent again)
-    const off = rows.flatMap(({ c }, i) => {
-      if (c.action === "create") return [];
-      if (!items[i].exists) return [`${c.name} was deleted`];
-      const q = qtyOf(items[i].data());
-      return q === c.before ? [] : [`${c.name} is now ${count(q)} (it was ${count(c.before)})`];
-    });
-    if (off.length) return off;
-    rows.forEach(({ c, ref, log }, i) => {
-      const stamp = { qty: c.after, lastLogId: log.id, updatedAt: now, updatedBy: person.email };
-      if (c.action === "create") {
-        tx.create(ref, { name: c.name, category: c.category, unit: c.unit, lowAt: 0, note: "", photos: [], createdAt: now, createdBy: person.email, ...stamp });
-      } else {
-        tx.update(ref, stamp);
-        const at = items[i].get("lowAt") || 0;
-        if (c.after < c.before && c.after <= at) low.push(c.after ? `${c.name} (${count(c.after)} ${c.unit} left)` : `${c.name} (none left)`);
-      }
-      tx.create(log, {
-        itemId: ref.id, itemName: c.action === "create" ? c.name : items[i].get("name"), reason: c.action,
-        change: c.after - c.before, qtyBefore: c.before, qtyAfter: c.after,
-        job: c.job, note: c.note, at: now, by: person.email, viaTangee: true,
-        ...(pending.receiptKey ? { receiptKey: pending.receiptKey } : {}),
-      });
-    });
-    return [];
-  });
+  const { moved, low } = await saveChanges({ id: `tangee-${pending.id}`, changes: pending.changes, by: person.email, receiptKey: pending.receiptKey, mark: { viaTangee: true } });
   if (moved && moved.length) {
     return `The staff member said yes to "${pending.question}", but the stock changed in the meantime, so nothing was saved: ${moved.join("; ")}. Tell them, and call change_stock again with the same list so they can confirm the new counts. The list was: ${list}`;
   }
@@ -244,4 +272,80 @@ function stockTools(person) {
   })];
 }
 
-module.exports = { stockTools, prepareStock, resolveStock, STOCK_TOOL };
+// ---- The connector (mcp.js) ----
+const CONNECTOR = "Tangee connector";   // who history says made the change
+
+const outRow = (c) => ({
+  ...(c.action === "create" ? { newItem: { name: c.name, category: c.category, unit: c.unit } } : { itemId: c.id, action: c.action }),
+  name: c.name, unit: c.unit, amount: c.amount, before: c.before, after: c.after,
+  ...(c.job ? { job: c.job } : {}),
+});
+
+// What the changes would do. Saves nothing.
+async function previewStock(input) {
+  const plan = await planChanges(input);
+  if (plan.error) return { canSave: false, changes: [], problems: [plan.error] };
+  return {
+    canSave: !plan.problems.length,
+    changes: plan.changes.map(outRow),
+    problems: plan.problems,
+    ...(plan.used ? { warning: `Stock was already changed from a receipt numbered ${plan.receiptNo}, on ${plan.used}. Saving again could count it twice.` } : {}),
+  };
+}
+
+const sha = (v) => crypto.createHash("sha256").update(v).digest("hex");
+
+// Saves previewed changes: all of them, or none. Existing items need the before count
+// the preview showed.
+async function changeStock(input) {
+  const raw = input.changes || [];
+  const id = `connector-${sha(String(input.requestId)).slice(0, 32)}`;
+  // What was asked, so a request id can't be reused for something else.
+  const asked = sha(JSON.stringify([raw.map((c) => {
+    const f = !c.itemId && c.newItem;
+    return [c.itemId || "", f ? [f.name, f.category, f.unit] : null, f ? "" : c.action || "", c.amount, f ? 0 : c.before ?? null, c.job || "", c.note || ""];
+  }), receiptKeyOf((input.receipt || {}).number)]));
+  const logs = db().collection("inventoryLog");
+
+  // The result of this request id if it was saved before, else null.
+  const earlier = async () => {
+    const found = (await db().getAll(...Array.from({ length: MAX_CHANGES }, (_, i) => logs.doc(`${id}-${i}`)))).filter((d) => d.exists).map((d) => d.data());
+    if (!found.length) return null;
+    if (found[0].connectorRequest !== asked) return { saved: false, reason: "request_id_used", message: "This request id was already used for a different change, so nothing was saved. Use a new request id." };
+    return {
+      saved: true, alreadySaved: true, message: "This request was already saved. It wasn't saved again.",
+      changes: found.map((l) => ({ itemId: l.itemId, name: l.itemName, action: l.reason, before: l.qtyBefore, after: l.qtyAfter })),
+    };
+  };
+  const done = await earlier();
+  if (done) return done;
+
+  const no = (reason, message, details) => ({ saved: false, reason, message: `${message} Nothing was saved.`, details });
+  const countsMoved = (details) => no("counts_changed", "The stock changed since the preview. Preview again and ask again.", details);
+  const plan = await planChanges(input);
+  if (plan.error) return no("problem", plan.error, []);
+  const missing = [], moved = [];
+  for (const c of raw) {
+    const item = c.itemId && plan.byId.get(c.itemId);
+    if (!item) continue;   // a new item, or not found (already in problems)
+    if (!Number.isInteger(c.before)) missing.push(`${item.name}: the before count from the preview is missing`);
+    else if (c.before !== qtyOf(item)) moved.push(`${item.name} is now ${count(qtyOf(item))} (the preview said ${count(c.before)})`);
+  }
+  if (missing.length) return no("before_missing", "Every change to an existing item needs its before count from the preview.", missing);
+  if (moved.length) return countsMoved(moved);
+  if (plan.problems.length) return no("problem", "Some changes can't be made.", plan.problems);
+
+  const { changes } = plan;
+  const saved = await saveChanges({ id, changes, by: CONNECTOR, receiptKey: plan.receiptKey, mark: { viaConnector: true, connectorRequest: asked } });
+  if (saved.moved === null) return earlier();   // the same request arrived twice at once
+  if (saved.moved.length) return countsMoved(saved.moved);
+  return {
+    saved: true, alreadySaved: false,
+    changes: changes.map((c, i) => ({ itemId: c.action === "create" ? `${id}-${i}` : c.id, name: c.name, action: c.action, unit: c.unit, before: c.before, after: c.after })),
+    ...(saved.low.length ? { atOrBelowRestockLevel: saved.low } : {}),
+  };
+}
+
+module.exports = {
+  previewStock, changeStock, STOCK_LIMITS: { CATEGORIES, UNITS, MAX_QTY, MAX_CHANGES },
+  stockTools, prepareStock, resolveStock, STOCK_TOOL };

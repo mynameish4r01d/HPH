@@ -35,6 +35,7 @@ let editingTodo = null;
 let events = [];
 let month = null;          // first day of the shown month (Date)
 let selectedDay = "";      // "YYYY-MM-DD"
+let linkedEvent = "";      // the event a link opened, marked in its day
 let calPanel = null;       // what the side panel shows: null (the day), { edit: event|null }
 
 // ---------------------------------------------------------------- helpers
@@ -120,6 +121,7 @@ export function resetPlanner() {
     events = [];
     editingTodo = null;
     calPanel = null;
+    linkedEvent = "";
     month = null;
     if (todoCount) todoCount.textContent = "";
     todoPane?.replaceChildren();
@@ -1135,6 +1137,7 @@ async function loadEvents() {
 }
 
 export function showCalendar() {
+    linkedEvent = "";
     if (!month) {
         const now = new Date();
         month = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -1143,6 +1146,22 @@ export function showCalendar() {
     calPanel = null;
     drawCalendar();
     loadEvents();
+}
+
+// Opens the calendar on one event's day with the event marked (a link to it).
+// False if it isn't there anymore.
+export async function showCalendarEvent(id) {
+    const snap = await fs().getDoc(fs().doc(eventCol(), id));
+    if (!snap.exists()) return false;
+    const e = snap.data();
+    const day = fromIso(e.date);
+    month = new Date(day.getFullYear(), day.getMonth(), 1);
+    selectedDay = e.date;
+    calPanel = null;
+    linkedEvent = id;
+    await loadEvents();
+    calPane.querySelector(".pl-event-linked")?.scrollIntoView({ block: "nearest" });
+    return true;
 }
 
 function goMonth(n) {
@@ -1256,7 +1275,7 @@ function dayPanel() {
     if (!list.length) wrap.append(el("p", "pl-empty", "Nothing on this day."));
     const ul = el("ul", "pl-events");
     for (const e of list) {
-        const li = el("li", "pl-event");
+        const li = el("li", `pl-event${e.id === linkedEvent ? " pl-event-linked" : ""}`);
         const body = el("div", "pl-event-body");
         const when = el("div", "pl-event-when");
         when.textContent = e.start ? `${timeLabel(e.start)}${e.end ? ` – ${timeLabel(e.end)}` : ""}` : "All day";

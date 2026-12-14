@@ -98,6 +98,21 @@ function eventOut(d) {
   };
 }
 
+// Shared-calendar events between two dates, as documents: the ones running on any of
+// those days, so also those that started earlier. Also used by the connector (mcp.js).
+async function findEvents({ from, to, search }) {
+  from = isDate(from) ? from : manilaToday();
+  to = isDate(to) && to >= from ? to : addDays(from, 30);
+  if (to > addDays(from, 366)) to = addDays(from, 366);
+  const snap = await events().where("endDate", ">=", from).limit(1000).get();
+  const words = text(search, 100).toLowerCase();
+  const items = snap.docs.filter((d) => d.get("date") <= to)
+    .map((doc) => ({ doc, e: eventOut(doc) }))
+    .filter(({ e }) => !words || `${e.title} ${e.location || ""} ${e.notes || ""}`.toLowerCase().includes(words))
+    .sort((a, b) => a.e.date.localeCompare(b.e.date) || a.e.time.localeCompare(b.e.time));
+  return { today: manilaToday(), from, to, count: items.length, events: items.slice(0, 150).map((i) => i.doc) };
+}
+
 // The fields of a to-do from Tangee's input (only those given, for updates).
 // Labels not in meta.labels are added to `newLabels` (to be created).
 function todoFields(input, partial, meta, newLabels) {
@@ -352,16 +367,8 @@ function plannerTools(person, state) {
         },
       },
     }, async ({ from, to, search }) => {
-      from = isDate(from) ? from : manilaToday();
-      to = isDate(to) && to >= from ? to : addDays(from, 30);
-      if (to > addDays(from, 366)) to = addDays(from, 366);
-      const snap = await events().where("endDate", ">=", from).limit(1000).get();
-      const words = text(search, 100).toLowerCase();
-      const items = snap.docs.filter((d) => d.get("date") <= to)
-        .map(eventOut)
-        .filter((e) => !words || `${e.title} ${e.location || ""} ${e.notes || ""}`.toLowerCase().includes(words))
-        .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
-      return json({ today: manilaToday(), from, to, count: items.length, events: items.slice(0, 150) });
+      const found = await findEvents({ from, to, search });
+      return json({ ...found, events: found.events.map(eventOut) });
     }));
   }
   if (level >= 2) {
@@ -465,4 +472,4 @@ async function resolvePending(person, pending, content, state) {
   return `The staff member said yes to "${pending.question}", and these were deleted (${d.ids.length} ${what}${d.ids.length === 1 ? "" : "s"}): ${d.labels.join("; ")}. Confirm it briefly.`;
 }
 
-module.exports = { plannerTools, prepareDelete, resolvePending, DELETE_TOOLS, calendarLevel };
+module.exports = { plannerTools, prepareDelete, resolvePending, DELETE_TOOLS, calendarLevel, findEvents, KIND_NAMES };

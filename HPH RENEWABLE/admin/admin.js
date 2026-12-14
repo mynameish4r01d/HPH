@@ -27,7 +27,7 @@ import { CHECKLISTS, CHECKLIST_TABS, CHECKLIST_VERSION, SYSTEMS } from "./checkl
 import { findReferrer } from "../referral-codes.js";
 import { tidyName, tidyAddress } from "../text-format.js";
 import { GOOGLE_MAPS_API_KEY } from "../maps-config.js";
-import { initPlanner, showTodo, showCalendar, loadTodos, resetPlanner } from "./planner.js";
+import { initPlanner, showTodo, showCalendar, showCalendarEvent, loadTodos, resetPlanner } from "./planner.js";
 
 const FIREBASE_VERSION = "12.3.0";
 // Owners: permanent admins, fixed in code so nobody can be locked out. Keep
@@ -126,6 +126,14 @@ let awayTimer = 0;
 let pickingFile = false;
 let signedOutAway = false;
 let awayOnArrival = false;
+
+// A link to one record (…/admin/#visits/<id>, see "links to a record"), opened
+// once signed in and loaded. firstLoad is that sign-in's loadSubmissions().
+const LINK_KEY = "hph-admin-link";
+let pendingLink = linkOnArrival();
+let firstLoad = null;
+// The last record a link opened ({ tab, id }): reloading the lists keeps it.
+let linkedEntry = null;
 
 function forgetLeaving() {
     leftAt = 0;
@@ -252,6 +260,7 @@ authSdk.onAuthStateChanged(auth, async (user) => {
         account.hidden = true;
         data = emptyData();
         tangeeRecordsReady = false;
+        linkedEntry = null;
         role = null;
         access = {};
         currentEmail = "";
@@ -299,8 +308,9 @@ authSdk.onAuthStateChanged(auth, async (user) => {
         // Admins start on the overview (desktop: the list column hides).
         setView("overview");
     }
-    loadSubmissions();
+    firstLoad = loadSubmissions();
     loadTodos();
+    openLink();
 });
 
 // What the account may use: owners are admins ({ role: "admin" }); anyone
@@ -414,6 +424,7 @@ googleButton.addEventListener("click", async () => {
         await authSdk.signInWithPopup(auth, googleProvider);
     } catch (err) {
         if (err.code === "auth/popup-blocked") {
+            keepLinkForRedirect();
             await authSdk.signInWithRedirect(auth, googleProvider);
             return;
         }
@@ -767,112 +778,130 @@ function showSettings() {
 
 navProfile.addEventListener("click", showSettings);
 
-// ---- Settings → Tangee connector (owners)
-// The connector's full link (functions/mcp.js, key in Secret Manager) comes
-// from Tangee's function (action "mcpLink", owners only) the first time it's
-// shown or copied, and is kept in memory only until sign-out. It's hidden
-// again each time Settings opens.
-const mcpRow = settingsPane.querySelector(".admin-mcp");
-const mcpLinkText = mcpRow.querySelector(".admin-mcp-link");
-const mcpShow = mcpRow.querySelector(".admin-mcp-show");
-const mcpCopy = mcpRow.querySelector(".admin-mcp-copy");
-const mcpError = mcpRow.querySelector(".admin-mcp-error");
+// ---- Settings → Tangee connector links (owners)
+// One row per link: the read-only one, and the one that can also change stock
+// (data-mcp-kind="stock"). Each full link (functions/mcp.js, keys in Secret
+// Manager) comes from Tangee's function (action "mcpLink", owners only) the
+// first time it's shown or copied, and is kept in memory only until sign-out.
+// They're hidden again each time Settings opens.
 const MCP_MASKED = "https://…/claudeMcp/••••••••••••";
-let mcpUrl = null;
-let mcpLoading = null;
-let mcpCopyTimer;
+const mcpRows = [...settingsPane.querySelectorAll(".admin-mcp")].map(setupMcpRow);
 
 function hideMcpLink() {
-    mcpLinkText.textContent = MCP_MASKED;
-    mcpLinkText.classList.remove("shown");
-    mcpShow.querySelector(".material-symbols-rounded").textContent = "visibility";
-    mcpShow.querySelector(".admin-mcp-label").textContent = "Show";
-    mcpError.textContent = "";
+    mcpRows.forEach((row) => row.hide());
 }
 
 function forgetMcpLink() {
-    mcpUrl = null;
-    mcpLoading = null;
-    hideMcpLink();
+    mcpRows.forEach((row) => row.forget());
 }
 
-function loadMcpLink() {
-    if (mcpUrl) return Promise.resolve(mcpUrl);
-    if (mcpLoading) return mcpLoading;
-    const signedIn = currentEmail;
-    mcpLoading = (async () => {
+function setupMcpRow(row) {
+    const kind = row.dataset.mcpKind;
+    const linkText = row.querySelector(".admin-mcp-link");
+    const showButton = row.querySelector(".admin-mcp-show");
+    const copyButton = row.querySelector(".admin-mcp-copy");
+    const error = row.querySelector(".admin-mcp-error");
+    let link = null;
+    let loading = null;
+    let copyTimer;
+
+    function hide() {
+        linkText.textContent = MCP_MASKED;
+        linkText.classList.remove("shown");
+        showButton.querySelector(".material-symbols-rounded").textContent = "visibility";
+        showButton.querySelector(".admin-mcp-label").textContent = "Show";
+        error.textContent = "";
+    }
+
+    function forget() {
+        link = null;
+        loading = null;
+        hide();
+    }
+
+    function load() {
+        if (link) return Promise.resolve(link);
+        if (loading) return loading;
+        const signedIn = currentEmail;
+        loading = (async () => {
+            try {
+                const cfg = window.TANGEE_CONFIG;
+                const token = await window.tangeeIdToken();
+                if (!cfg || !cfg.endpoint || !token) throw new Error("Not signed in");
+                const res = await fetch(cfg.endpoint, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+                    body: JSON.stringify({ action: "mcpLink", kind }),
+                    cache: "no-store",
+                });
+                const out = await res.json().catch(() => ({}));
+                if (!res.ok || !out.url) throw new Error(out.error || `HTTP ${res.status}`);
+                // A Tangee function from before the second link ignores `kind` and
+                // sends the read-only one: never show that as the stock link.
+                if ((out.kind || "read") !== kind) throw new Error("The connector key isn't set");
+                if (currentEmail !== signedIn) throw new Error("Signed out");
+                link = out.url;
+                return link;
+            } finally {
+                loading = null;
+            }
+        })();
+        return loading;
+    }
+
+    function failed(err) {
+        console.error("Admin: Tangee connector link", err);
+        error.textContent = /owners/i.test(err.message) ? "Only owners can see the connector link."
+            : /isn't set/i.test(err.message) ? `This link isn't set up yet (${kind === "stock" ? "MCP_STOCK_KEY" : "MCP_ACCESS_KEY"}).`
+            : "Couldn't get the link just now. Try again.";
+    }
+
+    showButton.addEventListener("click", async () => {
+        if (linkText.classList.contains("shown")) { hide(); return; }
+        error.textContent = "";
+        linkText.textContent = "Getting the link…";
         try {
-            const cfg = window.TANGEE_CONFIG;
-            const token = await window.tangeeIdToken();
-            if (!cfg || !cfg.endpoint || !token) throw new Error("Not signed in");
-            const res = await fetch(cfg.endpoint, {
-                method: "POST",
-                headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-                body: JSON.stringify({ action: "mcpLink" }),
-                cache: "no-store",
-            });
-            const out = await res.json().catch(() => ({}));
-            if (!res.ok || !out.url) throw new Error(out.error || `HTTP ${res.status}`);
-            if (currentEmail !== signedIn) throw new Error("Signed out");
-            mcpUrl = out.url;
-            return mcpUrl;
-        } finally {
-            mcpLoading = null;
+            const url = await load();
+            linkText.textContent = url;
+            linkText.classList.add("shown");
+            showButton.querySelector(".material-symbols-rounded").textContent = "visibility_off";
+            showButton.querySelector(".admin-mcp-label").textContent = "Hide";
+        } catch (err) {
+            hide();
+            failed(err);
         }
-    })();
-    return mcpLoading;
-}
+    });
 
-function mcpFailed(err) {
-    console.error("Admin: Tangee connector link", err);
-    mcpError.textContent = /owners/i.test(err.message) ? "Only owners can see the connector link."
-        : /isn't set/i.test(err.message) ? "The connector key isn't set up yet (MCP_ACCESS_KEY)."
-        : "Couldn't get the link just now. Try again.";
-}
-
-mcpShow.addEventListener("click", async () => {
-    if (mcpLinkText.classList.contains("shown")) { hideMcpLink(); return; }
-    mcpError.textContent = "";
-    mcpLinkText.textContent = "Getting the link…";
-    try {
-        const url = await loadMcpLink();
-        mcpLinkText.textContent = url;
-        mcpLinkText.classList.add("shown");
-        mcpShow.querySelector(".material-symbols-rounded").textContent = "visibility_off";
-        mcpShow.querySelector(".admin-mcp-label").textContent = "Hide";
-    } catch (err) {
-        hideMcpLink();
-        mcpFailed(err);
-    }
-});
-
-mcpCopy.addEventListener("click", async () => {
-    mcpError.textContent = "";
-    try {
-        if (mcpUrl) {
-            await copyText(mcpUrl);
-        } else if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
-            // Safari only allows copying during the click, so hand it the
-            // link as a promise instead of waiting for it first.
-            const blob = loadMcpLink().then((url) => new Blob([url], { type: "text/plain" }));
-            await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
-        } else {
-            await copyText(await loadMcpLink());
+    copyButton.addEventListener("click", async () => {
+        error.textContent = "";
+        try {
+            if (link) {
+                await copyText(link);
+            } else if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+                // Safari only allows copying during the click, so hand it the
+                // link as a promise instead of waiting for it first.
+                const blob = load().then((url) => new Blob([url], { type: "text/plain" }));
+                await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+            } else {
+                await copyText(await load());
+            }
+        } catch (err) {
+            failed(err);
+            return;
         }
-    } catch (err) {
-        mcpFailed(err);
-        return;
-    }
-    mcpCopy.classList.add("copied");
-    mcpCopy.querySelector(".material-symbols-rounded").textContent = "check";
-    mcpCopy.querySelector(".admin-mcp-label").textContent = "Copied";
-    clearTimeout(mcpCopyTimer);
-    mcpCopyTimer = setTimeout(() => {
-        mcpCopy.classList.remove("copied");
-        mcpCopy.querySelector(".material-symbols-rounded").textContent = "content_copy";
-        mcpCopy.querySelector(".admin-mcp-label").textContent = "Copy link";
-    }, 1600);
-});
+        copyButton.classList.add("copied");
+        copyButton.querySelector(".material-symbols-rounded").textContent = "check";
+        copyButton.querySelector(".admin-mcp-label").textContent = "Copied";
+        clearTimeout(copyTimer);
+        copyTimer = setTimeout(() => {
+            copyButton.classList.remove("copied");
+            copyButton.querySelector(".material-symbols-rounded").textContent = "content_copy";
+            copyButton.querySelector(".admin-mcp-label").textContent = "Copy link";
+        }, 1600);
+    });
+
+    return { hide, forget };
+}
 settingsPane.querySelector(".admin-settings-signout").addEventListener("click", () => authSdk.signOut(auth));
 
 // ---- Settings → Suppliers
@@ -1448,7 +1477,9 @@ async function fetchCollection(name) {
 
 // `quiet` (pull to refresh) keeps the current lists on screen while loading.
 async function loadSubmissions(options) {
-    const quiet = options?.quiet === true;
+    // Phones: the entry open in the list stays open through a reload.
+    const openIds = () => (desktop.matches ? [] : [...document.querySelectorAll(`[data-list="${activeTab}"] .admin-entry[open]`)].map((d) => d.dataset.id));
+    const quiet = options?.quiet === true || openIds().length > 0;
     loadError.hidden = true;
     refreshButton.disabled = true;
     if (!quiet) {
@@ -1485,8 +1516,14 @@ async function loadSubmissions(options) {
             }) : [],
             loadAlerts(),
         ]);
-        data = emptyData();
-        tabs.forEach((tab, i) => { data[tab] = lists[i]; });
+        const fresh = emptyData();
+        tabs.forEach((tab, i) => { fresh[tab] = lists[i]; });
+        const open = selected ? selected.tab === linkedEntry?.tab && selected.id === linkedEntry.id
+            : activeTab === linkedEntry?.tab && openIds().includes(linkedEntry.id);
+        if (open && tabs.includes(linkedEntry.tab)) {
+            await fetchLinkedEntry(fresh, linkedEntry.tab, linkedEntry.id).catch(() => false);
+        }
+        data = fresh;
         if (role === "admin") data.accounts = buildAccounts(data.accounts);
         suppliers = supplierList;
         alertInfo = alerts;
@@ -1494,8 +1531,13 @@ async function loadSubmissions(options) {
         data.installs.sort(byInstallDate);
         data.inventory.sort(byStock);
         data.wishlist.sort(byWishStatus);
+        const reopen = openIds();
         renderStats();
         renderList();
+        for (const id of reopen) {
+            const row = document.querySelector(`[data-list="${activeTab}"] .admin-entry[data-id="${CSS.escape(id)}"]`);
+            if (row) row.open = true;
+        }
         tangeeRecordsLoaded();
         updateSupplierCount();
         if (document.body.dataset.view === "settings" && !suppliersPage.hidden && supplierView.page !== "form") drawSuppliers();
@@ -6628,6 +6670,137 @@ initPlanner({
         }
     },
 });
+
+// -------------------------------------------------------- links to a record
+// …/admin/#<page>/<id> opens that record, e.g. #visits/abc123: a page in
+// LINK_PAGES, or #suppliers/<id> (a profile in Settings), or
+// #calendar/<event id>. The Tangee connector returns these (ADMIN_PAGES in
+// functions/mcp.js), so keep the names in step. The link waits through
+// sign-in, opens only if the account can see that page (Firebase's rules
+// check too), and is then taken off the address, so a reload doesn't jump
+// back to it and the same link works again.
+function linkFromAddress() {
+    const m = /^#([a-z]+)\/([^/]+)$/.exec(window.location.hash);
+    if (!m || !["visits", "waitlist", "feedback", "nda", "events", "installs", "checklists", "inventory", "wishlist", "suppliers", "calendar"].includes(m[1])) return null;
+    try {
+        const id = decodeURIComponent(m[2]);
+        return id && !id.includes("/") ? { page: m[1], id } : null;
+    } catch {
+        return null;
+    }
+}
+
+// Google's full-page sign-in can drop the #, so it's kept for the way back.
+function linkOnArrival() {
+    let kept = null;
+    try {
+        kept = JSON.parse(sessionStorage.getItem(LINK_KEY));
+        sessionStorage.removeItem(LINK_KEY);
+    } catch { /* no link */ }
+    return linkFromAddress() || kept;
+}
+function keepLinkForRedirect() {
+    try { if (pendingLink) sessionStorage.setItem(LINK_KEY, JSON.stringify(pendingLink)); } catch { /* just the home page then */ }
+}
+
+window.addEventListener("hashchange", () => {
+    const link = linkFromAddress();
+    if (!link) return;
+    pendingLink = link;
+    openLink();
+});
+
+async function openLink() {
+    const link = pendingLink;
+    if (!link || !role) return;   // signed out: opened after signing in
+    const who = currentEmail;
+    await firstLoad;
+    if (pendingLink !== link || currentEmail !== who || !role) return;
+    pendingLink = null;
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+
+    const { page, id } = link;
+    const needs = page === "suppliers" ? "inventory" : page;
+    const label = ACCESS_PAGES.find(([key]) => key === needs)[1];
+    if (!can(needs)) {
+        alert(`This account can't open ${label}. An owner can change that in Settings → Accounts.`);
+        return;
+    }
+    if (checklistDirty && checklistDirty()) {
+        if (!confirm("This checklist has unsaved changes. Leave without saving?")) return;
+        checklistDirty = null;
+    }
+    setMenu(false);
+    try {
+        const found = page === "calendar" ? await openLinkedEvent(id)
+            : page === "suppliers" ? openLinkedSupplier(id)
+            : await openLinkedEntry(page, id);
+        if (!found) alert(`That record isn't in ${page === "suppliers" ? "Suppliers" : label} anymore. It may have been deleted or combined with another.`);
+    } catch (err) {
+        console.error("Admin: opening a linked record failed", err);
+        alert("Couldn't open that record. Check your connection and try the link again.");
+    }
+}
+
+async function openLinkedEvent(id) {
+    showPlanner("calendar");
+    return showCalendarEvent(id);
+}
+
+function openLinkedSupplier(id) {
+    if (!supplierById(id)) return false;
+    showSettings();
+    showSuppliers({ page: "profile", id });
+    return true;
+}
+
+// Adds a linked record to the loaded lists if it isn't there: it's older than
+// the newest MAX_ROWS they hold, or was just added. False if it doesn't exist.
+async function fetchLinkedEntry(lists, tab, id) {
+    const has = () => lists[tab].some((e) => e.id === id);
+    if (has()) return true;
+    const snap = await firestore.getDoc(firestore.doc(db, TABS[tab].collection, id));
+    if (!snap.exists()) return false;
+    if (!has()) lists[tab].push({ id: snap.id, ...snap.data() });
+    return true;
+}
+
+async function openLinkedEntry(tab, id) {
+    const who = currentEmail;
+    const found = await fetchLinkedEntry(data, tab, id);
+    if (currentEmail !== who) return true;   // signed out meanwhile
+    if (!found) return false;
+    linkedEntry = { tab, id };
+    tidyLoadedText();
+    // Any search or filter could hide it from the list.
+    search.value = "";
+    statusFilter.value = "all";
+    sourceFilter.value = "all";
+    activeProduct = "all";
+    activeCategory = "all";
+    lowOnly = false;
+    selected = null;
+    formOpen = false;
+    itemFormOpen = false;
+    renderStats();
+    selectTab(tab);
+    // Someone who can edit checklists gets the form, as from the list.
+    if (tab === "checklists" && can("checklists", "edit")) {
+        showChecklistForm(data.checklists.find((c) => c.id === id));
+        return true;
+    }
+    const row = document.querySelector(`[data-list="${tab}"] .admin-entry[data-id="${CSS.escape(id)}"]`);
+    if (desktop.matches) {
+        showEntry(tab, id);
+        if (row) row.scrollIntoView({ block: "nearest" });
+    } else if (row) {
+        // Phones: open it in its list, at the top of the screen.
+        row.open = true;
+        window.scrollTo({ top: window.scrollY + row.getBoundingClientRect().top - 72 });
+    }
+    return true;
+}
+
 // ---- Tangee record cards
 // When Tangee brings up a client or another record, his reply carries a
 // ```record block ("visit abc123", one record per line) and the chat

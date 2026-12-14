@@ -40,7 +40,8 @@ const ELEVENLABS_API_KEY = defineSecret("ELEVENLABS_API_KEY");   // Tangee's voi
 const TODOIST_TOKEN = defineSecret("TODOIST_TOKEN");     // one person's Todoist (todoist.js)
 const ANTHROPIC_ADMIN_KEY = defineSecret("ANTHROPIC_ADMIN_KEY");   // API costs for owners (usage.js)
 const OPENAI_ADMIN_KEY = defineSecret("OPENAI_ADMIN_KEY");         // API costs for owners (usage.js)
-const MCP_ACCESS_KEY = defineSecret("MCP_ACCESS_KEY");             // the Claude connector's key (mcp.js), shown to owners in Settings
+const MCP_ACCESS_KEY = defineSecret("MCP_ACCESS_KEY");             // the connector's read-only key (mcp.js), shown to owners in Settings
+const MCP_STOCK_KEY = defineSecret("MCP_STOCK_KEY");               // the connector's key that can also change stock, shown there too
 
 // Keep in step with OWNER_EMAILS / LEGACY_ACCESS in admin.js and isOwner() in firestore.rules.
 const OWNER_EMAILS = ["harold.t.hermosa@gmail.com", "jeff.hermosa@hphtechsolutions.com", "lerin.hermosa@hphtechsolutions.com"];
@@ -847,7 +848,9 @@ const SUMMARY_PAGES = {
   wishlist: "wishlist", checklists: "checklists", feedback: "feedback",
 };
 
-// The connector's tools this person may use, run in this process.
+// The connector's read tools this person may use, run in this process. buildServer() gets
+// no options on purpose: that leaves out the connector's stock and calendar tools, which
+// don't know who's asking. His own (stock.js, planner.js) check each person's access.
 async function dataTools(pages) {
   const server = buildServer();
   const client = new Client({ name: "tangee", version: "1.0.0" });
@@ -1332,7 +1335,7 @@ async function makeBrief(person, refresh) {
 //   "brief"           { refresh? }           -> { text, at, cached }  (the Overview's summary, kept BRIEF_HOURS)
 //   "usage"           { refresh? }           -> Claude, OpenAI and ElevenLabs usage (owners only, usage.js)
 exports.tangee = onRequest(
-  { secrets: [ANTHROPIC_API_KEY, OPENAI_API_KEY, ELEVENLABS_API_KEY, TODOIST_TOKEN, ANTHROPIC_ADMIN_KEY, OPENAI_ADMIN_KEY, MCP_ACCESS_KEY], region: "us-central1", invoker: "public", maxInstances: 5, memory: "2GiB", timeoutSeconds: 300, cors: ALLOWED_ORIGINS },
+  { secrets: [ANTHROPIC_API_KEY, OPENAI_API_KEY, ELEVENLABS_API_KEY, TODOIST_TOKEN, ANTHROPIC_ADMIN_KEY, OPENAI_ADMIN_KEY, MCP_ACCESS_KEY, MCP_STOCK_KEY], region: "us-central1", invoker: "public", maxInstances: 5, memory: "2GiB", timeoutSeconds: 300, cors: ALLOWED_ORIGINS },
   async (req, res) => {
     if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
     const person = await staffMember(req);
@@ -1423,13 +1426,15 @@ exports.tangee = onRequest(
         if (!person.owner) return res.status(403).json({ error: "Owners only" });
         return res.json(await apiCosts({ anthropicKey: ANTHROPIC_ADMIN_KEY.value(), openaiKey: OPENAI_ADMIN_KEY.value(), elevenKey: ELEVENLABS_API_KEY.value(), refresh: body.refresh === true }));
       }
-      if (action === "mcpLink") {   // the Claude connector's full link, for Settings (owners only; never logged or saved)
+      // The connector's full link, for Settings (owners only; never logged or saved).
+      // body.kind "stock" is the one that can also change stock.
+      if (action === "mcpLink") {
         if (!person.owner) return res.status(403).json({ error: "Owners only" });
-        const key = (MCP_ACCESS_KEY.value() || "").trim();
+        const key = ((body.kind === "stock" ? MCP_STOCK_KEY : MCP_ACCESS_KEY).value() || "").trim();
         if (!key) return res.status(503).json({ error: "The connector key isn't set" });
         const project = process.env.GCLOUD_PROJECT || "hphrenewable-7c146";
         res.set("Cache-Control", "no-store");
-        return res.json({ url: `https://us-central1-${project}.cloudfunctions.net/claudeMcp/${encodeURIComponent(key)}` });
+        return res.json({ url: `https://us-central1-${project}.cloudfunctions.net/claudeMcp/${encodeURIComponent(key)}`, kind: body.kind === "stock" ? "stock" : "read" });
       }
       if (action === "brief") return res.json(await makeBrief(person, body.refresh === true));
       if (action === "upload") return res.json(await saveFile(email, body));

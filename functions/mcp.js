@@ -1,14 +1,18 @@
-// Claude connector: a read-only remote MCP server over the admin data, so
-// claude.ai can answer things like "any new visit requests this week?".
+// Tangee connector: a remote MCP server over the admin data, so claude.ai or the
+// owner's own Tangee app can answer things like "any new visit requests this week?".
 //
 // Stateless Streamable HTTP (a new McpServer per request, JSON responses, POST
-// only). Access is one secret, MCP_ACCESS_KEY (`firebase functions:secrets:set
-// MCP_ACCESS_KEY`, never in the repo), given as the first path segment
+// only). Access is by key, given as the first path segment
 // (https://<function url>/<key>) or as `Authorization: Bearer <key>`. Anything
-// else gets a plain 404.
+// else gets a plain 404. Both keys are secrets (`firebase functions:secrets:set
+// <name>`, never in the repo):
+// - MCP_ACCESS_KEY: reads only.
+// - MCP_STOCK_KEY: reads, and can change inventory stock (preview_stock_change and
+//   change_stock, in stock.js). The only thing that writes here is change_stock; with
+//   the other key neither tool exists.
 //
-// It uses the Admin SDK, so /firestore.rules don't apply: the key is the only
-// protection. It never writes. Every read takes at most READ_LIMIT documents
+// It uses the Admin SDK, so /firestore.rules don't apply: the keys are the only
+// protection. Every read takes at most READ_LIMIT documents
 // from a collection and filters in memory (the collections are small), so no
 // composite indexes are needed.
 //
@@ -22,8 +26,11 @@ const admin = require("firebase-admin");
 const { McpServer } = require("@modelcontextprotocol/sdk/server/mcp.js");
 const { StreamableHTTPServerTransport } = require("@modelcontextprotocol/sdk/server/streamableHttp.js");
 const { z } = require("zod");
+const { previewStock, changeStock, STOCK_LIMITS } = require("./stock");
+const { findEvents, KIND_NAMES } = require("./planner");
 
 const MCP_ACCESS_KEY = defineSecret("MCP_ACCESS_KEY");
+const MCP_STOCK_KEY = defineSecret("MCP_STOCK_KEY");
 const REGION = "us-central1"; // same as notifyNewVisit / the Firestore database
 const READ_LIMIT = 1000;
 const TZ = "Asia/Manila";
@@ -246,16 +253,54 @@ function wishOut(d) {
     });
 }
 
+// A calendar event. Times are "" for an all-day event.
+function eventOut(doc) {
+    const e = doc.data();
+    return {
+        id: doc.id, title: e.title || "", kind: KIND_NAMES[e.kind] || "Other",
+        date: e.date, endDate: e.endDate || e.date, allDay: !e.start, start: e.start || "", end: (e.start && e.end) || "",
+        location: e.location || "", notes: e.notes || "", visitId: e.visitId || "", addedBy: e.createdBy || "",
+    };
+}
+
+// Where each record type opens on the admin page (its #<page>/<id> links, see
+// "links to a record" in admin.js).
+const ADMIN_URL = "https://hphtechsolutions.com/HPH%20RENEWABLE/admin/";
+const ADMIN_PAGES = {
+    visit: "visits", waitlist: "waitlist", install: "installs", feedback: "feedback", nda: "nda", contact: "events",
+    inventory: "inventory", checklist: "checklists", wishlist: "wishlist", supplier: "suppliers", event: "calendar",
+};
+const adminUrl = (type, id) => `${ADMIN_URL}#${ADMIN_PAGES[type]}/${encodeURIComponent(id)}`;
+
 // ---- server -----------------------------------------------------------------
 const json = (obj) => ({ content: [{ type: "text", text: JSON.stringify(obj) }] });
 const RO = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const dateArg = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional();
 const limitArg = (def) => z.number().int().min(1).max(200).default(def).describe(`Max results (default ${def}).`);
 
-function buildServer() {
+const CONNECTOR_INSTRUCTIONS = (stock) => `${stock ? "Access" : "Read-only access"} to HPH Renewable's admin data (solar installer in the Philippines): ` +
+    "Ocular site visit requests (leads), battery waitlist sign-ups, installations and serial numbers, " +
+    "inventory, installer checklists, feedback, NDA responses, event contacts, the purchase wishlist and the team calendar. " +
+    "Times are Asia/Manila; money is Philippine pesos. Start with `summary` for an overview. " +
+    "Records come with adminUrl, which opens that record on the admin page (after signing in). " +
+    (stock
+        ? "The one thing you can change is inventory stock: call preview_stock_change, show the person every before → after " +
+          "and any problems or warning, and call change_stock only after they say yes to exactly that. " +
+          "Everything else, including the calendar, can only be read; other changes are made on the admin page."
+        : "Nothing here can change data; changes are made on the admin page.");
+
+// - No options: the read tools as in-house Tangee (tangee.js) uses them. He has his own
+//   calendar and stock tools, with each person's permissions, so none of the connector's
+//   extras may appear here.
+// - connector: adds list_calendar_events, get_record's "event" type and adminUrl links.
+// - stock: adds preview_stock_change and change_stock (only for MCP_STOCK_KEY).
+function buildServer({ connector = false, stock = false } = {}) {
+    // Adds a record's admin page address.
+    const linked = (type, out, id = out.id) => (connector && id ? { ...out, adminUrl: adminUrl(type, id) } : out);
     const server = new McpServer(
-        { name: "hph-renewable-admin", version: "1.0.0" },
+        { name: "hph-renewable-admin", version: connector ? "1.1.0" : "1.0.0" },
         {
-            instructions: "Read-only access to HPH Renewable's admin data (solar installer in the Philippines): " +
+            instructions: connector ? CONNECTOR_INSTRUCTIONS(stock) : "Read-only access to HPH Renewable's admin data (solar installer in the Philippines): " +
                 "Ocular site visit requests (leads), battery waitlist sign-ups, installations and serial numbers, " +
                 "inventory, installer checklists, feedback, NDA responses, event contacts and the purchase wishlist. " +
                 "Times are Asia/Manila; money is Philippine pesos. Start with `summary` for an overview. " +
@@ -334,7 +379,7 @@ function buildServer() {
             .filter((d) => !noContactOnly || noContact("visits", d))
             .filter((d) => matches(d, search, ["name", "email", "address", "message", "referralCode"]))
             .sort(byCreatedDesc);
-        return json({ matching: rows.length, shown: Math.min(limit, rows.length), requests: rows.slice(0, limit).map(visitOut) });
+        return json({ matching: rows.length, shown: Math.min(limit, rows.length), requests: rows.slice(0, limit).map((d) => linked("visit", visitOut(d))) });
     });
 
     server.registerTool("list_waitlist", {
@@ -358,7 +403,7 @@ function buildServer() {
             .filter((d) => newerThan(d, "createdAt", since))
             .filter((d) => matches(d, search, ["name", "email", "address", "system", "message", "referralCode"]))
             .sort(byCreatedDesc);
-        return json({ matching: rows.length, shown: Math.min(limit, rows.length), signups: rows.slice(0, limit).map(waitlistOut) });
+        return json({ matching: rows.length, shown: Math.min(limit, rows.length), signups: rows.slice(0, limit).map((d) => linked("waitlist", waitlistOut(d))) });
     });
 
     server.registerTool("list_installs", {
@@ -383,7 +428,7 @@ function buildServer() {
             { inverters: 0, panels: 0, kwp: 0 });
         return json({
             matching: rows.length, totals: { ...t, kwp: Math.round(t.kwp * 100) / 100 },
-            shown: Math.min(limit, rows.length), installs: rows.slice(0, limit).map((d) => installOut(d)),
+            shown: Math.min(limit, rows.length), installs: rows.slice(0, limit).map((d) => linked("install", installOut(d))),
         });
     });
 
@@ -400,14 +445,14 @@ function buildServer() {
         if (doc.exists) {
             const s = doc.data();
             const inst = s.installId ? await db().collection("installs").doc(s.installId).get() : null;
-            return json({ found: true, serial: sn, type: s.type, install: inst && inst.exists ? installOut({ id: inst.id, ...inst.data() }) : s.installId });
+            return json({ found: true, serial: sn, type: s.type, install: inst && inst.exists ? linked("install", installOut({ id: inst.id, ...inst.data() })) : s.installId });
         }
         const hits = [];
         for (const d of await readAll("installs")) {
             for (const [type, field] of [["inverter", "inverterSerials"], ["panel", "panelSerials"], ["battery", "batterySerials"]]) {
                 for (const s of list(d[field])) {
                     const u = s.toUpperCase();
-                    if (u === sn || (sn.length >= 6 && u.includes(sn))) hits.push({ serial: s, type, install: installOut(d) });
+                    if (u === sn || (sn.length >= 6 && u.includes(sn))) hits.push({ serial: s, type, install: linked("install", installOut(d)) });
                 }
             }
         }
@@ -434,7 +479,7 @@ function buildServer() {
             .filter((d) => !category || d.category.toLowerCase() === category.trim().toLowerCase())
             .filter((d) => matches(d, search, ["name", "note", "supplier"], []))
             .sort((a, b) => order[a.state] - order[b.state] || a.category.localeCompare(b.category) || String(a.name).localeCompare(String(b.name)));
-        return json({ count: rows.length, items: rows });
+        return json({ count: rows.length, items: rows.map((d) => linked("inventory", d)) });
     });
 
     server.registerTool("inventory_history", {
@@ -458,10 +503,11 @@ function buildServer() {
             .filter((d) => !job || String(d.job || "").toLowerCase().includes(job.trim().toLowerCase()));
         return json({
             matching: rows.length, shown: Math.min(limit, rows.length),
-            changes: rows.slice(0, limit).map((d) => compact({
+            changes: rows.slice(0, limit).map((d) => linked("inventory", compact({
                 at: manila(d.at), item: d.itemName, itemId: d.itemId, reason: reasons[d.reason] || d.reason,
                 change: d.change, before: d.qtyBefore, after: d.qtyAfter, job: d.job, note: d.note, by: d.by, viaTangee: d.viaTangee || undefined,
-            })),
+                viaConnector: d.viaConnector || undefined,
+            }), d.itemId)),
         });
     });
 
@@ -475,7 +521,7 @@ function buildServer() {
         const rows = (await readAll("checklists"))
             .filter((d) => matches(d, search, ["clientName", "address"], []))
             .sort((a, b) => (toDate(b.updatedAt)?.getTime() || 0) - (toDate(a.updatedAt)?.getTime() || 0));
-        return json({ count: rows.length, checklists: rows.slice(0, limit).map(checklistOut) });
+        return json({ count: rows.length, checklists: rows.slice(0, limit).map((d) => linked("checklist", checklistOut(d))) });
     });
 
     server.registerTool("list_feedback", {
@@ -496,10 +542,10 @@ function buildServer() {
         const r = rows.map((d) => d.rating).filter(Number.isFinite);
         return json({
             count: rows.length, averageRating: r.length ? Math.round(r.reduce((a, b) => a + b, 0) / r.length * 10) / 10 : null,
-            feedback: rows.slice(0, limit).map((d) => compact({
+            feedback: rows.slice(0, limit).map((d) => linked("feedback", compact({
                 id: d.id, rating: d.rating, message: d.message, name: d.name, contact: d.contact,
                 allowPublish: d.allowPublish, createdAt: manila(d.createdAt),
-            })),
+            }))),
         });
     });
 
@@ -520,12 +566,12 @@ function buildServer() {
             .sort(byCreatedDesc);
         return json({
             count: rows.length, agreed: rows.filter((d) => d.response === "agree").length,
-            responses: rows.slice(0, limit).map((d) => compact({
+            responses: rows.slice(0, limit).map((d) => linked("nda", compact({
                 id: d.id, fullName: d.fullName, email: d.email, phone: d.phone, reference: d.reference, company: d.company,
                 response: d.response === "agree" ? "Agreed" : d.response === "disagree" ? "Declined" : d.response,
                 agreementDate: d.agreementDate, source: d.source === "google-form" ? "Imported from Google Form" : undefined,
                 createdAt: manila(d.createdAt),
-            })),
+            }))),
         });
     });
 
@@ -546,9 +592,9 @@ function buildServer() {
             .sort(byCreatedDesc);
         return json({
             count: rows.length, shown: Math.min(limit, rows.length),
-            contacts: rows.slice(0, limit).map((d) => compact({
+            contacts: rows.slice(0, limit).map((d) => linked("contact", compact({
                 id: d.id, name: d.name, phone: d.phone, email: d.email, event: d.event, createdAt: manila(d.createdAt),
-            })),
+            }))),
         });
     });
 
@@ -565,18 +611,19 @@ function buildServer() {
         const open = all.filter((d) => (d.status || "open") === "open");
         return json({
             count: rows.length, openTotal: peso(open.reduce((s, d) => s + (d.price || 0) * (d.qty || 0), 0)),
-            items: rows.map(wishOut),
+            items: rows.map((d) => linked("wishlist", wishOut(d))),
         });
     });
 
     const TYPES = {
         visit: "visitRequests", waitlist: "waitlist", install: "installs", feedback: "feedback", nda: "ndaResponses",
         inventory: "inventory", checklist: "checklists", wishlist: "wishlist", supplier: "suppliers",
+        ...(connector ? { event: "calendarEvents" } : {}),
     };
     server.registerTool("get_record", {
         title: "Get one record",
         description: "One record in full, every saved field. type is visit, waitlist, install, feedback, nda, inventory, " +
-            "checklist, wishlist or supplier; id is the document id from a list tool. For a visit or waitlist entry the " +
+            `checklist, wishlist${connector ? ", supplier or event (a team calendar event; not a sign-up at an event)" : " or supplier"}; id is the document id from a list tool. For a visit or waitlist entry the ` +
             "6-character ticket number (e.g. #A1B2C3) also works.",
         inputSchema: {
             type: z.enum(Object.keys(TYPES)),
@@ -598,15 +645,77 @@ function buildServer() {
         if (!found.length) return json({ found: false, type, id: raw });
         if (found.length > 1) {
             return json({ found: false, note: "More than one match; ask again with the full id.",
-                candidates: found.slice(0, 10).map((d) => ({ id: d.id, name: d.name, createdAt: manila(d.createdAt) })) });
+                candidates: found.slice(0, 10).map((d) => linked(type, { id: d.id, name: d.name, createdAt: manila(d.createdAt) })) });
         }
         const d = found[0];
         const extra = type === "visit" ? { ticket: ticket(d.id), stage: stageLabel("visits", stageOf("visits", d)), source: d.source || "website" }
             : type === "waitlist" ? { ticket: ticket(d.id), stage: stageLabel("waitlist", stageOf("waitlist", d)), estimate: peso(d.estimatedTotal) }
             : type === "inventory" ? { state: stockState(d) }
             : type === "install" ? installCounts(d) : {};
-        return json({ found: true, type, ...extra, record: plain(d) });
+        return json(linked(type, { found: true, type, ...extra, record: plain(d) }, d.id));
     });
+
+    if (connector) {
+        server.registerTool("list_calendar_events", {
+            title: "List team calendar events",
+            description: "Events on the team's shared calendar between two dates (inclusive), including ones that started earlier and " +
+                "are still running: site visits, installations, meetings, deliveries. start and end are 24-hour times, empty for " +
+                "all-day events. visitId is the linked visit request. The calendar can only be read here.",
+            inputSchema: {
+                from: dateArg.describe("YYYY-MM-DD. Default today (Manila)."),
+                to: dateArg.describe("YYYY-MM-DD. Default 30 days after from; at most a year after from."),
+                search: z.string().max(100).optional().describe("Words to look for in the title, location or notes."),
+            },
+            annotations: { title: "List team calendar events", ...RO },
+        }, async (input) => {
+            db();
+            const found = await findEvents(input);
+            return json({ ...found, shown: found.events.length, events: found.events.map((d) => linked("event", eventOut(d))) });
+        });
+    }
+
+    if (stock) {
+        const { CATEGORIES, UNITS, MAX_QTY, MAX_CHANGES } = STOCK_LIMITS;
+        const change = {
+            itemId: z.string().min(1).max(200).regex(/^[^/]+$/).optional().describe("The item's id from list_inventory. Leave out for a new item."),
+            action: z.enum(["use", "restock", "count"]).optional()
+                .describe("use subtracts, restock adds, count sets the exact count. Leave out for a new item."),
+            newItem: z.object({ name: z.string().min(1).max(100), category: z.enum(CATEGORIES), unit: z.enum(UNITS) }).strict().optional()
+                .describe("Instead of itemId and action: an item the inventory doesn't have yet."),
+            amount: z.number().int().min(0).max(MAX_QTY)
+                .describe("Whole number in the item's unit: how many to subtract or add, the exact count, or a new item's starting count."),
+            job: z.string().max(150).optional().describe("The client or job it was used for."),
+            note: z.string().max(120).optional().describe("A short note for the item's history."),
+        };
+        const before = z.number().int().min(0).optional()
+            .describe("The item's before count exactly as preview_stock_change returned it. Required, except for a new item.");
+        const changesOf = (shape) => z.array(z.object(shape).strict()).min(1).max(MAX_CHANGES).describe(`Every change, up to ${MAX_CHANGES}.`);
+        const receipt = z.object({
+            number: z.string().max(60).optional(), supplier: z.string().max(80).optional(), date: z.string().max(30).optional().describe("YYYY-MM-DD"),
+        }).strict().optional().describe("When the changes come from a receipt: what's printed on it. A receipt number used before gets a warning in the preview.");
+
+        server.registerTool("preview_stock_change", {
+            title: "Preview a stock change",
+            description: "What a stock change would do, without saving anything: each item's count before and after, and any problems. " +
+                "Show all of it to the person and get their yes before calling change_stock. If canSave is false, change_stock would save nothing.",
+            inputSchema: { changes: changesOf(change), receipt },
+            annotations: { title: "Preview a stock change", ...RO },
+        }, async (input) => { db(); return json(await previewStock(input)); });
+
+        server.registerTool("change_stock", {
+            title: "Change stock",
+            description: "Save stock changes, only after the person said yes to what preview_stock_change showed. Give the same changes plus " +
+                "each item's before count from the preview. Saves all of them or none: nothing is saved if a count has changed since the " +
+                "preview (preview and ask again) or any change has a problem. Use a new requestId for each confirmed change, and the same " +
+                "one when retrying it, so it can't save twice. Can't delete items or edit their names, photos, restock levels or suppliers.",
+            inputSchema: {
+                requestId: z.string().min(8).max(200).describe("A unique id for this confirmed change, e.g. a UUID. Repeat it only to retry the same change."),
+                changes: changesOf({ ...change, before }),
+                receipt,
+            },
+            annotations: { title: "Change stock", readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+        }, async (input) => { db(); return json(await changeStock(input)); });
+    }
 
     return server;
 }
@@ -616,7 +725,7 @@ const hash = (s) => crypto.createHash("sha256").update(String(s)).digest();
 function keyOk(given, key) {
     return Boolean(given) && crypto.timingSafeEqual(hash(given), hash(key));
 }
-function authorized(req, key) {
+function given(req, key) {
     if (!key) return false;
     const first = decodeURIComponent((req.path || "/").split("/").filter(Boolean)[0] || "");
     const bearer = /^Bearer\s+(.+)$/i.exec(req.get("authorization") || "");
@@ -626,8 +735,19 @@ function authorized(req, key) {
     return a || b;
 }
 
+// "stock" (reads, and changes stock), "read", or null for neither key. If both secrets
+// were ever set to the same value, it only reads.
+function accessOf(req) {
+    const readKey = (MCP_ACCESS_KEY.value() || "").trim();
+    const stockKey = (MCP_STOCK_KEY.value() || "").trim();
+    const read = given(req, readKey);
+    const stock = given(req, stockKey);
+    return read ? "read" : stock ? "stock" : null;
+}
+
 async function handle(req, res) {
-    if (!authorized(req, (MCP_ACCESS_KEY.value() || "").trim())) {
+    const access = accessOf(req);
+    if (!access) {
         res.status(404).type("text/plain").send("Not found");
         return;
     }
@@ -635,7 +755,7 @@ async function handle(req, res) {
         res.status(405).set("Allow", "POST").json({ jsonrpc: "2.0", error: { code: -32000, message: "Method not allowed." }, id: null });
         return;
     }
-    const server = buildServer();
+    const server = buildServer({ connector: true, stock: access === "stock" });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on("close", () => { transport.close(); server.close(); });
     try {
@@ -647,10 +767,10 @@ async function handle(req, res) {
     }
 }
 
-// Tangee (tangee.js) uses the same tools, limited to each person's pages.
+// In-house Tangee (tangee.js) uses the read tools, limited to each person's pages.
 exports.buildServer = buildServer;
 
 exports.claudeMcp = onRequest(
-    { region: REGION, invoker: "public", secrets: [MCP_ACCESS_KEY], timeoutSeconds: 60, memory: "512MiB", maxInstances: 3 },
+    { region: REGION, invoker: "public", secrets: [MCP_ACCESS_KEY, MCP_STOCK_KEY], timeoutSeconds: 60, memory: "512MiB", maxInstances: 3 },
     handle,
 );
