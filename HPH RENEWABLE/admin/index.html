@@ -611,33 +611,14 @@
                                 <span class="admin-settings-count" data-settings-count="accounts"></span>
                                 <span class="material-symbols-rounded admin-settings-chevron" aria-hidden="true">chevron_right</span>
                             </button>
-                            <!-- The Tangee connector's two links (the MCP server in functions/mcp.js), fetched from Tangee's function (mcpLink) only when shown or copied: read-only, then the one that can also change stock. -->
-                            <div class="admin-settings-row admin-settings-info admin-mcp" data-mcp-kind="read">
+                            <!-- The Tangee connector's link (the MCP server in functions/mcp.js), fetched from Tangee's function (mcpLink) only when shown or copied. It's the one that can also change stock; the read-only link still works but isn't shown. -->
+                            <div class="admin-settings-row admin-settings-info admin-mcp" data-mcp-kind="stock">
                                 <span class="admin-settings-tile" aria-hidden="true">
                                     <span class="material-symbols-rounded">hub</span>
                                 </span>
                                 <span class="admin-settings-text">
                                     <span class="admin-settings-name">Tangee connector</span>
-                                    <span class="admin-settings-desc">Connects Tangee, or any app that takes MCP connectors (in claude.ai: Customize → Connectors → Add custom connector), to the admin data. It can only read. Anyone with this link can read client data, so keep it private.</span>
-                                    <span class="admin-mcp-link" aria-live="polite">https://…/claudeMcp/••••••••••••</span>
-                                    <span class="admin-mcp-tools">
-                                        <button type="button" class="admin-mcp-btn admin-mcp-show">
-                                            <span class="material-symbols-rounded" aria-hidden="true">visibility</span><span class="admin-mcp-label">Show</span>
-                                        </button>
-                                        <button type="button" class="admin-mcp-btn admin-mcp-copy">
-                                            <span class="material-symbols-rounded" aria-hidden="true">content_copy</span><span class="admin-mcp-label">Copy link</span>
-                                        </button>
-                                    </span>
-                                    <span class="admin-mcp-error" role="alert"></span>
-                                </span>
-                            </div>
-                            <div class="admin-settings-row admin-settings-info admin-mcp" data-mcp-kind="stock">
-                                <span class="admin-settings-tile" aria-hidden="true">
-                                    <span class="material-symbols-rounded">inventory_2</span>
-                                </span>
-                                <span class="admin-settings-text">
-                                    <span class="admin-settings-name">Tangee connector: change stock</span>
-                                    <span class="admin-settings-desc">This link can change stock. It reads the same data, and can also use, add and set inventory counts and add new items, but nothing else. Only give it to your own Tangee app, and keep it private.</span>
+                                    <span class="admin-settings-desc">Connects your Tangee app to the admin data. It can read everything here and change inventory stock (use, add or set counts, and add new items), but nothing else. Anyone with this link can do the same, so keep it private.</span>
                                     <span class="admin-mcp-link" aria-live="polite">https://…/claudeMcp/••••••••••••</span>
                                     <span class="admin-mcp-tools">
                                         <button type="button" class="admin-mcp-btn admin-mcp-show">

@@ -778,12 +778,12 @@ function showSettings() {
 
 navProfile.addEventListener("click", showSettings);
 
-// ---- Settings → Tangee connector links (owners)
-// One row per link: the read-only one, and the one that can also change stock
-// (data-mcp-kind="stock"). Each full link (functions/mcp.js, keys in Secret
-// Manager) comes from Tangee's function (action "mcpLink", owners only) the
-// first time it's shown or copied, and is kept in memory only until sign-out.
-// They're hidden again each time Settings opens.
+// ---- Settings → Tangee connector link (owners)
+// One row: the link that reads the admin data and can also change stock
+// (data-mcp-kind="stock"). The read-only link still works but isn't shown. The
+// full link (functions/mcp.js, keys in Secret Manager) comes from Tangee's
+// function (action "mcpLink", owners only) the first time it's shown or copied,
+// and is kept in memory only until sign-out. Hidden again each time Settings opens.
 const MCP_MASKED = "https://…/claudeMcp/••••••••••••";
 const mcpRows = [...settingsPane.querySelectorAll(".admin-mcp")].map(setupMcpRow);
 
