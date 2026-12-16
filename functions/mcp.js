@@ -8,8 +8,9 @@
 // <name>`, never in the repo):
 // - MCP_ACCESS_KEY: reads only.
 // - MCP_STOCK_KEY: reads, and can change inventory stock (preview_stock_change and
-//   change_stock, in stock.js). The only thing that writes here is change_stock; with
-//   the other key neither tool exists.
+//   change_stock, in stock.js) and move Ocular Visits / Waitlist entries between
+//   pipeline stages (preview_stage_change and change_stage, in stages.js). Only
+//   change_stock and change_stage write here; with the other key none of these exist.
 //
 // It uses the Admin SDK, so /firestore.rules don't apply: the keys are the only
 // protection. Every read takes at most READ_LIMIT documents
@@ -28,6 +29,7 @@ const { StreamableHTTPServerTransport } = require("@modelcontextprotocol/sdk/ser
 const { z } = require("zod");
 const { previewStock, changeStock, STOCK_LIMITS } = require("./stock");
 const { findEvents, KIND_NAMES } = require("./planner");
+const { makeStages, MAX_STAGE_CHANGES } = require("./stages");
 
 const MCP_ACCESS_KEY = defineSecret("MCP_ACCESS_KEY");
 const MCP_STOCK_KEY = defineSecret("MCP_STOCK_KEY");
@@ -68,6 +70,7 @@ function hoursWaiting(tab, d) {
     if (stageOf(tab, d) !== "new" || !created) return null;
     return (Date.now() - created.getTime()) / 3600000;
 }
+const { previewStages, changeStages } = makeStages({ PIPELINES, stageOf, stageLabel });
 const noContact = (tab, d) => { const h = hoursWaiting(tab, d); return h !== null && h >= STALE_WARN_HOURS; };
 
 // ---- formatting -------------------------------------------------------------
@@ -284,16 +287,18 @@ const CONNECTOR_INSTRUCTIONS = (stock) => `${stock ? "Access" : "Read-only acces
     "Times are Asia/Manila; money is Philippine pesos. Start with `summary` for an overview. " +
     "Records come with adminUrl, which opens that record on the admin page (after signing in). " +
     (stock
-        ? "The one thing you can change is inventory stock: call preview_stock_change, show the person every before → after " +
-          "and any problems or warning, and call change_stock only after they say yes to exactly that. " +
-          "Everything else, including the calendar, can only be read; other changes are made on the admin page."
+        ? "You can change two things: inventory stock, and the pipeline stage of Ocular Visits and Waitlist entries. " +
+          "For stock call preview_stock_change, for stages preview_stage_change; show the person every before → after " +
+          "and any problems or warning, and call change_stock or change_stage only after they say yes to exactly that. " +
+          "Everything else, including the calendar and entries' details, can only be read; other changes are made on the admin page."
         : "Nothing here can change data; changes are made on the admin page.");
 
 // - No options: the read tools as in-house Tangee (tangee.js) uses them. He has his own
 //   calendar and stock tools, with each person's permissions, so none of the connector's
 //   extras may appear here.
 // - connector: adds list_calendar_events, get_record's "event" type and adminUrl links.
-// - stock: adds preview_stock_change and change_stock (only for MCP_STOCK_KEY).
+// - stock: adds preview_stock_change and change_stock, and preview_stage_change and
+//   change_stage (stages.js), only for MCP_STOCK_KEY.
 function buildServer({ connector = false, stock = false } = {}) {
     // Adds a record's admin page address.
     const linked = (type, out, id = out.id) => (connector && id ? { ...out, adminUrl: adminUrl(type, id) } : out);
@@ -715,6 +720,37 @@ function buildServer({ connector = false, stock = false } = {}) {
             },
             annotations: { title: "Change stock", readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         }, async (input) => { db(); return json(await changeStock(input)); });
+
+        const stageList = (tab) => PIPELINES[tab].stages.map(([k, l]) => `${k} (${l})`).join(", ");
+        const stageChange = {
+            type: z.enum(["visit", "waitlist"]).describe("visit = an Ocular Visits entry, waitlist = a Waitlist sign-up."),
+            id: z.string().min(1).max(200).regex(/^[^/]+$/).describe("The entry's full id from a list tool or get_record (not the ticket number)."),
+            stage: z.string().min(1).max(40).describe(`The new stage, key or name. Visits: ${stageList("visits")}. Waitlist: ${stageList("waitlist")}.`),
+        };
+        const stageChanges = (shape) => z.array(z.object(shape).strict()).min(1).max(MAX_STAGE_CHANGES).describe(`Every change, up to ${MAX_STAGE_CHANGES}.`);
+
+        server.registerTool("preview_stage_change", {
+            title: "Preview a pipeline stage change",
+            description: "What moving Ocular Visits or Waitlist entries to another pipeline stage would do, without saving anything: " +
+                "each entry's stage now and after, and any problems. Any stage can be picked, forward or back, like the stage stepper on " +
+                "the admin page. Show it to the person and get their yes before calling change_stage. If canSave is false, change_stage would save nothing.",
+            inputSchema: { changes: stageChanges(stageChange) },
+            annotations: { title: "Preview a pipeline stage change", ...RO },
+        }, async (input) => { db(); return json(await previewStages(input)); });
+
+        server.registerTool("change_stage", {
+            title: "Change pipeline stage",
+            description: "Move Ocular Visits or Waitlist entries to another pipeline stage, only after the person said yes to what " +
+                "preview_stage_change showed. Give the same changes plus each entry's before stage from the preview. Saves all of them " +
+                "or none: nothing is saved if a stage has changed since the preview (preview and ask again) or any change has a problem. " +
+                "Use a new requestId for each confirmed change, and the same one when retrying it, so it can't save twice. " +
+                "Only the stage changes; details, attachments and quotations can't be edited, and nothing can be deleted.",
+            inputSchema: {
+                requestId: z.string().min(8).max(200).describe("A unique id for this confirmed change, e.g. a UUID. Repeat it only to retry the same change."),
+                changes: stageChanges({ ...stageChange, before: z.string().min(1).max(40).describe("The entry's before stage exactly as preview_stage_change returned it.") }),
+            },
+            annotations: { title: "Change pipeline stage", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        }, async (input) => { db(); return json(await changeStages(input)); });
     }
 
     return server;
