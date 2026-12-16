@@ -14,8 +14,8 @@
 //   location, notes, visitId, viaTangee, createdAt/By, updatedAt/By }.
 //   View reads; Edit adds and changes any event and deletes their own; Edit +
 //   delete deletes any.
-// Tangee changes both too (functions/planner.js): his items carry viaTangee and
-// show "Added by Tangee". When he changes something, tangee.js fires
+// Tandem changes both too (functions/planner.js): his items carry viaTangee and
+// show "Added by Tandem". When he changes something, tangee.js fires
 // "tangee:changed" and the pages reload. Keep the fields, limits and kinds in step
 // with isValidTodo / isValidCalendarEvent in /firestore.rules and functions/planner.js.
 
@@ -87,8 +87,8 @@ function input(type, value = "", attrs = {}) {
 }
 function tangeeTag() {
     const tag = el("span", "pl-tag pl-tag-tangee");
-    tag.append(el("span", "pl-tangee-mark"), "Tangee");
-    tag.title = "Added by Tangee";
+    tag.append(el("span", "pl-tangee-mark"), "Tandem");
+    tag.title = "Added by Tandem";
     return tag;
 }
 function oops(err, what) {
@@ -103,7 +103,7 @@ export function initPlanner(options) {
     todoPane = document.querySelector(".admin-todo");
     calPane = document.querySelector(".admin-calendar");
     todoCount = document.querySelector('.admin-tab-count[data-count="todo"]');
-    // Tangee changed the list or calendar: reload whichever is affected.
+    // Tandem changed the list or calendar: reload whichever is affected.
     document.addEventListener("tangee:changed", (e) => {
         const changed = e.detail || [];
         if (changed.includes("todo")) loadTodos().then(() => { if (!todoPane.hidden) drawTodos(); });
@@ -149,7 +149,7 @@ export const TODO_COLORS = [
     ["magenta", "Magenta", "#E05095"], ["salmon", "Salmon", "#C9766F"], ["charcoal", "Charcoal", "#808080"],
     ["grey", "Grey", "#999999"], ["taupe", "Taupe", "#8F7A69"],
 ];
-// TODO_COLORS: Todoist's colour keys, saved on projects and labels (Tangee can set one)
+// TODO_COLORS: Todoist's colour keys, saved on projects and labels (Tandem can set one)
 // but not shown, since the page is black and white.
 const PRIORITY_NAMES = { 1: "Priority 1", 2: "Priority 2", 3: "Priority 3", 4: "Priority 4" };
 const MAX_LABELS = 10;
@@ -219,7 +219,7 @@ function setTodoColors(on) {
     todoPane.classList.toggle("pl-colored", on);
 }
 
-// Phones: the lists are a drawer from the left, like Tangee's chats.
+// Phones: the lists are a drawer from the left, like Tandem's chats.
 let listsOpen = false;
 function setListsOpen(open) {
     listsOpen = open;
@@ -299,7 +299,7 @@ function drawTodos() {
     if (!info) { todoView = "inbox"; info = viewInfo("inbox"); }
     const layout = el("div", "pl-todo-layout");
     const main = el("div", "pl-todo-main");
-    // Phones only: opens the lists drawer (like Tangee's "Chats" button).
+    // Phones only: opens the lists drawer (like Tandem's "Chats" button).
     const listsBtn = button("pl-lists-btn", info.title, () => setListsOpen(!listsOpen), "menu");
     listsBtn.setAttribute("aria-expanded", String(listsOpen));
     const scrim = el("div", "pl-lists-scrim");
@@ -367,7 +367,7 @@ function todoSidebar() {
         scrollArea.append(group);
     }
     side.append(scrollArea);
-    // At the bottom, like Tangee's settings gear: the colour option.
+    // At the bottom, like Tandem's settings gear: the colour option.
     const foot = el("label", "pl-side-foot");
     const sw = el("input", "pl-switch");
     sw.type = "checkbox";
@@ -391,7 +391,7 @@ function todoBody(info) {
     if (info.kind === "label") h.append(labelMark(info.label.color));
     h.append(el("span", "", info.title));
     titles.append(h, el("p", "pl-sub", info.kind === "today" ? dayLabel(today)
-        : "Only you can see this list. Tangee can add to it and tick things off for you."));
+        : "Only you can see this list. Tandem can add to it and tick things off for you."));
     head.append(titles);
     if (info.kind === "project" || info.kind === "label") {
         const tools = el("div", "pl-view-tools");
@@ -425,7 +425,7 @@ function todoBody(info) {
         const empty = el("div", "pl-empty-big");
         empty.append(icon("task_alt"), el("p", "", info.kind === "today" ? "Nothing due today. Enjoy it."
             : info.kind === "upcoming" ? "Nothing with a date coming up."
-            : "Nothing here. Add a task above, or ask Tangee: “remind me to call Maria on Friday”."));
+            : "Nothing here. Add a task above, or ask Tandem: “remind me to call Maria on Friday”."));
         body.append(empty);
     }
     // Upcoming: one group per day. Elsewhere: Overdue, Today, Tomorrow, …
@@ -1186,7 +1186,7 @@ function drawCalendar() {
     const head = el("div", "pl-head pl-cal-head");
     const titles = el("div", "pl-titles");
     titles.append(el("h1", "admin-title", month.toLocaleDateString(undefined, { month: "long", year: "numeric" })),
-        el("p", "pl-sub", "Shared with the team. Tangee can add and move events for you."));
+        el("p", "pl-sub", "Shared with the team. Tandem can add and move events for you."));
     const nav = el("div", "pl-cal-nav");
     const prev = button("pl-icon-btn", "", () => goMonth(-1), "chevron_left");
     prev.setAttribute("aria-label", "Previous month");

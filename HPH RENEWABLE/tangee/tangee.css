@@ -1,4 +1,4 @@
-/* ===== Tangee chat — HPH Renewable =====
+/* ===== Tandem chat — HPH Renewable =====
    Colours follow the admin page's tokens (--admin-*), so light/dark mode match it;
    the values after the commas are used on pages without them. */
 .tg-embedded, .tg-folder{
@@ -10,7 +10,7 @@
   --tg-surface:var(--admin-surface,#f5f5f7);
   --tg-field:var(--admin-field,#fff);
   /* Corners: the admin page's small radii, like the website's slightly
-     rounded rectangles (no pills). Dots and Tangee's round face stay round. */
+     rounded rectangles (no pills). Dots and Tandem's round face stay round. */
   --tg-r-xs:var(--admin-radius-xs,4px);
   --tg-r-sm:var(--admin-radius-sm,8px);
   font-family:inter,-apple-system,BlinkMacSystemFont,"Helvetica Neue",Helvetica,Arial,sans-serif;
@@ -31,11 +31,11 @@
 /* The mascot, with no circle behind it */
 .tg-mascot{display:block; object-fit:contain; cursor:pointer; -webkit-tap-highlight-color:transparent}
 .tg-mascot img, .tg-mascot video{width:100%; height:100%; object-fit:contain; display:block}
-/* Drawn Tangee (tangee.js, "drawn Tangee"): the 3D model, turning to follow the pointer */
+/* Drawn Tandem (tangee.js, "drawn Tandem"): the 3D model, turning to follow the pointer */
 .tg-mascot svg, .tg-fly svg{width:100%; height:100%; display:block; overflow:visible}
 .tg-drawn .tg-skin, .tg-fly .tg-skin{fill:var(--tg-skin,#0071FC)}
 .tg-drawn .tg-eye, .tg-fly .tg-eye{fill:var(--tg-eye,#fff)}
-/* White and black Tangee get a faint edge so they don't vanish into the page (settings page). */
+/* White and black Tandem get a faint edge so they don't vanish into the page (settings page). */
 :is([data-tangee-color=white],[data-tangee-color=black]) :is(.tg-drawn,.tg-fly) .tg-skin{stroke:var(--tg-border,#e5e5e7); stroke-width:8; stroke-linejoin:round}
 
 /* ---------- Panel (shared) ---------- */
@@ -54,7 +54,7 @@
 .tg-body{flex:1; overflow-y:auto; min-height:0; scroll-behavior:smooth}
 .tg-thread{max-width:760px; margin:0 auto; padding:20px 16px 8px; display:flex; flex-direction:column; gap:18px}
 
-/* Tangee's picture and name over the top of a scrolled chat, like a contact in
+/* Tandem's picture and name over the top of a scrolled chat, like a contact in
    Messages. No height of its own; the messages fade out under a soft, wide half oval. */
 .tg-top{position:relative; z-index:2; height:0; flex:none; pointer-events:none}
 .tg-top-in{
@@ -66,7 +66,7 @@
 .tg-top-face{position:relative; z-index:1; width:84px; height:84px; border-radius:50%; display:grid; place-items:center; background:color-mix(in srgb, var(--tg-skin,#0071FC) 16%, var(--tg-bg))}
 .tg-top-face .tg-mascot{width:78px; height:78px}
 .tg-top.on .tg-top-face{pointer-events:auto; cursor:pointer; -webkit-tap-highlight-color:transparent}
-/* Speaking: the picture drops down even when the chat isn't scrolled, and Tangee inside the
+/* Speaking: the picture drops down even when the chat isn't scrolled, and Tandem inside the
    circle moves with his voice (the circle and name stay still). --tg-talk (0 to 1) is how loud
    he is right now, set every frame by talkTick() in tangee.js: at most a 3px lift and a light
    squash. Without the meter (.tg-metered missing) a gentle steady bob instead. */
@@ -98,7 +98,7 @@
 .tg-welcome h2{margin:0 0 6px; font-size:20px; font-weight:600; letter-spacing:-.01em}
 .tg-welcome p{margin:0 auto; max-width:440px; color:var(--tg-muted); font-size:14px; line-height:1.5}
 
-/* The Tangee that flies from the welcome screen to the first reply */
+/* The Tandem that flies from the welcome screen to the first reply */
 .tg-fly{position:fixed; z-index:3000; transform-origin:0 0; pointer-events:none; object-fit:contain}
 
 /* ---------- Messages ---------- */
@@ -126,7 +126,7 @@
 .tg-act .tg-icon{font-size:17px}
 .tg-err{color:var(--admin-error,#e0483e)}
 .tg-thinking{display:inline-flex; align-items:center; gap:8px; color:var(--tg-muted); font-size:13px}
-/* "Tangee is thinking…": the dots and words centred on his picture, not top-aligned like a reply. */
+/* "Tandem is thinking…": the dots and words centred on his picture, not top-aligned like a reply. */
 .tg-row:has(> .tg-content > .tg-thinking){align-items:center}
 .tg-row:has(> .tg-content > .tg-thinking) .tg-mascot{margin-top:0}
 .tg-content:has(> .tg-thinking){display:flex; align-items:center}
@@ -223,7 +223,7 @@
 /* What he's doing (from the server), beside the dots. */
 .tg-thinking-text{animation:tg-step-in .25s ease}
 @keyframes tg-step-in{from{opacity:.3}to{opacity:1}}
-/* ---------- Answers to Tangee's questions, in the sent message ---------- */
+/* ---------- Answers to Tandem's questions, in the sent message ---------- */
 .tg-qa{display:flex; flex-direction:column; gap:10px; padding:12px 16px}
 .tg-qa small{display:block; margin-bottom:1px; font-size:12.5px; line-height:1.4; color:var(--tg-muted)}
 .tg-qa .skipped{color:var(--tg-muted)}
@@ -238,7 +238,7 @@
 .tg-draft-foot{display:flex; align-items:center; justify-content:space-between; padding:4px 8px 8px 16px; font-size:12px; color:var(--tg-muted)}
 .tg-draft .tg-act{flex:none}
 
-/* ---------- Tangee's questions (pop-up above the message box) ---------- */
+/* ---------- Tandem's questions (pop-up above the message box) ---------- */
 .tg-ask{
   max-width:760px; max-height:55vh; overflow-y:auto; margin:0 auto 10px; padding:10px; background:var(--tg-field);
   border:1px solid var(--tg-border); border-radius:var(--tg-r-sm); box-shadow:0 10px 34px rgba(0,0,0,.12); animation:tg-ask-in .28s cubic-bezier(.2,.8,.2,1);
@@ -307,7 +307,7 @@ label.tg-ask-opt .tg-icon{font-size:16px}
 
 /* Compact welcome in the floating window */
 
-/* ---------- Embedded (the admin's Tangee page) ---------- */
+/* ---------- Embedded (the admin's Tandem page) ---------- */
 .tg-embedded{height:100%; position:relative}
 .tg-embedded .tg-panel{height:100%}
 .tg-embedded .tg-thread{max-width:808px; padding:8px 24px; gap:22px}
@@ -331,7 +331,7 @@ label.tg-ask-opt .tg-icon{font-size:16px}
    semi-bold without overriding any weight a rule sets (zero specificity). */
 :where(b, strong, h1, h2, h3, h4, h5, h6, th) { font-weight: 600; }
 
-/* ---------- Saved chats list (Tangee.mountHistory) ----------
+/* ---------- Saved chats list (Tandem.mountHistory) ----------
    Chat and folder rows highlight with 4px corners (--tg-r-xs), like the
    admin navigation and every other row on the admin page. */
 .tg-history{
@@ -479,7 +479,7 @@ label.tg-ask-opt .tg-icon{font-size:16px}
 .tg-history-gear:focus-visible{outline:2px solid var(--admin-mark,#1f74ff); outline-offset:2px}
 .tg-history-gear .tg-icon{font-size:22px}
 
-/* Settings page over the chat: Tangee's colour */
+/* Settings page over the chat: Tandem's colour */
 .tg-page{position:absolute; inset:0; z-index:5; display:flex; flex-direction:column; background:var(--tg-bg); color:var(--tg-text); overflow-y:auto}
 .tg-page-head{display:flex; align-items:center; gap:8px; padding:0 16px 8px}
 .tg-page-head h2{margin:0; font-size:22px; font-weight:600; letter-spacing:-.02em}

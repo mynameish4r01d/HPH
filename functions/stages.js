@@ -10,7 +10,7 @@
 
    It writes only what the admin page's stage change writes (stage, stageUpdatedAt,
    stageUpdatedBy, see isValidStageChange() in /firestore.rules), with stageUpdatedBy
-   "Tangee connector", so the entry looks and edits as if it was moved on the admin page.
+   "Tandem connector", so the entry looks and edits as if it was moved on the admin page.
    The Admin SDK bypasses the rules, so the stage lists are checked here. The request record
    is kept in connectorRequests/{id}, function-only (no rule; keep it that way).
    Stages come from mcp.js (PIPELINES / stageOf), which mirrors admin.js.
@@ -18,7 +18,7 @@
 const crypto = require("node:crypto");
 const admin = require("firebase-admin");
 
-const CONNECTOR = "Tangee connector";
+const CONNECTOR = "Tandem connector";
 const MAX_STAGE_CHANGES = 20;
 const COLLECTIONS = { visit: "visitRequests", waitlist: "waitlist" };
 const TABS = { visit: "visits", waitlist: "waitlist" };

@@ -1,5 +1,5 @@
-// Tangee connector: a remote MCP server over the admin data, so claude.ai or the
-// owner's own Tangee app can answer things like "any new visit requests this week?".
+// Tandem connector: a remote MCP server over the admin data, so claude.ai or the
+// owner's own Tandem app can answer things like "any new visit requests this week?".
 //
 // Stateless Streamable HTTP (a new McpServer per request, JSON responses, POST
 // only). Access is by key, given as the first path segment
@@ -170,7 +170,7 @@ function visitOut(d) {
         roofPin: d.roofPin && Number.isFinite(d.roofPin.lat)
             ? `https://www.google.com/maps?q=${d.roofPin.lat},${d.roofPin.lng}${d.roofPin.adjusted ? "" : " (address only, not adjusted by the client)"}` : undefined,
         attachments: list(d.attachments).length + list(d.roofPhotos).length || undefined,
-        // Quotation PDFs filed on the admin page (or by Tangee): their names.
+        // Quotation PDFs filed on the admin page (or by Tandem): their names.
         quotations: (Array.isArray(d.quotes) ? d.quotes : []).map((q) => `${(q && q.name) || "Quotation"}${q && q.approved === true ? " (approved)" : ""}`).join("; ") || undefined,
         openSolarStage: d.openSolarStage,
         createdAt: manila(d.createdAt), stageUpdatedAt: manila(d.stageUpdatedAt), stageUpdatedBy: d.stageUpdatedBy,
@@ -293,7 +293,7 @@ const CONNECTOR_INSTRUCTIONS = (stock) => `${stock ? "Access" : "Read-only acces
           "Everything else, including the calendar and entries' details, can only be read; other changes are made on the admin page."
         : "Nothing here can change data; changes are made on the admin page.");
 
-// - No options: the read tools as in-house Tangee (tangee.js) uses them. He has his own
+// - No options: the read tools as in-house Tandem (tangee.js) uses them. He has his own
 //   calendar and stock tools, with each person's permissions, so none of the connector's
 //   extras may appear here.
 // - connector: adds list_calendar_events, get_record's "event" type and adminUrl links.
@@ -803,7 +803,7 @@ async function handle(req, res) {
     }
 }
 
-// In-house Tangee (tangee.js) uses the read tools, limited to each person's pages.
+// In-house Tandem (tangee.js) uses the read tools, limited to each person's pages.
 exports.buildServer = buildServer;
 
 exports.claudeMcp = onRequest(

@@ -1,8 +1,8 @@
-/* ===== Inventory changes by Tangee and the connector =====
+/* ===== Inventory changes by Tandem and the connector =====
    Shared by both: planChanges() checks a list of changes against the current counts and
    saveChanges() writes them, all or none, in one transaction.
 
-   In-house Tangee (functions/tangee.js): change_stock lets Tangee use, add or set stock, and add
+   In-house Tandem (functions/tangee.js): change_stock lets Tandem use, add or set stock, and add
    new items, from a message or a photo of a receipt.
 
    It never saves straight away: tangee.js stops his turn there (prepareStock), the
@@ -208,7 +208,7 @@ async function saveChanges({ id, changes, by, receiptKey, mark }) {
   return { moved, low };
 }
 
-// Saves on a yes, and returns a note for Tangee saying what happened.
+// Saves on a yes, and returns a note for Tandem saying what happened.
 async function resolveStock(person, pending, content, state) {
   if (!pending || !pending.id || !Array.isArray(pending.changes)) return null;
   const list = JSON.stringify(pending.changes.map((c) => ({
@@ -273,7 +273,7 @@ function stockTools(person) {
 }
 
 // ---- The connector (mcp.js) ----
-const CONNECTOR = "Tangee connector";   // who history says made the change
+const CONNECTOR = "Tandem connector";   // who history says made the change
 
 const outRow = (c) => ({
   ...(c.action === "create" ? { newItem: { name: c.name, category: c.category, unit: c.unit } } : { itemId: c.id, action: c.action }),

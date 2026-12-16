@@ -1,14 +1,14 @@
-/* ===== Tangee ↔ Todoist (one person's Todoist) =====
-   Gives Tangee tools to read and change one person's Todoist through Todoist's API v1
+/* ===== Tandem ↔ Todoist (one person's Todoist) =====
+   Gives Tandem tools to read and change one person's Todoist through Todoist's API v1
    (https://developer.todoist.com/api/v1/), with that person's personal API token.
 
    - Only TODOIST_EMAIL gets these tools: the token opens one Todoist account, so
-     nobody else signed in to the admin page can see or change it through Tangee.
+     nobody else signed in to the admin page can see or change it through Tandem.
    - The token is the secret TODOIST_TOKEN (Secret Manager, never in the repo):
        Todoist → Settings → Integrations → Developer → copy the API token, then
        firebase functions:secrets:set TODOIST_TOKEN
        firebase deploy --only functions:tangee
-   - Tangee can list, add, change, complete and reopen tasks. He can't delete them.
+   - Tandem can list, add, change, complete and reopen tasks. He can't delete them.
    - Separate from the admin page's own To-do list (planner.js); the tools are named
      todoist_* so he can tell them apart.
 */

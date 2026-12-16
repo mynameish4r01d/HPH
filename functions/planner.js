@@ -1,4 +1,4 @@
-/* ===== Tangee's to-do list and calendar tools =====
+/* ===== Tandem's to-do list and calendar tools =====
    Used by functions/tangee.js. Unlike the connector's tools (mcp.js), these write.
 
    - To-do list: personal, organised like Todoist. todos/{email}/items/{id}
@@ -6,7 +6,7 @@
          ("YYYY-MM-DD" or ""), priority (1–4, 1 = most urgent), project (a project
          id, "" = Inbox), labels (names), done, doneAt, viaTangee, createdAt, updatedAt }
      and todos/{email}/projects|labels/{id} { name, color, order, createdAt, updatedAt }.
-     Tangee only ever touches the signed-in person's own list. He names projects
+     Tandem only ever touches the signed-in person's own list. He names projects
      and labels by name; labels he uses that don't exist yet are created.
    - Calendar: shared by the team. calendarEvents/{id}
        { title, kind, date, endDate, start, end, location, notes, visitId, viaTangee,
@@ -17,9 +17,9 @@
    /firestore.rules and the "to-do" and "calendar" sections of admin/admin.js.
 
    Deleting always needs the person's yes. delete_todos / delete_events never delete:
-   tangee.js stops Tangee's turn there (prepareDelete) and asks "Delete …?" in the
+   tangee.js stops Tandem's turn there (prepareDelete) and asks "Delete …?" in the
    pop-up. Only when the person's next message says yes does resolvePending() delete,
-   so Tangee can't delete anything on his own.
+   so Tandem can't delete anything on his own.
 */
 const admin = require("firebase-admin");
 const { betaTool } = require("@anthropic-ai/sdk/helpers/beta/json-schema");
@@ -113,7 +113,7 @@ async function findEvents({ from, to, search }) {
   return { today: manilaToday(), from, to, count: items.length, events: items.slice(0, 150).map((i) => i.doc) };
 }
 
-// The fields of a to-do from Tangee's input (only those given, for updates).
+// The fields of a to-do from Tandem's input (only those given, for updates).
 // Labels not in meta.labels are added to `newLabels` (to be created).
 function todoFields(input, partial, meta, newLabels) {
   const out = {};
@@ -166,7 +166,7 @@ function todoFields(input, partial, meta, newLabels) {
   return out;
 }
 
-// Creates the labels Tangee used that didn't exist yet, in the batch (charcoal, like Todoist's default).
+// Creates the labels Tandem used that didn't exist yet, in the batch (charcoal, like Todoist's default).
 function createLabels(batch, email, meta, names) {
   let order = meta.labels.reduce((m, l) => Math.max(m, l.order || 0), 0) + 1;
   for (const name of names) {
@@ -174,7 +174,7 @@ function createLabels(batch, email, meta, names) {
   }
 }
 
-// An event from Tangee's input, merged over the saved one for updates.
+// An event from Tandem's input, merged over the saved one for updates.
 function eventFields(input, saved) {
   const e = { ...(saved || {}) };
   if (!saved || "title" in input) e.title = text(input.title, 200);
@@ -409,7 +409,7 @@ function plannerTools(person, state) {
   return list;
 }
 
-// What the person may delete of what Tangee asked for: { kind, ids, labels }, or { error }.
+// What the person may delete of what Tandem asked for: { kind, ids, labels }, or { error }.
 async function deletable(person, kind, rawIds) {
   const ids = [...new Set((Array.isArray(rawIds) ? rawIds : []).map((id) => text(id, 100)).filter(Boolean))].slice(0, 50);
   if (!ids.length) return { error: "no ids" };
@@ -427,7 +427,7 @@ async function deletable(person, kind, rawIds) {
   return { kind, ids: allowed.map((s) => s.id), labels: allowed.map((s) => `${s.get("title")} (${s.get("date")}${s.get("start") ? " " + s.get("start") : ""})`), skipped: found.length - allowed.length };
 }
 
-// Tangee called delete_todos / delete_events: what to ask, and what to keep until the answer.
+// Tandem called delete_todos / delete_events: what to ask, and what to keep until the answer.
 async function prepareDelete(person, toolName, input) {
   const kind = toolName === "delete_todos" ? "todo" : "event";
   if (kind === "event" && calendarLevel(person) < 2) return { error: "Their account can't change the calendar." };
@@ -456,7 +456,7 @@ function saidYes(content, question) {
 }
 
 // The person answered (or ignored) a "Delete …?" question. Deletes on a yes, and
-// returns a note for Tangee saying what happened.
+// returns a note for Tandem saying what happened.
 async function resolvePending(person, pending, content, state) {
   if (!pending || !Array.isArray(pending.ids) || Date.now() - (pending.at || 0) > PENDING_MS) return null;
   const what = pending.kind === "todo" ? "to-do" : "calendar event";

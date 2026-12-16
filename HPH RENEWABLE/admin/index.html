@@ -138,10 +138,10 @@
                         <span class="admin-tab-label">Alerts</span>
                         <span class="admin-tab-count" data-count="alerts"></span>
                     </button>
-                    <!-- Tangee, the AI assistant: its own page (showTangee() in admin.js). -->
+                    <!-- Tandem, the AI assistant: its own page (showTangee() in admin.js). -->
                     <button type="button" class="admin-nav-item admin-nav-tangee" data-nav="tangee">
                         <span class="admin-tab-icon admin-nav-tangee-icon" aria-hidden="true"></span>
-                        <span class="admin-tab-label">Tangee</span>
+                        <span class="admin-tab-label">Tandem</span>
                     </button>
                     <!-- To-do (everyone, personal) and Calendar (shared; the Calendar page in
                          Accounts): their own pages, drawn by planner.js (showPlanner() in admin.js). -->
@@ -286,14 +286,14 @@
                         <ul class="admin-attention-list"></ul>
                     </section>
 
-                    <!-- Tangee's read of the whole admin page (renderBrief() in admin.js, the
+                    <!-- Tandem's read of the whole admin page (renderBrief() in admin.js, the
                          "brief" action in functions/tangee.js, kept 3 hours). -->
                     <section class="admin-ov-card admin-brief" aria-labelledby="admin-brief-title">
-                        <!-- A live Tangee (window.Tangee.mascot()), put in by renderBrief(). -->
+                        <!-- A live Tandem (window.Tandem.mascot()), put in by renderBrief(). -->
                         <div class="admin-brief-face" aria-hidden="true"></div>
                         <div class="admin-brief-main">
                             <div class="admin-brief-head">
-                                <h2 class="admin-brief-title" id="admin-brief-title">Tangee's summary</h2>
+                                <h2 class="admin-brief-title" id="admin-brief-title">Tandem's summary</h2>
                                 <span class="admin-brief-when"></span>
                                 <button type="button" class="admin-brief-refresh" title="Write a new summary" aria-label="Write a new summary">
                                     <span class="material-symbols-rounded" aria-hidden="true">refresh</span>
@@ -301,7 +301,7 @@
                             </div>
                             <div class="admin-brief-body" aria-live="polite"></div>
                             <button type="button" class="admin-brief-ask">
-                                Ask Tangee about it
+                                Ask Tandem about it
                                 <span class="material-symbols-rounded" aria-hidden="true">arrow_forward</span>
                             </button>
                         </div>
@@ -611,14 +611,14 @@
                                 <span class="admin-settings-count" data-settings-count="accounts"></span>
                                 <span class="material-symbols-rounded admin-settings-chevron" aria-hidden="true">chevron_right</span>
                             </button>
-                            <!-- The Tangee connector's link (the MCP server in functions/mcp.js), fetched from Tangee's function (mcpLink) only when shown or copied. It's the one that can also change stock; the read-only link still works but isn't shown. -->
+                            <!-- The Tandem connector's link (the MCP server in functions/mcp.js), fetched from Tandem's function (mcpLink) only when shown or copied. It's the one that can also change stock; the read-only link still works but isn't shown. -->
                             <div class="admin-settings-row admin-settings-info admin-mcp" data-mcp-kind="stock">
                                 <span class="admin-settings-tile" aria-hidden="true">
                                     <span class="material-symbols-rounded">hub</span>
                                 </span>
                                 <span class="admin-settings-text">
-                                    <span class="admin-settings-name">Tangee connector</span>
-                                    <span class="admin-settings-desc">Connects your Tangee app to the admin data. It can read everything here, change inventory stock (use, add or set counts, and add new items) and move Ocular Visits and Waitlist entries between stages, but nothing else. Anyone with this link can do the same, so keep it private.</span>
+                                    <span class="admin-settings-name">Tandem connector</span>
+                                    <span class="admin-settings-desc">Connects your Tandem app to the admin data. It can read everything here, change inventory stock (use, add or set counts, and add new items) and move Ocular Visits and Waitlist entries between stages, but nothing else. Anyone with this link can do the same, so keep it private.</span>
                                     <span class="admin-mcp-link" aria-live="polite">https://…/claudeMcp/••••••••••••</span>
                                     <span class="admin-mcp-tools">
                                         <button type="button" class="admin-mcp-btn admin-mcp-show">
@@ -668,15 +668,15 @@
                     <div class="admin-alerts-body"></div>
                 </div>
 
-                <!-- Tangee (everyone signed in): the AI assistant's chat, filled in by
-                     ../tangee/tangee.js (window.Tangee.mount) when the page opens. -->
-                <div class="admin-tangee" role="region" aria-label="Tangee" hidden>
-                    <!-- Saved chats (Tangee.mountHistory): New chat + the list. On phones it's
+                <!-- Tandem (everyone signed in): the AI assistant's chat, filled in by
+                     ../tangee/tangee.js (window.Tandem.mount) when the page opens. -->
+                <div class="admin-tangee" role="region" aria-label="Tandem" hidden>
+                    <!-- Saved chats (Tandem.mountHistory): New chat + the list. On phones it's
                          a drawer from the left, 75% of the screen wide, opened with the
                          "Chats" button or a swipe to the right, closed with a swipe left, a
-                         tap on the dimmed backdrop or by picking a chat (the "Tangee chats
+                         tap on the dimmed backdrop or by picking a chat (the "Tandem chats
                          drawer" code in admin.js). -->
-                    <aside class="admin-tangee-side" id="admin-tangee-side" aria-label="Your Tangee chats"></aside>
+                    <aside class="admin-tangee-side" id="admin-tangee-side" aria-label="Your Tandem chats"></aside>
                     <div class="admin-tangee-scrim" aria-hidden="true"></div>
                     <button type="button" class="admin-tangee-chats-btn" aria-expanded="false" aria-controls="admin-tangee-side">
                         <span class="material-symbols-rounded" aria-hidden="true">history</span>
@@ -826,7 +826,7 @@
         </section>
     </main>
 
-    <!-- Tangee AI assistant, on its own page only (showTangee() in admin.js, which also supplies the sign-in token). -->
+    <!-- Tandem AI assistant, on its own page only (showTangee() in admin.js, which also supplies the sign-in token). -->
     <link rel="stylesheet" href="../tangee/tangee.css">
     <script>
         window.TANGEE_CONFIG = {
@@ -835,14 +835,14 @@
             avatarVideo: "../tangee/element1.webm",
             avatarVideoSafari: "../tangee/element1.mov",
             status: "HPH staff assistant",
-            title: "Hi, I'm Tangee",
+            title: "Hi, I'm Tandem",
             greeting: "Your HPH assistant. How can I help today?",
             chips: [
                 { icon: "mail", label: "Visit confirmation email", hint: "Confirm an ocular visit with a client", prompt: "Draft a visit confirmation email for a client." },
                 { icon: "clock", label: "Follow up after a quote", hint: "A friendly nudge a few days later", prompt: "Draft a follow-up message to a client a few days after we sent their quote." },
                 { icon: "chat", label: "Reply to feedback", hint: "Thank or apologise, professionally", prompt: "Help me write a reply to customer feedback. I'll paste it next." }
             ],
-            footer: "Tangee is an AI and can make mistakes. Check prices and dates before sending.",
+            footer: "Tandem is an AI and can make mistakes. Check prices and dates before sending.",
             fallback: "I couldn't connect just now. Please try again.",
             getToken: function () { return window.tangeeIdToken ? window.tangeeIdToken() : null; },
             isOwner: function () { return window.tangeeIsOwner ? window.tangeeIsOwner() : false; },

@@ -1,4 +1,4 @@
-/* ===== Tangee's API costs (owners only, Tangee's Settings page) =====
+/* ===== Tandem's API costs (owners only, Tandem's Settings page) =====
    Reads what Anthropic (Claude) and OpenAI (voice to text) actually bill the
    organisations, from their own cost reports. Each needs a separate admin key,
    stored as a secret and only ever used here:
@@ -8,12 +8,12 @@
    included), in USD. Anthropic's data lands within about 4 hours (up to 24);
    OpenAI's is daily. Answers are kept CACHE_MS per server instance.
 
-   ElevenLabs (Tangee's voice) bills a plan with a monthly allowance of
+   ElevenLabs (Tandem's voice) bills a plan with a monthly allowance of
    credits rather than per-use dollars, so it reports credits instead: the
    plan's used / limit and reset date (GET /v1/user/subscription), any
    overage and the next invoice in dollars, and credits per day and per model
    this month (GET /v1/usage/character-stats, metric "credits"). It uses
-   Tangee's own ELEVENLABS_API_KEY (no admin key), which needs read access
+   Tandem's own ELEVENLABS_API_KEY (no admin key), which needs read access
    to User for the plan; the daily chart is optional and left out if refused.
 
    "usage" action in tangee.js -> {
@@ -186,7 +186,7 @@ async function elevenUsage(key, now) {
 function why(e, name) {
   console.error(`${name} costs failed`, e && (e.status || e.message));
   const s = e && e.status;
-  if ((s === 401 || s === 403) && name === "ElevenLabs") return "ElevenLabs refused the key. Give Tangee's ElevenLabs key read access to User (ElevenLabs → Developers → API keys).";
+  if ((s === 401 || s === 403) && name === "ElevenLabs") return "ElevenLabs refused the key. Give Tandem's ElevenLabs key read access to User (ElevenLabs → Developers → API keys).";
   if (s === 401 || s === 403) return `${name} refused the admin key. Check it's an admin key for the right organisation.`;
   if (s === 429) return `${name} is busy. Try again in a minute.`;
   return `Couldn't reach ${name} just now.`;
@@ -205,13 +205,13 @@ async function apiCosts({ anthropicKey, openaiKey, elevenKey, refresh = false })
   return out;
 }
 
-// Tangee's api_costs tool: owners only, so staff never see what the company spends.
+// Tandem's api_costs tool: owners only, so staff never see what the company spends.
 // Same figures (and cache) as the Settings page.
 function costsTools(person, keys) {
   if (!person || !person.owner) return [];
   return [betaTool({
     name: "api_costs",
-    description: "What Anthropic (Claude: Tangee's chat, the Overview summaries, web searches) and OpenAI (voice to text) have billed HPH, in USD, from their own billing: this month and last month, cost per day this month (UTC dates) and a breakdown. Whole-account figures; Anthropic's can be up to a day behind. Also ElevenLabs (Tangee's voice replies), which bills a plan with monthly credits rather than per-use dollars: the plan (tier), credits used and the plan's limit this period, when they reset, any overage and the next invoice in USD, and credits per day and per model this month (eleven_multilingual_v2 = Natural quality, eleven_flash_v2_5 = Fast).",
+    description: "What Anthropic (Claude: Tandem's chat, the Overview summaries, web searches) and OpenAI (voice to text) have billed HPH, in USD, from their own billing: this month and last month, cost per day this month (UTC dates) and a breakdown. Whole-account figures; Anthropic's can be up to a day behind. Also ElevenLabs (Tandem's voice replies), which bills a plan with monthly credits rather than per-use dollars: the plan (tier), credits used and the plan's limit this period, when they reset, any overage and the next invoice in USD, and credits per day and per model this month (eleven_multilingual_v2 = Natural quality, eleven_flash_v2_5 = Fast).",
     inputSchema: { type: "object", properties: { refresh: { type: "boolean", description: "Ask the companies again instead of using figures up to 15 minutes old." } } },
     run: async ({ refresh } = {}) => {
       const out = await apiCosts({ anthropicKey: keys.anthropic, openaiKey: keys.openai, elevenKey: keys.elevenlabs, refresh: refresh === true });

@@ -1,4 +1,4 @@
-// Tangee and shared links (OneDrive, SharePoint, Google Drive), and filing
+// Tandem and shared links (OneDrive, SharePoint, Google Drive), and filing
 // quotation PDFs on Ocular Visits entries.
 //
 // - open_link: what a pasted link holds (a folder's files, or one file, read).
@@ -13,7 +13,7 @@
 // way OneDrive's own web viewer opens a shared link. It isn't a documented API,
 // so it may need changing if Microsoft changes it.
 //
-// Filing is the only change Tangee can make to an Ocular Visits entry: he writes
+// Filing is the only change Tandem can make to an Ocular Visits entry: he writes
 // only `quotes`, `quotesUpdatedAt` and `quotesUpdatedBy` (the same fields the admin
 // page's Quotations section saves, isValidQuoteChange() in /firestore.rules), and
 // only for accounts with Edit on Ocular Visits. The Admin SDK skips the rules, so
@@ -344,7 +344,7 @@ function safeName(name) {
 }
 const attachment = (email, id) => admin.storage().bucket(BUCKET).file(`tangeeFiles/${email}/${id}`);
 
-// A source Tangee gave (a ref from a listing, a shared link, or a chat attachment's
+// A source Tandem gave (a ref from a listing, a shared link, or a chat attachment's
 // id), checked and kept so it can be fetched after the person says yes.
 function cleanSource(item) {
   if (item.attachmentId) {

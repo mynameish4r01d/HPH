@@ -101,15 +101,15 @@ try {
 
 const app = appSdk.initializeApp(firebaseConfig);
 const auth = authSdk.getAuth(app);
-// Tangee (the AI assistant) sends this token so its server knows the user is staff.
+// Tandem (the AI assistant) sends this token so its server knows the user is staff.
 window.tangeeIdToken = () => auth.currentUser ? auth.currentUser.getIdToken() : null;
-// Owners see Tangee's API costs on his Settings page (the server checks too).
+// Owners see Tandem's API costs on his Settings page (the server checks too).
 window.tangeeIsOwner = () => role === "admin";
-// Tells Tangee who is signed in, so the next person on a shared computer starts
-// with a clean chat (Tangee.setUser), whenever tangee.js has loaded.
+// Tells Tandem who is signed in, so the next person on a shared computer starts
+// with a clean chat (Tandem.setUser), whenever tangee.js has loaded.
 function tangeeUser(email) {
-    if (window.Tangee) window.Tangee.setUser(email);
-    else document.addEventListener("tangee:ready", () => window.Tangee.setUser(email), { once: true });
+    if (window.Tandem) window.Tandem.setUser(email);
+    else document.addEventListener("tangee:ready", () => window.Tandem.setUser(email), { once: true });
 }
 const db = firestore.getFirestore(app);
 
@@ -584,7 +584,7 @@ for (const group of navGroups) {
 
 // Rearranging the navigation: hovering an item shows a grip on its right, to
 // drag it by. Pages move within and between the groups; Overview, Alerts,
-// Tangee and whole groups move among themselves. The order is remembered per
+// Tandem and whole groups move among themselves. The order is remembered per
 // browser (NAV_ORDER_KEY).
 const NAV_ORDER_KEY = "hph-admin-nav-order";
 const navScroll = document.querySelector(".admin-nav-scroll");
@@ -778,10 +778,10 @@ function showSettings() {
 
 navProfile.addEventListener("click", showSettings);
 
-// ---- Settings → Tangee connector link (owners)
+// ---- Settings → Tandem connector link (owners)
 // One row: the link that reads the admin data and can also change stock
 // (data-mcp-kind="stock"). The read-only link still works but isn't shown. The
-// full link (functions/mcp.js, keys in Secret Manager) comes from Tangee's
+// full link (functions/mcp.js, keys in Secret Manager) comes from Tandem's
 // function (action "mcpLink", owners only) the first time it's shown or copied,
 // and is kept in memory only until sign-out. Hidden again each time Settings opens.
 const MCP_MASKED = "https://…/claudeMcp/••••••••••••";
@@ -836,7 +836,7 @@ function setupMcpRow(row) {
                 });
                 const out = await res.json().catch(() => ({}));
                 if (!res.ok || !out.url) throw new Error(out.error || `HTTP ${res.status}`);
-                // A Tangee function from before the second link ignores `kind` and
+                // A Tandem function from before the second link ignores `kind` and
                 // sends the read-only one: never show that as the stock link.
                 if ((out.kind || "read") !== kind) throw new Error("The connector key isn't set");
                 if (currentEmail !== signedIn) throw new Error("Signed out");
@@ -850,7 +850,7 @@ function setupMcpRow(row) {
     }
 
     function failed(err) {
-        console.error("Admin: Tangee connector link", err);
+        console.error("Admin: Tandem connector link", err);
         error.textContent = /owners/i.test(err.message) ? "Only owners can see the connector link."
             : /isn't set/i.test(err.message) ? `This link isn't set up yet (${kind === "stock" ? "MCP_STOCK_KEY" : "MCP_ACCESS_KEY"}).`
             : "Couldn't get the link just now. Try again.";
@@ -1370,12 +1370,12 @@ function buildMenu() {
     for (const tab of document.querySelectorAll(".admin-nav .admin-tab")) tab.title = tabLabel(tab.dataset.tab);
     navOverview.title = "Overview";
     navAlerts.title = "Alerts";
-    navTangee.title = "Tangee";
+    navTangee.title = "Tandem";
     plannerNav.todo.title = "To-do";
     plannerNav.calendar.title = "Calendar";
-    // Admins: Overview first, its own page (body[data-view="overview"]). Tangee and To-do are for everyone.
+    // Admins: Overview first, its own page (body[data-view="overview"]). Tandem and To-do are for everyone.
     const planner = [["todo", "To-do"], ...(can("calendar") ? [["calendar", "Calendar"]] : [])];
-    const tabs = role === "admin" ? [["overview", "Overview"], ["alerts", "Alerts"], ["tangee", "Tangee"], ...planner, ...MENU_TABS.admin] : [["tangee", "Tangee"], ...planner, ...MENU_TABS.admin.filter(([key]) => can(key))];
+    const tabs = role === "admin" ? [["overview", "Overview"], ["alerts", "Alerts"], ["tangee", "Tandem"], ...planner, ...MENU_TABS.admin] : [["tangee", "Tandem"], ...planner, ...MENU_TABS.admin.filter(([key]) => can(key))];
     // The phone menu's small heading names the workspace.
     menu.querySelector(".admin-menu-title").textContent = role === "admin" ? "Admin Overview" : "Workspace";
     menu.querySelector(".admin-menu-email").textContent = currentEmail;
@@ -2240,7 +2240,7 @@ function renderAttention() {
 
 // Close: fades and folds away (instantly with reduced motion), then stays
 // hidden until a reload or the next sign-in.
-// Tangee's summary card under it (renderBrief()) closes with it.
+// Tandem's summary card under it (renderBrief()) closes with it.
 document.querySelector(".admin-attention-close").addEventListener("click", () => {
     const boxes = [document.querySelector(".admin-attention"), briefCard].filter((box) => box && !box.hidden);
     attentionClosed = true;
@@ -3116,8 +3116,8 @@ function renderDashboard() {
     renderRatingOverview();
 }
 
-// ---- Tangee's summary (Overview) ----
-// Asks the Tangee function for its read of the whole admin page ("brief" action,
+// ---- Tandem's summary (Overview) ----
+// Asks the Tandem function for its read of the whole admin page ("brief" action,
 // kept there for 3 hours per person) once per sign-in; the card's refresh button
 // asks for a new one. The text has client names in it, so it's drawn with
 // textContent only (a line of text, then "- " bullets with **bold** words).
@@ -3139,7 +3139,7 @@ function renderBrief(refresh = false) {
     const body = briefCard.querySelector(".admin-brief-body");
     const when = briefCard.querySelector(".admin-brief-when");
     const button = briefCard.querySelector(".admin-brief-refresh");
-    if (!brief) body.replaceChildren(el("p", "admin-ov-empty admin-brief-wait", "Tangee is reading the admin page…"));
+    if (!brief) body.replaceChildren(el("p", "admin-ov-empty admin-brief-wait", "Tandem is reading the admin page…"));
     when.textContent = refresh ? "Writing a new summary…" : "";
     button.disabled = true;
     briefCard.classList.add("admin-brief-busy");
@@ -3159,10 +3159,10 @@ function renderBrief(refresh = false) {
             brief = { text: out.text, at: out.at };
             drawBrief();
         } catch (e) {
-            console.error("Tangee's summary", e);
+            console.error("Tandem's summary", e);
             if (currentEmail !== signedIn) return;
             if (brief) drawBrief();
-            else body.replaceChildren(el("p", "admin-ov-empty", "Tangee couldn't write a summary just now. Try the refresh button."));
+            else body.replaceChildren(el("p", "admin-ov-empty", "Tandem couldn't write a summary just now. Try the refresh button."));
             when.textContent = brief ? "Couldn't refresh. Showing the last summary." : "";
         } finally {
             briefLoading = null;
@@ -3172,11 +3172,11 @@ function renderBrief(refresh = false) {
     })();
 }
 
-// The live Tangee beside the summary, once tangee.js has loaded.
+// The live Tandem beside the summary, once tangee.js has loaded.
 function briefFace() {
     const spot = briefCard.querySelector(".admin-brief-face");
-    if (spot.firstChild || !window.Tangee || !window.Tangee.mascot) return;
-    spot.append(window.Tangee.mascot());
+    if (spot.firstChild || !window.Tandem || !window.Tandem.mascot) return;
+    spot.append(window.Tandem.mascot());
 }
 document.addEventListener("tangee:ready", () => { if (briefCard && !briefCard.hidden) briefFace(); });
 
@@ -3641,7 +3641,7 @@ function addAttachments(details, paths, label = "Attachments") {
 // first, with an "Approved" tag. Files go
 // to visitRequests/<id>/quote-<time>-<n>-<name>.pdf. Only `quotes`,
 // `quotesUpdatedAt` and `quotesUpdatedBy` change (isValidQuoteChange() in
-// /firestore.rules). Tangee files them too, after asking (functions/quotes.js),
+// /firestore.rules). Tandem files them too, after asking (functions/quotes.js),
 // and nothing else. Keep MAX_QUOTES in step with the rule and quotes.js.
 const MAX_QUOTES = 20;
 const MAX_QUOTE_BYTES = 10 * 1024 * 1024;
@@ -3654,7 +3654,7 @@ const sortedQuotes = (v) => {
 };
 const isPdf = (file) => fileType(file) === "application/pdf" || /\.pdf$/i.test(file.name);
 
-// `card`: Tangee's record card, which only lists them (no adding or removing).
+// `card`: Tandem's record card, which only lists them (no adding or removing).
 function quotesSection(v, details, { card = false } = {}) {
     const quotes = sortedQuotes(v);
     const editable = !card && can("visits", "edit");
@@ -3672,7 +3672,7 @@ function quotesSection(v, details, { card = false } = {}) {
         link.rel = "noopener";
         link.title = `Open ${q.name || "quotation"}`;
         const when = toDate(q.addedAt);
-        const by = [q.addedBy && `by ${q.addedBy}`, q.viaTangee && "via Tangee"].filter(Boolean).join(" ");
+        const by = [q.addedBy && `by ${q.addedBy}`, q.viaTangee && "via Tandem"].filter(Boolean).join(" ");
         const approvedWhen = toDate(q.approvedAt);
         const approvedNote = q.approved === true
             ? `Approved${approvedWhen ? ` ${formatDate(approvedWhen)}` : ""}${q.approvedBy ? ` by ${q.approvedBy}` : ""}`
@@ -3684,7 +3684,7 @@ function quotesSection(v, details, { card = false } = {}) {
         );
         links.set(q.path, link);
         item.append(link);
-        // View-only and Tangee's card: just the tag.
+        // View-only and Tandem's card: just the tag.
         if (q.approved === true && !editable) item.append(el("span", "admin-quote-tag", "Approved"));
         if (editable) {
             const approve = el("button", "admin-quote-approve");
@@ -3784,7 +3784,7 @@ function addQuotes(details, v) {
 }
 
 // Saves the new list in a transaction, so quotations added meanwhile (by
-// someone else, or Tangee) aren't lost.
+// someone else, or Tandem) aren't lost.
 async function saveQuotes(id, change) {
     const ref = firestore.doc(db, "visitRequests", id);
     const email = auth.currentUser.email;
@@ -3919,7 +3919,7 @@ function redrawVisit(v, details, note) {
     if (status) status.textContent = note;
 }
 
-// Tangee filed quotations or changed stock: the lists reload.
+// Tandem filed quotations or changed stock: the lists reload.
 document.addEventListener("tangee:changed", (e) => {
     if (Array.isArray(e.detail) && (e.detail.includes("visits") || e.detail.includes("inventory")) && auth.currentUser) loadSubmissions({ quiet: true });
 });
@@ -6577,9 +6577,9 @@ let alertBusy = false;
 
 navAlerts.addEventListener("click", showAlerts);
 
-// ------------------------------------------------------------------- Tangee
+// ------------------------------------------------------------------- Tandem
 // The AI assistant's own page. The chat is drawn by ../tangee/tangee.js
-// (window.Tangee.mount).
+// (window.Tandem.mount).
 const navTangee = document.querySelector(".admin-nav-tangee");
 const tangeePane = document.querySelector(".admin-tangee");
 
@@ -6596,10 +6596,10 @@ function showTangee() {
     markSelected();
     setChatsDrawer(false);
     const mount = () => {
-        window.Tangee.mountHistory(tangeePane.querySelector(".admin-tangee-side"));
-        window.Tangee.mount(tangeePane.querySelector(".admin-tangee-chat")).focus();
+        window.Tandem.mountHistory(tangeePane.querySelector(".admin-tangee-side"));
+        window.Tandem.mount(tangeePane.querySelector(".admin-tangee-chat")).focus();
     };
-    if (window.Tangee) mount();
+    if (window.Tandem) mount();
     else document.addEventListener("tangee:ready", mount, { once: true });
     mainArea.scrollTop = 0;
     if (!desktop.matches) window.scrollTo({ top: 0 });
@@ -6610,7 +6610,7 @@ navTangee.addEventListener("click", showTangee);
 // ---------------------------------------------------------- To-do, Calendar
 // Their own pages, drawn by ./planner.js (styles in planner.css): the To-do
 // list is personal (everyone signed in), the Calendar shared (the Calendar
-// page in Accounts). Tangee changes both too.
+// page in Accounts). Tandem changes both too.
 const plannerPanes = { todo: document.querySelector(".admin-todo"), calendar: document.querySelector(".admin-calendar") };
 const plannerNav = { todo: document.querySelector(".admin-nav-todo"), calendar: document.querySelector(".admin-nav-calendar") };
 
@@ -6674,7 +6674,7 @@ initPlanner({
 // -------------------------------------------------------- links to a record
 // …/admin/#<page>/<id> opens that record, e.g. #visits/abc123: a page in
 // LINK_PAGES, or #suppliers/<id> (a profile in Settings), or
-// #calendar/<event id>. The Tangee connector returns these (ADMIN_PAGES in
+// #calendar/<event id>. The Tandem connector returns these (ADMIN_PAGES in
 // functions/mcp.js), so keep the names in step. The link waits through
 // sign-in, opens only if the account can see that page (Firebase's rules
 // check too), and is then taken off the address, so a reload doesn't jump
@@ -6801,12 +6801,12 @@ async function openLinkedEntry(tab, id) {
     return true;
 }
 
-// ---- Tangee record cards
-// When Tangee brings up a client or another record, his reply carries a
+// ---- Tandem record cards
+// When Tandem brings up a client or another record, his reply carries a
 // ```record block ("visit abc123", one record per line) and the chat
 // (tangee.js) asks window.tangeeRecord() for a card. The card is drawn from
 // the record as the admin page has it loaded, with the same name, tags and
-// details list as the entry on its page, so nothing Tangee retyped can be
+// details list as the entry on its page, so nothing Tandem retyped can be
 // wrong. Only pages this account can open are drawn (null otherwise, and the
 // chat shows a short note). "Open in …" goes to the entry on its page.
 const TANGEE_RECORD_TABS = {
@@ -6854,7 +6854,7 @@ window.tangeeRecord = (type, id) => {
     card.append(head);
     const list = details.querySelector("dl.admin-details");
     if (list) card.append(list);
-    // A visit's quotation PDFs, to open (filed on its page or by Tangee).
+    // A visit's quotation PDFs, to open (filed on its page or by Tandem).
     const quotes = tab === "visits" ? quotesSection(entry, details, { card: true }) : null;
     if (quotes) card.append(quotes);
     const open = el("button", "admin-tg-card-open", `Open in ${TABS[tab].label}`);
@@ -6873,9 +6873,9 @@ function tangeeRecordsLoaded() {
 }
 window.tangeeRecordsReady = () => tangeeRecordsReady;
 
-// ---- Tangee chats drawer (phones)
+// ---- Tandem chats drawer (phones)
 // The saved chats slide in from the left as a full-height drawer, 75% of the
-// screen wide, over a dimmed backdrop (styles.css, "Tangee"). It opens with
+// screen wide, over a dimmed backdrop (styles.css, "Tandem"). It opens with
 // the "Chats" button or a swipe to the right anywhere on the chat, and
 // closes with a swipe to the left, a tap on the backdrop, Escape, or by
 // picking a chat (which then opens). While a swipe is under way the drawer
@@ -9453,7 +9453,7 @@ async function loadItemHistory(item, list) {
             const line = el("div", "admin-inv-log-line");
             line.append(el("strong", "", info.label), el("span", "", log.job ? ` for ${log.job}` : ""));
             main.append(line);
-            main.append(el("div", "admin-inv-log-meta", [formatDate(toDate(log.at)), log.by, log.viaTangee ? "via Tangee" : ""].filter(Boolean).join(" · ")));
+            main.append(el("div", "admin-inv-log-meta", [formatDate(toDate(log.at)), log.by, log.viaTangee ? "via Tandem" : ""].filter(Boolean).join(" · ")));
             if (log.note) main.append(el("div", "admin-inv-log-note", log.note));
             const change = el("div", "admin-inv-log-change");
             change.append(

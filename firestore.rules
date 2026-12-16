@@ -238,7 +238,7 @@ service cloud.firestore {
 
     // To-do list (HPH RENEWABLE/admin/, To-do page): personal. Each signed-in
     // staff member reads and changes only their own list, todos/{their email,
-    // lower-case}/items/{id}; nobody else sees it. Tangee (functions/planner.js)
+    // lower-case}/items/{id}; nobody else sees it. Tandem (functions/planner.js)
     // writes the same fields through the Admin SDK, marked viaTangee.
     match /todos/{email}/items/{itemId} {
       allow read, delete: if isOwnTodos(email);
@@ -266,7 +266,7 @@ service cloud.firestore {
 
     // Calendar (HPH RENEWABLE/admin/, Calendar page): one calendar shared by
     // the team. Calendar users read it; Edit adds events and changes any event,
-    // and deletes the ones they added; Edit + delete deletes any. Tangee adds
+    // and deletes the ones they added; Edit + delete deletes any. Tandem adds
     // and changes events for people with Edit (viaTangee).
     match /calendarEvents/{eventId} {
       allow read: if can('calendar', 1);
@@ -748,7 +748,7 @@ service cloud.firestore {
         && data.editedBy == request.auth.token.email;
     }
 
-    // The Quotations section of an Ocular Visits entry (admin page, and Tangee
+    // The Quotations section of an Ocular Visits entry (admin page, and Tandem
     // through functions/quotes.js, which checks the same with the Admin SDK):
     // quotation PDFs added or removed. Only `quotes` (a list of { path, name,
     // addedAt, addedBy, viaTangee? }, at most 20; MAX_QUOTES in admin.js and

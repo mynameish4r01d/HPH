@@ -29,7 +29,7 @@ a:link{
        cards, panels, menus, row highlights and tags all match; the two names
        are kept so a future change can split them again. md is unused. pill
        is only for thin progress/data bars and on/off switches; circles stay
-       50%. Planner, the Mac-style menus and Tangee follow these tokens. */
+       50%. Planner, the Mac-style menus and Tandem follow these tokens. */
     --admin-radius-xs: 4px;
     --admin-radius-sm: 4px;
     --admin-radius-md: 12px;
@@ -1393,7 +1393,7 @@ a.admin-button{
 
     /* Approved quotation (approveQuote() in admin.js): listed first, its
        button solid black (white in dark mode); the others are quiet
-       outlined "Approve" buttons. View-only and Tangee's card get a tag. */
+       outlined "Approve" buttons. View-only and Tandem's card get a tag. */
     .admin-quote-approve{
         flex-shrink: 0;
         display: inline-flex;
@@ -1456,7 +1456,7 @@ a.admin-button{
     }
 }
 
-/* Tangee's record card lists a visit's quotations under its details. */
+/* Tandem's record card lists a visit's quotations under its details. */
 .admin-tg-card .admin-quotes{
     margin: 12px 0 4px;
 }
@@ -4831,7 +4831,7 @@ button.admin-inv-stat{
         font-weight: 600;
     }
 
-    /* No line beside pages without a list column (Tangee has its chats there). */
+    /* No line beside pages without a list column (Tandem has its chats there). */
     body:is([data-view="overview"], [data-view="settings"], [data-view="alerts"]) .admin-nav{
         border-right-color: transparent;
     }
@@ -5276,7 +5276,7 @@ button.admin-inv-stat{
     transition: transform 0.15s ease, color 0.15s ease;
 }
 
-/* Settings → Tangee connector: the link (hidden until Show) with Show / Copy. */
+/* Settings → Tandem connector: the link (hidden until Show) with Show / Copy. */
 .admin-mcp{
     align-items: flex-start;
 
@@ -8651,9 +8651,9 @@ button.admin-inv-stat{
 }
 
 
-/* ===== Tangee =====
+/* ===== Tandem =====
    The AI assistant's own page (showTangee() in admin.js): saved chats on the
-   left (.admin-tangee-side, drawn by Tangee.mountHistory), the chat on the
+   left (.admin-tangee-side, drawn by Tandem.mountHistory), the chat on the
    right (styled by ../tangee/tangee.css). Fills the height of the pane. */
 .admin-tangee{
     font-family: inter;
@@ -8711,7 +8711,7 @@ button.admin-inv-stat{
    itself never scrolls (the conversation scrolls inside .tg-body), and the
    page's usual 120px bottom padding is dropped here. The saved chats are a
    drawer from the left, 75% of the screen wide and full height (over the top
-   bar), on a dimmed backdrop; "Tangee chats drawer" in admin.js opens it
+   bar), on a dimmed backdrop; "Tandem chats drawer" in admin.js opens it
    (Chats button or a swipe right) and closes it. --drawer-x / --drawer-p
    follow the finger during a swipe. */
 .admin-tangee-scrim{
@@ -8823,8 +8823,8 @@ button.admin-inv-stat{
     }
 }
 
-/* The nav's Tangee icon: just the mascot, in the menu's text colour (black in
-   light mode, white in dark mode). the Tangee icon (tangee/element2.png) is used as a mask, so the
+/* The nav's Tandem icon: just the mascot, in the menu's text colour (black in
+   light mode, white in dark mode). the Tandem icon (tangee/element2.png) is used as a mask, so the
    colour comes from currentColor; its eyes are see-through. */
 .admin-nav-tangee-icon{
     display: inline-block;
@@ -8841,9 +8841,9 @@ button.admin-inv-stat{
 /* Site-wide: no bold anywhere, semi-bold (600) at most. Headings, <strong>,
    <b> and table headers are bold by default in browsers; this makes them
    semi-bold without overriding any weight a rule sets (zero specificity). */
-/* ===== Tangee's summary (Overview card, renderBrief() in admin.js) =====
+/* ===== Tandem's summary (Overview card, renderBrief() in admin.js) =====
    Like the other overview panels: white, hairline, near-square corners, 17px title,
-   grey notes; a live Tangee on the left and the summary as hairline-divided rows. */
+   grey notes; a live Tandem on the left and the summary as hairline-divided rows. */
 .admin-overview .admin-brief{
     display: grid;
     grid-template-columns: 64px minmax(0, 1fr);
@@ -8901,7 +8901,7 @@ button.admin-inv-stat{
     .material-symbols-rounded{ font-size: 20px; }
 }
 
-/* the refresh arrow turns while Tangee writes */
+/* the refresh arrow turns while Tandem writes */
 .admin-brief-busy .admin-brief-refresh .material-symbols-rounded{
     animation: admin-brief-spin 1s linear infinite;
 }
@@ -8985,7 +8985,7 @@ button.admin-inv-stat{
     .admin-brief-wait{ animation: none; }
 }
 
-/* Phones: Tangee sits beside the title instead of in his own column. */
+/* Phones: Tandem sits beside the title instead of in his own column. */
 @media (max-width: 750px){
     .admin-overview .admin-brief{
         grid-template-columns: 40px minmax(0, 1fr);
@@ -8995,8 +8995,8 @@ button.admin-inv-stat{
     .admin-brief-face, .admin-brief-face .tg-mascot{ width: 40px; height: 40px; }
 }
 
-/* ===== Tangee record cards =====
-   A record Tangee brings up in the chat (window.tangeeRecord() in admin.js):
+/* ===== Tandem record cards =====
+   A record Tandem brings up in the chat (window.tangeeRecord() in admin.js):
    the entry's name, tags and summary line, then its details list as on its
    page, and "Open in …". Flat like the overview panels: a hairline outline,
    the small corners, no shadow. */

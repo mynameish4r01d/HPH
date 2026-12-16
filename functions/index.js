@@ -141,12 +141,12 @@ ${message ? `<tr><td style="padding-top:28px;"><div style="border:1px solid #E5E
     }
 );
 
-// Tangee connector (remote MCP server) over the admin data: one key reads, the other can
+// Tandem connector (remote MCP server) over the admin data: one key reads, the other can
 // also change inventory stock; see mcp.js.
 exports.claudeMcp = require("./mcp").claudeMcp;
 
 // OpenSolar stage changes -> Ocular Visits stages, every 10 minutes; see opensolar.js.
 exports.syncOpenSolar = require("./opensolar").syncOpenSolar;
 
-// Tangee — AI chat assistant on the HPH Renewable site
+// Tandem — AI chat assistant on the HPH Renewable site
 exports.tangee = require("./tangee").tangee;

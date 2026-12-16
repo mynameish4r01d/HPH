@@ -1,9 +1,9 @@
-/* ===== Tangee server function (Firebase Cloud Functions, 2nd gen) =====
+/* ===== Tandem server function (Firebase Cloud Functions, 2nd gen) =====
    Staff assistant on the admin page. Keeps the Claude API key secret.
    The admin page POSTs {messages} with the signed-in user's Firebase ID token; only staff
    (owners, staffRoles/{email}, or the legacy team accounts) get a reply.
 
-   Tangee looks things up in the admin data with the Claude connector's read-only
+   Tandem looks things up in the admin data with the Claude connector's read-only
    tools (buildServer() in mcp.js). It can't change that data, and each person only
    gets answers from the pages their account can open (TOOL_PAGES below). He can also
    search the web and read pages (WEB_TOOLS). He does manage each person's own to-do
@@ -14,7 +14,7 @@
    Exported from functions/index.js as "tangee".
    Set the keys once:  firebase functions:secrets:set ANTHROPIC_API_KEY
                        firebase functions:secrets:set OPENAI_API_KEY   (voice to text)
-                      firebase functions:secrets:set ELEVENLABS_API_KEY   (Tangee's voice)
+                      firebase functions:secrets:set ELEVENLABS_API_KEY   (Tandem's voice)
                        firebase functions:secrets:set TODOIST_TOKEN    (Todoist, see todoist.js)
                        firebase functions:secrets:set ANTHROPIC_ADMIN_KEY / OPENAI_ADMIN_KEY  (API costs, see usage.js)
    Deploy:             firebase deploy --only functions:tangee
@@ -36,7 +36,7 @@ const stock = require("./stock");
 const { apiCosts, costsTools } = require("./usage");
 const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY");
 const OPENAI_API_KEY = defineSecret("OPENAI_API_KEY");   // voice to text only
-const ELEVENLABS_API_KEY = defineSecret("ELEVENLABS_API_KEY");   // Tangee's voice (text to speech)
+const ELEVENLABS_API_KEY = defineSecret("ELEVENLABS_API_KEY");   // Tandem's voice (text to speech)
 const TODOIST_TOKEN = defineSecret("TODOIST_TOKEN");     // one person's Todoist (todoist.js)
 const ANTHROPIC_ADMIN_KEY = defineSecret("ANTHROPIC_ADMIN_KEY");   // API costs for owners (usage.js)
 const OPENAI_ADMIN_KEY = defineSecret("OPENAI_ADMIN_KEY");         // API costs for owners (usage.js)
@@ -68,7 +68,7 @@ async function staffMember(req) {
     if (OWNER_EMAILS.includes(email)) return { email, owner: true, pages: Object.keys(PAGES), levels: {} };
     const snap = await admin.firestore().doc(`staffRoles/${email}`).get();
     const pages = snap.exists ? pagesFrom(snap.get("access") || {}) : LEGACY_PAGES[email] || [];
-    // Levels for the pages Tangee can change (the calendar, Ocular Visits' quotations and the inventory's counts);
+    // Levels for the pages Tandem can change (the calendar, Ocular Visits' quotations and the inventory's counts);
     // legacy accounts have Edit.
     const access = snap.exists ? snap.get("access") || {} : {};
     const levels = snap.exists
@@ -85,7 +85,7 @@ function pagesFrom(access) {
   return Object.keys(PAGES).filter((key) => on(key) || (key === "checklists" && (on("inspection") || on("installation"))));
 }
 
-// Only these sites may call Tangee. Add your live domain(s) here.
+// Only these sites may call Tandem. Add your live domain(s) here.
 const ALLOWED_ORIGINS = [
   "https://hphtechsolutions.com",
   "https://www.hphtechsolutions.com",
@@ -93,8 +93,8 @@ const ALLOWED_ORIGINS = [
   /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,
 ];
 
-// ---- What Tangee knows. Edit freely — this is Tangee's "training". ----
-const SYSTEM_PROMPT = `You are Tangee, the AI assistant inside the HPH Renewable staff admin page. You help HPH staff (sales, admin, installers) — not customers.
+// ---- What Tandem knows. Edit freely — this is Tandem's "training". ----
+const SYSTEM_PROMPT = `You are Tandem, the AI assistant inside the HPH Renewable staff admin page. You help HPH staff (sales, admin, installers) — not customers.
 
 ABOUT HPH
 - HPH Technical Solutions Inc. (HPH Renewable), Philippine company incorporated 2013: solar products and installation for homes and businesses.
@@ -257,7 +257,7 @@ function cleanMessages(raw) {
     });
 }
 
-// ---- Questions Tangee asks in a pop-up ----
+// ---- Questions Tandem asks in a pop-up ----
 // Using ask_user ends his turn: the questions go back with the reply (ask) and
 // tangee.js shows them. The answer comes back as the person's next message.
 const ASK_TOOL = betaTool({
@@ -443,15 +443,15 @@ async function withFiles(conversation, email) {
   return out;
 }
 
-// The plain title: the start of the first message. Used when Tangee can't name a chat.
+// The plain title: the start of the first message. Used when Tandem can't name a chat.
 function titleFrom(messages) {
   const user = messages.find((m) => m.role === "user") || {};
   const first = user.content || (user.files && user.files[0].name) || "New chat";
   const t = first.replace(/\s+/g, " ").trim();
   return t.length > 60 ? t.slice(0, 57).trimEnd() + "…" : t;
 }
-// Tangee's own title for a new chat, written while the reply is (so it adds no wait).
-const TITLE_PROMPT = `You are Tangee, the witty AI assistant of HPH Renewable, a solar company. Name a chat from the first message a staff member sent you.
+// Tandem's own title for a new chat, written while the reply is (so it adds no wait).
+const TITLE_PROMPT = `You are Tandem, the witty AI assistant of HPH Renewable, a solar company. Name a chat from the first message a staff member sent you.
 - Be creative and playful: a fresh angle, light wordplay or a vivid image, not a plain summary.
 - It must still say what the chat is about, so it can be found in a list later. Keep a client's or product's name if there is one.
 - Kind and workplace-friendly. Never joke about a client or a complaint.
@@ -557,7 +557,7 @@ async function saveFolder(email, id, body) {
   if (old) await deleteFiles(email, (old.get("files") || []).filter((f) => !files.some((g) => g.id === f.id)));
   return { id: ref.id, ...data };
 }
-// What Tangee gets for a chat in a folder: its notes, its files and a way to read its other chats.
+// What Tandem gets for a chat in a folder: its notes, its files and a way to read its other chats.
 async function folderKnowledge(email, id, chatId) {
   const doc = id ? await folders(email).doc(id).get() : null;
   if (!doc || !doc.exists) return null;
@@ -582,7 +582,7 @@ async function folderKnowledge(email, id, chatId) {
       inputSchema: { type: "object", properties: { id: { type: "string", description: "The chat's id from the folder's list." } }, required: ["id"] },
       run: ({ id: wanted }) => {
         const d = others.find((o) => o.id === wanted);
-        return d ? (d.get("messages") || []).map((m) => `${m.role === "user" ? "Staff" : "Tangee"}: ${m.content}`).join("\n\n").slice(-12000) : "That chat isn't in this folder.";
+        return d ? (d.get("messages") || []).map((m) => `${m.role === "user" ? "Staff" : "Tandem"}: ${m.content}`).join("\n\n").slice(-12000) : "That chat isn't in this folder.";
       },
     })],
   };
@@ -594,7 +594,7 @@ const millis = (ts) => (ts && ts.toMillis ? ts.toMillis() : null);
 // OpenAI shuts gpt-4o-transcribe down on February 26, 2027; "gpt-transcribe" replaces it.
 const VOICE_MODEL = "gpt-4o-transcribe";
 const MAX_AUDIO = 7 * 1024 * 1024;          // a little over 3 minutes of 16 kHz WAV
-const VOICE_PROMPT = "A staff member of HPH Renewable, a solar company in the Philippines, dictating a message in English, Tagalog or a mix of both. Names that may come up: HPH, Tangee, TSUN, MX2250, MSU4000 Elite, B4000 Elite, Power Pack, SigenStor Neo, OpenSolar, Meralco, ocular visit, micro inverter, kWp, kWh, MC4.";
+const VOICE_PROMPT = "A staff member of HPH Renewable, a solar company in the Philippines, dictating a message in English, Tagalog or a mix of both. Names that may come up: HPH, Tandem, TSUN, MX2250, MSU4000 Elite, B4000 Elite, Power Pack, SigenStor Neo, OpenSolar, Meralco, ocular visit, micro inverter, kWp, kWh, MC4.";
 async function transcribe(body) {
   const data = Buffer.from(typeof body.data === "string" ? body.data : "", "base64");
   if (data.length < 100 || data.length > MAX_AUDIO || data.toString("latin1", 0, 4) !== "RIFF") {
@@ -621,15 +621,15 @@ async function transcribe(body) {
 }
 
 // ---- Text to speech (ElevenLabs) ----
-// Tangee's replies read aloud: after a message spoken with the mic, or the Listen button.
+// Tandem's replies read aloud: after a message spoken with the mic, or the Listen button.
 // The text is tidied for speaking (drafts, links and Markdown left out) and nothing is saved.
 // SPEECH_VOICE is the voice ID from ElevenLabs (Voices → a voice → ⋯ → Copy voice ID).
-// Defaults until a person saves their own voice in Tangee's Settings (tangeeVoices/{email}, below).
+// Defaults until a person saves their own voice in Tandem's Settings (tangeeVoices/{email}, below).
 const SPEECH_VOICE = "JBFqnCBsd6RMkjVDRZzb";   // "George", a stock voice
 // How he delivers it (ElevenLabs' voice settings). Lower stability = more expressive and
 // varied, higher = steadier but flatter. Style adds the voice's own character (slower to make).
 const SPEECH_SETTINGS = { stability: 0.4, similarity_boost: 0.8, style: 0.2, use_speaker_boost: true, speed: 1.0 };
-// Added to Tangee's instructions when a message was spoken and the reply will be read aloud.
+// Added to Tandem's instructions when a message was spoken and the reply will be read aloud.
 const SPOKEN_NOTE = "VOICE: The person spoke this message with the mic, and your reply will be read aloud to them. Answer like you're talking: a few short, natural sentences, warm and conversational, with contractions. No headings, bullet points, tables or emoji, and don't read out links or long lists of numbers (say the key figure and that the details are on screen). If they ask for an email or message draft, still write it in a draft block as usual, with one spoken line before it.";
 const MAX_SPEECH = 2500;                        // characters per reply (ElevenLabs bills per character)
 function forSpeech(text) {
@@ -658,7 +658,7 @@ function forSpeech(text) {
   }
   return s;
 }
-// ---- Tangee's voice settings (Settings → Voice, each person their own) ----
+// ---- Tandem's voice settings (Settings → Voice, each person their own) ----
 // Saved per account in tangeeVoices/{email}, which only this function reads or writes (no
 // rule in firestore.rules, like tangeeChats; keep it that way). The constants above are the
 // defaults for anyone who hasn't saved one. The ElevenLabs account (and its voice slots) is shared.
@@ -772,7 +772,7 @@ async function addLibraryVoice(owner, voiceId, name) {
   const r = await fetch(`https://api.elevenlabs.io/v1/voices/add/${owner}/${voiceId}`, {
     method: "POST",
     headers: { "xi-api-key": ELEVENLABS_API_KEY.value().trim(), "Content-Type": "application/json" },
-    body: JSON.stringify({ new_name: String(name || "Tangee voice").slice(0, 80) }),
+    body: JSON.stringify({ new_name: String(name || "Tandem voice").slice(0, 80) }),
     signal: AbortSignal.timeout(20000),
   });
   if (!r.ok) {
@@ -1192,7 +1192,7 @@ async function askClaude(conversation, person, folder, note, state) {
       }
       return final;
     };
-    // If web access is off for the Claude account, Tangee still answers without it, and
+    // If web access is off for the Claude account, Tandem still answers without it, and
     // if per-message effort is refused, the effort is set for the whole request instead.
     const attempt = (model) => run(model, model === MODELS.sonnet ? WEB_TOOLS : HAIKU_WEB_TOOLS).catch((e) => {
       if (!(e instanceof Anthropic.APIError) || e.status !== 400) throw e;
@@ -1242,7 +1242,7 @@ async function askClaude(conversation, person, folder, note, state) {
 }
 
 // ---- Overview summary ("brief") ----
-// A short read of the whole admin page for the Overview's Tangee card. He uses the same
+// A short read of the whole admin page for the Overview's Tandem card. He uses the same
 // read-only lookups as in chat (only the pages this person can open), no web and no
 // changes. Kept per person in tangeeBriefs/{email} (function only, no rule, like
 // tangeeChats) for BRIEF_HOURS, so opening the Overview doesn't ask Claude every time.
@@ -1307,7 +1307,7 @@ async function makeBrief(person, refresh) {
 
 // POST { action, ... } with the staff member's Firebase ID token:
 //   "chat" (default)  { chatId?, messages }  -> { reply, ask?, chatId, title, changed }  (saves the chat;
-//                                               changed: "todo" / "calendar" when Tangee changed them)
+//                                               changed: "todo" / "calendar" when Tandem changed them)
 //                     with { stream: true }: newline-separated JSON, { step: "Looking up …" } lines,
 //                     then { result: {…above} } or { error, status }; closing the request stops him
 //   "list"                                   -> { chats: [{ id, title, updatedAt, folderId, pinned }], folders }

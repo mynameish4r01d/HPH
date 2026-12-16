@@ -1,20 +1,20 @@
-/* ===== Tangee chat — HPH Renewable =====
+/* ===== Tandem chat — HPH Renewable =====
    Set window.TANGEE_CONFIG before loading (all optional):
      endpoint, avatar (png), avatarStyle ("drawn", the default: drawn in code, eyes follow the
      pointer; "video": the rendered clip), avatarVideo (webm), avatarVideoSafari (HEVC .mov), name, status, title, greeting, footer, fallback,
      chips: strings or { label, hint, prompt, icon } (icon: mail, clock, chat, bulb or spark),
      getToken: returns a sign-in token (or a promise of one).
-   window.Tangee.mount(element) puts the chat inside a page. Tangee.reset() starts a new chat.
-   Chats are saved by the server per signed-in user; Tangee.mountHistory(element) shows
+   window.Tandem.mount(element) puts the chat inside a page. Tandem.reset() starts a new chat.
+   Chats are saved by the server per signed-in user; Tandem.mountHistory(element) shows
    the list of past chats to reopen or delete. */
 (function () {
   var cfg = Object.assign({
-    endpoint: "", avatar: "", avatarVideo: "", avatarVideoSafari: "", name: "Tangee",
+    endpoint: "", avatar: "", avatarVideo: "", avatarVideoSafari: "", name: "Tandem",
     status: "Online",
-    title: "Hi, I'm Tangee",
+    title: "Hi, I'm Tandem",
     greeting: "How can I help today?",
     chips: [],
-    footer: "Tangee is an AI and can make mistakes.",
+    footer: "Tandem is an AI and can make mistakes.",
     fallback: "I couldn't connect just now."
   }, window.TANGEE_CONFIG || {});
   var chips = cfg.chips.map(function (c) { return typeof c === "string" ? { label: c, prompt: c } : Object.assign({ prompt: c.label }, c); });
@@ -72,10 +72,10 @@
     gear: icon("settings")
   };
 
-  // ---- Tangee's colour ----
+  // ---- Tandem's colour ----
   // Every colour Harold rendered him in (~/Documents/Untangle/colors/). The choice is kept
   // per browser (localStorage) and set as --tg-skin / --tg-eye on the page, which every drawn
-  // Tangee uses. White Tangee has dark eyes, like his render.
+  // Tandem uses. White Tandem has dark eyes, like his render.
   var COLORS = [
     { id: "blue", name: "Blue", skin: "#0071FC", eye: "#fff" },
     { id: "orange", name: "Orange", skin: "#FF9900", eye: "#fff" },
@@ -96,7 +96,7 @@
   applyColor(currentColor());
 
   // Replying to an earlier message: the quote travels at the start of the message's
-  // own text, so it's saved with the chat and Tangee knows which message is meant
+  // own text, so it's saved with the chat and Tandem knows which message is meant
   // (the server only sends the latest messages to the AI).
   var QUOTE_HEAD = "[Replying to your earlier message]", QUOTE_MAX = 1500;
   function quoteLines(content) { return content.slice(0, QUOTE_MAX).split("\n").map(function (l) { return "> " + l; }).join("\n"); }
@@ -106,7 +106,7 @@
     var m = content.slice(QUOTE_HEAD.length + 1).match(/^((?:>[^\n]*\n)+)\n([\s\S]*)$/);
     return m ? { lines: m[1].slice(0, -1), text: m[2] } : null;
   }
-  // Answers to Tangee's questions are sent as "question, new line, answer". Given the
+  // Answers to Tandem's questions are sent as "question, new line, answer". Given the
   // questions, returns the answers, or null when the message is something else.
   function splitAnswers(content, questions) {
     var out = [], at = 0;
@@ -205,8 +205,8 @@
     return m;
   }
 
-  // ---- drawn Tangee: the 3D model, turning to follow the pointer ----
-  // Tangee is the rounded cone from Harold's Blender file (~/Documents/Untangle/untangle_mascot_idle.blend),
+  // ---- drawn Tandem: the 3D model, turning to follow the pointer ----
+  // Tandem is the rounded cone from Harold's Blender file (~/Documents/Untangle/untangle_mascot_idle.blend),
   // in Blender units at frame 1: PROFILE is the body's side (radius, height pairs) spun around its upright
   // axis, EYE_OPEN / EYE_CLOSED / EYE_HAPPY are the eyes' outlines (the Basis, Closed and Happy shape keys)
   // and EYE_AT places each eye on the body (a 3 × 4 matrix, rows). Each frame the model is tipped (pitch:
@@ -232,7 +232,7 @@
   function nums(s) { return s.split(",").map(Number); }
   var eyeShapes = [nums(EYE_OPEN), nums(EYE_CLOSED), nums(EYE_HAPPY)];
 
-  // The body's points: every PROFILE row around n angles (fewer for the small Tangees).
+  // The body's points: every PROFILE row around n angles (fewer for the small Tandems).
   function ring(n) {
     if (rings[n]) return rings[n];
     var p = [];
@@ -383,7 +383,7 @@
   }
   ["input", "keyup", "focusin"].forEach(function (t) { document.addEventListener(t, followCaret, true); });
 
-  // Tapping Tangee makes him wiggle.
+  // Tapping Tandem makes him wiggle.
   function wiggle(e) {
     var spot = e.target.closest(".tg-top-face, .tg-mascot"); if (!spot) return;
     var m = spot.querySelector(".tg-mascot") || spot;
@@ -397,7 +397,7 @@
     m._tap = m.animate(t.frames, { duration: t.ms, easing: t.easing || "ease-in-out" });
   }
   // What he does when tapped: a different one each time, never the same twice in a row.
-  // Moves are in % of his own size, so the small and big Tangees move alike.
+  // Moves are in % of his own size, so the small and big Tandems move alike.
   function tf(x, y, sx, sy, r) { return { transform: "translate(" + x + "%," + y + "%) scale(" + sx + "," + sy + ") rotate(" + r + "deg)" }; }
   var TAPS = [
     { name: "wiggle", ms: 650, frames: [0, -14, 12, -9, 7, -4, 0].map(function (d) { return tf(0, 0, 1, 1, d); }) },
@@ -426,7 +426,7 @@
   // The admin page's lists have loaded: redraw any record card that was waiting for them.
   document.addEventListener("tangee:records", function () { if (document.querySelector(".tg-record-wait")) renderAll(); });
 
-  // A chat question, streamed: the server sends { step } lines while Tangee works, then
+  // A chat question, streamed: the server sends { step } lines while Tandem works, then
   // { result } or { error, status }. onStep gets each step's words; `signal` stops it.
   // An older server that answers with plain JSON still works.
   function apiStream(payload, onStep, signal) {
@@ -462,7 +462,7 @@
       });
   }
 
-  // Calls the Tangee server with the signed-in user's token.
+  // Calls the Tandem server with the signed-in user's token.
   function api(payload) {
     if (!cfg.endpoint) return Promise.reject(new Error("no endpoint"));
     return Promise.resolve(cfg.getToken ? cfg.getToken() : null)
@@ -513,7 +513,7 @@
     return fileUrls[f.id];
   }
   function isImage(f) { return f.type.indexOf("image/") === 0; }
-  // The type to send, or "" for files Tangee can't read.
+  // The type to send, or "" for files Tandem can't read.
   function fileType(file) {
     var ext = (file.name.match(/\.([^.]+)$/) || [])[1]; ext = (ext || "").toLowerCase();
     if (file.type.indexOf("image/") === 0 || /^(heic|heif)$/.test(ext)) return "image";
@@ -558,7 +558,7 @@
     return b;
   }
 
-  // ---- Tangee's voice (ElevenLabs, the "speak" action in functions/tangee.js) ----
+  // ---- Tandem's voice (ElevenLabs, the "speak" action in functions/tangee.js) ----
   // A reply to a message spoken with the mic is read aloud (if Voice replies is on in
   // Settings), and every reply has Listen. One shared <audio> is unlocked during a tap
   // (unlockVoice), because Safari and iPhones only play sound started by one.
@@ -577,7 +577,7 @@
     [player, samplePlayer].forEach(function (a) { a.src = SILENCE; var p = a.play(); if (p) p.catch(function () {}); });
   }
 
-  // ---- Tangee bounces with his voice ----
+  // ---- Tandem bounces with his voice ----
   // The reply's audio goes through a loudness meter (Web Audio), and each frame while he talks
   // his picture at the top of the chat rises and squashes a little with how loud he is
   // (--tg-talk, 0 to 1, on the panel; the movement itself is in tangee.css). Loud syllables
@@ -666,7 +666,7 @@
     spokenUrls = {};
   }
   function markSpeaking() {
-    // While a reply is being spoken, Tangee's picture drops down at the top of the chat and
+    // While a reply is being spoken, Tandem's picture drops down at the top of the chat and
     // bobs as he talks (.tg-speaking in tangee.css). Not for Settings' samples and try-outs.
     var talking = !!speaking && speaking.playing && !/^voice-/.test(speaking.content);
     // Only in a chat long enough to scroll; in a short one it would cover the first messages.
@@ -724,7 +724,7 @@
     text = (text || "").trim(); files = files || []; if ((!text && !files.length) || busy) return;
     stopSpeaking();
     busy = true; failed = null;
-    var from = views.map(function (v) { return v.welcomeRect(); });   // big Tangee, if showing
+    var from = views.map(function (v) { return v.welcomeRect(); });   // big Tandem, if showing
     history.push(files.length ? { role: "user", content: text, files: files } : { role: "user", content: text }); save(); renderAll();
     views.forEach(function (v, i) { if (from[i]) v.fly(from[i]); });
 
@@ -961,7 +961,7 @@
 
     var body = el("div", "tg-body"), thread = el("div", "tg-thread");
     thread.setAttribute("aria-live", "polite");
-    // Tangee's picture and name, pinned over the top of the chat once it's scrolled.
+    // Tandem's picture and name, pinned over the top of the chat once it's scrolled.
     var top = el("div", "tg-top"), topIn = el("div", "tg-top-in"), face = el("span", "tg-top-face");
     top.setAttribute("aria-hidden", "true");
     face.appendChild(mascot(true)); topIn.appendChild(face); topIn.appendChild(el("span", "tg-top-name", esc(cfg.name)));
@@ -1080,7 +1080,7 @@
       trayNote.textContent = "";
       Array.prototype.forEach.call(list, function (file) {
         var type = fileType(file);
-        if (!type) { trayNote.textContent = "Tangee can read photos, PDFs, text and CSV files. Save Word or Excel files as PDF or CSV first."; return; }
+        if (!type) { trayNote.textContent = "Tandem can read photos, PDFs, text and CSV files. Save Word or Excel files as PDF or CSV first."; return; }
         var w = { name: file.name || "Photo", type: type === "image" ? "image/jpeg" : type };
         waiting.push(w);
         (type === "image" ? shrink(file) : Promise.resolve(file)).then(function (blob) {
@@ -1118,7 +1118,7 @@
       if (c.hint) b.title = c.hint;
       b.onclick = function () { ask(c.prompt); }; suggest.appendChild(b);
     });
-    // "Replying to Tangee", above the message box after pressing Reply.
+    // "Replying to Tandem", above the message box after pressing Reply.
     var quoting = null;
     var quoteBar = el("div", "tg-quoting"); quoteBar.hidden = true;
     var quoteText = el("div", "tg-quoting-text");
@@ -1129,7 +1129,7 @@
       quoting = content; quoteBar.hidden = !content;
       quoteText.innerHTML = content ? "<strong>Replying to " + esc(cfg.name) + "</strong><span>" + esc(excerpt(content)) + "</span>" : "";
     }
-    // Tangee's questions (the latest message's ask), one at a time in a pop-up above the
+    // Tandem's questions (the latest message's ask), one at a time in a pop-up above the
     // message box. Tapping a choice answers; so does typing in "Other" or the message box.
     var askBox = el("div", "tg-ask"), quiz = null; askBox.hidden = true;
     askBox.setAttribute("role", "group"); askBox.setAttribute("aria-label", cfg.name + " has a question");
@@ -1320,8 +1320,8 @@
       sync();
       requestAnimationFrame(function () { body.scrollTop = history.length || busy ? body.scrollHeight : 0; syncTop(); });
     }
-    // Starting a chat: the big Tangee on the welcome screen glides and shrinks into
-    // the small Tangee beside the reply.
+    // Starting a chat: the big Tandem on the welcome screen glides and shrinks into
+    // the small Tandem beside the reply.
     function welcomeRect() {
       var m = thread.querySelector(".tg-welcome .tg-mascot");
       if (!m || !panel.offsetParent) return null;
@@ -1382,7 +1382,7 @@
     var head = el("div", "tg-history-head");
     var list = el("div", "tg-history-list");
     var note = el("div", "tg-history-note");
-    // Settings: a gear at the bottom right of the list opens Tangee's colour page.
+    // Settings: a gear at the bottom right of the list opens Tandem's colour page.
     var gear = el("button", "tg-history-gear", ICON.gear); gear.type = "button"; gear.title = "Settings"; gear.setAttribute("aria-label", "Settings"); gear.onclick = openLook;
     // Search (on the Chats list): titles match at once, then the server looks inside the messages.
     var searchBox = el("div", "tg-history-search"), searchInput = el("input"), searchClear = el("button", "tg-history-search-x", ICON.close);
@@ -1590,8 +1590,8 @@
     return view;
   }
 
-  // ---- settings page: Tangee's colour ----
-  // Opens over each embedded chat (the Tangee page's chat column): a big Tangee in the chosen
+  // ---- settings page: Tandem's colour ----
+  // Opens over each embedded chat (the Tandem page's chat column): a big Tandem in the chosen
   // colour and a box per colour to pick from. Back, New Chat or opening a chat closes it.
   var embeds = [];
   function closeLook() {
@@ -1638,14 +1638,14 @@
   // Settings → Voice. "Speak replies" is per browser (Listen still works when it's off).
   // The voice itself is one for the whole team, saved on the server (the "voice" and
   // "saveVoice" actions in functions/tangee.js); only owners see the controls to change it.
-  var VOICE_SAMPLE = "Hi, I'm Tangee from HPH Renewable. A 2 kilowatt system starts at 130,000 pesos, and I'd be happy to book a site visit for you this week.";
+  var VOICE_SAMPLE = "Hi, I'm Tandem from HPH Renewable. A 2 kilowatt system starts at 130,000 pesos, and I'd be happy to book a site visit for you this week.";
   var VOICE_SLIDERS = [
     { key: "stability", name: "Steadiness", lo: 0, hi: 1, step: 0.05, low: "More expressive", high: "Steadier" },
     { key: "similarity", name: "Clarity", lo: 0, hi: 1, step: 0.05, low: "Looser", high: "Closer to the voice" },
     { key: "style", name: "Style", lo: 0, hi: 1, step: 0.05, low: "Neutral", high: "More character" },
     { key: "speed", name: "Speed", lo: 0.7, hi: 1.2, step: 0.05, low: "Slower", high: "Faster" }
   ];
-  var VOICE_SHORT = "Hi, I'm Tangee from HPH Renewable. How can I help you today?";   // the live preview's line
+  var VOICE_SHORT = "Hi, I'm Tandem from HPH Renewable. How can I help you today?";   // the live preview's line
   var LIVE_KEY = "tangee-voice-live", LIVE_MS = 600;
   // Always on while the switch is hidden (a saved "off" would otherwise stick with no way back).
   // With the switch: try { return localStorage.getItem(LIVE_KEY) !== "off"; } catch (e) { return true; }
@@ -1890,7 +1890,7 @@
   // Model and effort, under the message box (2026-12-10, at the owner's request; first
   // built in Settings): saved per account (the "brain" and "saveBrain" actions in
   // functions/tangee.js), as soon as a choice changes. Auto sends light messages to Haiku
-  // and heavier ones to Sonnet. One setting for every Tangee view on the page (brainSels).
+  // and heavier ones to Sonnet. One setting for every Tandem view on the page (brainSels).
   var BRAIN_CHOICES = {
     model: [["auto", "Auto", "Quick questions go to Haiku, drafts and bigger jobs to Sonnet. Cheapest."], ["haiku", "Haiku", "Always the quick, low-cost model."], ["sonnet", "Sonnet", "Always the stronger model. Costs about 20 times more than Haiku."]],
     effort: [["low", "Low effort", "Fastest and cheapest. Fine for most questions and drafts."], ["medium", "Medium effort", "Thinks a bit more before answering."], ["high", "High effort", "For tricky work. Slower, and costs noticeably more."]]
@@ -1996,7 +1996,7 @@
       if (!costs) { body.appendChild(el("p", "tg-costs-note")).textContent = "Loading…"; return; }
       body.appendChild(costRow("Claude", "Anthropic · chat, summaries, web", costs.claude, COST_PARTS));
       body.appendChild(costRow("OpenAI", "Voice to text", costs.openai, null));
-      body.appendChild(creditRow("ElevenLabs", "Tangee’s voice replies", costs.elevenlabs));
+      body.appendChild(creditRow("ElevenLabs", "Tandem’s voice replies", costs.elevenlabs));
       var note = el("p", "tg-costs-note");
       var when = new Date(costs.at);
       note.textContent = "From each company’s billing, for their whole account. Claude and OpenAI in USD; ElevenLabs in plan credits. Anthropic’s figures can be up to a day behind. Checked " +
@@ -2119,8 +2119,8 @@
     return row;
   }
 
-  // ---- embedded chat (e.g. the admin page's Tangee tab) ----
-  window.Tangee = {
+  // ---- embedded chat (e.g. the admin page's Tandem tab) ----
+  window.Tandem = {
     mount: function (container, options) {
       if (container.__tangee) { container.__tangee.render(); return container.__tangee; }
       var wrap = el("div", "tg-embedded"); container.appendChild(wrap); embeds.push(wrap);
@@ -2134,7 +2134,7 @@
     },
     openChat: openChat,
     openSettings: openLook,
-    // A live Tangee (follows the pointer, blinks, wiggles when tapped) for other parts of
+    // A live Tandem (follows the pointer, blinks, wiggles when tapped) for other parts of
     // the admin page, e.g. the Overview's summary card.
     mascot: function () { return mascot(true); },
     // Call on sign-in (email) and sign-out (null): a different person never sees
@@ -2144,7 +2144,7 @@
       if (email === owner) return;
       owner = email; costs = null; history = []; chatId = null; folderId = inFolder = null; folders = []; failed = null; save();
       renderAll(); historyChanged();
-      if (!email && window.Tangee.closeBubble) window.Tangee.closeBubble();
+      if (!email && window.Tandem.closeBubble) window.Tandem.closeBubble();
     },
     reset: reset
   };
