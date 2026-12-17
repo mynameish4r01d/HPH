@@ -9,8 +9,10 @@
 // - MCP_ACCESS_KEY: reads only.
 // - MCP_STOCK_KEY: reads, and can change inventory stock (preview_stock_change and
 //   change_stock, in stock.js) and move Ocular Visits / Waitlist entries between
-//   pipeline stages (preview_stage_change and change_stage, in stages.js). Only
-//   change_stock and change_stage write here; with the other key none of these exist.
+//   pipeline stages (preview_stage_change and change_stage, in stages.js), and add,
+//   change and delete team calendar events (preview_calendar_change and
+//   change_calendar, in calendar.js). Only change_stock, change_stage and
+//   change_calendar write here; with the other key none of these exist.
 //
 // It uses the Admin SDK, so /firestore.rules don't apply: the keys are the only
 // protection. Every read takes at most READ_LIMIT documents
@@ -30,6 +32,7 @@ const { z } = require("zod");
 const { previewStock, changeStock, STOCK_LIMITS } = require("./stock");
 const { findEvents, KIND_NAMES } = require("./planner");
 const { makeStages, MAX_STAGE_CHANGES } = require("./stages");
+const { previewCalendar, changeCalendar, versionOf, MAX_EVENT_CHANGES } = require("./calendar");
 
 const MCP_ACCESS_KEY = defineSecret("MCP_ACCESS_KEY");
 const MCP_STOCK_KEY = defineSecret("MCP_STOCK_KEY");
@@ -263,6 +266,7 @@ function eventOut(doc) {
         id: doc.id, title: e.title || "", kind: KIND_NAMES[e.kind] || "Other",
         date: e.date, endDate: e.endDate || e.date, allDay: !e.start, start: e.start || "", end: (e.start && e.end) || "",
         location: e.location || "", notes: e.notes || "", visitId: e.visitId || "", addedBy: e.createdBy || "",
+        version: versionOf(e),
     };
 }
 
@@ -287,18 +291,20 @@ const CONNECTOR_INSTRUCTIONS = (stock) => `${stock ? "Access" : "Read-only acces
     "Times are Asia/Manila; money is Philippine pesos. Start with `summary` for an overview. " +
     "Records come with adminUrl, which opens that record on the admin page (after signing in). " +
     (stock
-        ? "You can change two things: inventory stock, and the pipeline stage of Ocular Visits and Waitlist entries. " +
-          "For stock call preview_stock_change, for stages preview_stage_change; show the person every before → after " +
-          "and any problems or warning, and call change_stock or change_stage only after they say yes to exactly that. " +
-          "Everything else, including the calendar and entries' details, can only be read; other changes are made on the admin page."
+        ? "You can change three things: inventory stock, the pipeline stage of Ocular Visits and Waitlist entries, and the " +
+          "team calendar (add, change and delete events). For stock call preview_stock_change, for stages preview_stage_change, " +
+          "for the calendar preview_calendar_change; show the person every before → after and any problems or warning, and call " +
+          "change_stock, change_stage or change_calendar only after they say yes to exactly that. " +
+          "Everything else, including entries' details, can only be read; other changes are made on the admin page."
         : "Nothing here can change data; changes are made on the admin page.");
 
 // - No options: the read tools as in-house Tandem (tangee.js) uses them. He has his own
 //   calendar and stock tools, with each person's permissions, so none of the connector's
 //   extras may appear here.
 // - connector: adds list_calendar_events, get_record's "event" type and adminUrl links.
-// - stock: adds preview_stock_change and change_stock, and preview_stage_change and
-//   change_stage (stages.js), only for MCP_STOCK_KEY.
+// - stock: adds preview_stock_change and change_stock, preview_stage_change and
+//   change_stage (stages.js), and preview_calendar_change and change_calendar
+//   (calendar.js), only for MCP_STOCK_KEY.
 function buildServer({ connector = false, stock = false } = {}) {
     // Adds a record's admin page address.
     const linked = (type, out, id = out.id) => (connector && id ? { ...out, adminUrl: adminUrl(type, id) } : out);
@@ -665,7 +671,8 @@ function buildServer({ connector = false, stock = false } = {}) {
             title: "List team calendar events",
             description: "Events on the team's shared calendar between two dates (inclusive), including ones that started earlier and " +
                 "are still running: site visits, installations, meetings, deliveries. start and end are 24-hour times, empty for " +
-                "all-day events. visitId is the linked visit request. The calendar can only be read here.",
+                "all-day events. visitId is the linked visit request. version is what preview_calendar_change / change_calendar " +
+                (stock ? "need to change or delete an event." : "use; with this link the calendar can only be read."),
             inputSchema: {
                 from: dateArg.describe("YYYY-MM-DD. Default today (Manila)."),
                 to: dateArg.describe("YYYY-MM-DD. Default 30 days after from; at most a year after from."),
@@ -751,6 +758,48 @@ function buildServer({ connector = false, stock = false } = {}) {
             },
             annotations: { title: "Change pipeline stage", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         }, async (input) => { db(); return json(await changeStages(input)); });
+
+        const eventShape = z.object({
+            title: z.string().min(1).max(200).optional().describe("Short name, e.g. \"Site visit: Maria Santos\"."),
+            kind: z.enum(["visit", "install", "meeting", "delivery", "other"]).optional().describe("visit (ocular site visit), install, meeting, delivery or other."),
+            date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Start date, YYYY-MM-DD (Manila)."),
+            endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Last day, for events over several days. Moving an event without it keeps its length."),
+            start: z.string().max(5).optional().describe("Start time, 24-hour HH:MM. \"\" for all day."),
+            end: z.string().max(5).optional().describe("End time, 24-hour HH:MM, or \"\". Needs a start."),
+            location: z.string().max(300).optional().describe("Address or place."),
+            notes: z.string().max(2000).optional(),
+            visitId: z.string().max(200).optional().describe("The Ocular Visits entry's id this is for, or \"\"."),
+        }).strict();
+        const calChange = {
+            action: z.enum(["add", "update", "delete"]).describe("add a new event, update an event (only the fields given change), or delete one."),
+            id: z.string().min(1).max(200).regex(/^[^/]+$/).optional().describe("The event's id from list_calendar_events. For update and delete."),
+            event: eventShape.optional().describe("For add (title and date required) and update (the fields to change)."),
+        };
+        const calChanges = (shape) => z.array(z.object(shape).strict()).min(1).max(MAX_EVENT_CHANGES).describe(`Every change, up to ${MAX_EVENT_CHANGES}.`);
+
+        server.registerTool("preview_calendar_change", {
+            title: "Preview a calendar change",
+            description: "What adding, changing or deleting events on the team's shared calendar would do, without saving anything: " +
+                "each event as it is now (with its version) and as it would be after, and any problems. Check list_calendar_events for " +
+                "clashes first when a time is given. Show it to the person and get their yes before calling change_calendar. " +
+                "If canSave is false, change_calendar would save nothing.",
+            inputSchema: { changes: calChanges(calChange) },
+            annotations: { title: "Preview a calendar change", ...RO },
+        }, async (input) => { db(); return json(await previewCalendar(input)); });
+
+        server.registerTool("change_calendar", {
+            title: "Change the calendar",
+            description: "Add, change or delete events on the team's shared calendar, only after the person said yes to what " +
+                "preview_calendar_change showed. Give the same changes plus, for each update and delete, the event's version from the " +
+                "preview as before. Saves all of them or none: nothing is saved if an event has changed since the preview (preview and " +
+                "ask again) or any change has a problem. Use a new requestId for each confirmed change, and the same one when retrying " +
+                "it, so it can't save twice. Events show on the Calendar page as added or changed by the Tandem connector.",
+            inputSchema: {
+                requestId: z.string().min(8).max(200).describe("A unique id for this confirmed change, e.g. a UUID. Repeat it only to retry the same change."),
+                changes: calChanges({ ...calChange, before: z.string().min(1).max(40).optional().describe("For update and delete: the event's version exactly as preview_calendar_change returned it.") }),
+            },
+            annotations: { title: "Change the calendar", readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+        }, async (input) => { db(); return json(await changeCalendar(input)); });
     }
 
     return server;

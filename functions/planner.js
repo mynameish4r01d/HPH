@@ -472,4 +472,4 @@ async function resolvePending(person, pending, content, state) {
   return `The staff member said yes to "${pending.question}", and these were deleted (${d.ids.length} ${what}${d.ids.length === 1 ? "" : "s"}): ${d.labels.join("; ")}. Confirm it briefly.`;
 }
 
-module.exports = { plannerTools, prepareDelete, resolvePending, DELETE_TOOLS, calendarLevel, findEvents, KIND_NAMES };
+module.exports = { plannerTools, prepareDelete, resolvePending, DELETE_TOOLS, calendarLevel, findEvents, eventFields, KIND_NAMES, KINDS };
