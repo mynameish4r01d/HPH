@@ -82,7 +82,7 @@ const STALE_WARN_HOURS = 48;
 const STALE_HOURS = 72;
 
 // Waitlist product filter, in this order.
-const WAITLIST_PRODUCTS = ["MSU4000 Elite", "MAU5000 Elite", "B4000 Elite", "B5000 Elite", "SigenStor Neo", "Power Pack", "Power Pack DIY Kit"];
+const WAITLIST_PRODUCTS = ["MSU4000 Elite", "MAU5000 Elite", "B4000 Elite", "B5000 Elite", "SigenStor Neo", "Sigen Battery 7.5 kWh", "Power Pack", "Power Pack DIY Kit"];
 
 const status = document.querySelector(".admin-status");
 
@@ -1602,7 +1602,7 @@ let lastWheelAt = 0;
 function canPull() {
     return document.body.dataset.view === "list"
         && activeTab === "visits"
-        && (desktop.matches || !formOpen)
+        && (desktop.matches || (!formOpen && !sheetOpen()))
         && !document.body.classList.contains("admin-menu-open")
         && !document.querySelector("dialog[open]")
         && !refreshButton.disabled
@@ -1792,12 +1792,19 @@ const TABS = {
                 { key: "contacted", label: "Contacted" },
                 { key: "reserved", label: "Reserved" },
                 { key: "delivered", label: "Delivered" },
+                // Installed systems (SigenStor Neo, MSU4000 Elite, older
+                // MAU5000 Elite) carry on to Installing and Installed
+                // (2026-12-21, at the owner's request). `install` stages are
+                // left out of a Power Pack reservation's path (stagePath()),
+                // which still ends at Delivered.
+                { key: "installing", label: "Installing", install: true },
+                { key: "installed", label: "Installed", install: true },
                 { key: "cancelled", label: "Cancelled", offPath: true },
             ],
             legacyDone: "contacted",
             legacyMarked: "Marked contacted",
-            won: "delivered",
-            closed: ["delivered", "cancelled"],
+            won: "installed",
+            closed: ["installed", "cancelled"],
             all: "All sign-ups",
             noun: ["waitlist sign-up", "waitlist sign-ups"],
         },
@@ -1864,8 +1871,21 @@ function stageInfo(tab, key) {
     return TABS[tab].pipeline.stages.find((s) => s.key === key);
 }
 
+// The stages an entry moves through, in order (no off-path ones): every
+// stage, except that a Power Pack reservation skips the `install` ones.
+function stagePath(tab, entry) {
+    const noInstall = tab === "waitlist" && entry && entry.system === "Power Pack";
+    return TABS[tab].pipeline.stages.filter((s) => !s.offPath && !(noInstall && s.install));
+}
+
+// At the end of its own path: Installed, or Delivered for a Power Pack.
+function isWon(tab, entry) {
+    const path = stagePath(tab, entry);
+    return stageOf(tab, entry) === path[path.length - 1].key;
+}
+
 function isClosed(tab, entry) {
-    return TABS[tab].pipeline.closed.includes(stageOf(tab, entry));
+    return TABS[tab].pipeline.closed.includes(stageOf(tab, entry)) || isWon(tab, entry);
 }
 
 // Hours since an entry still at "New" was submitted; null once it has moved
@@ -1900,7 +1920,7 @@ function stageBadge(tab, entry) {
     const stage = stageInfo(tab, key);
     let kind = "admin-badge-stage";
     if (key === "new") kind = "admin-badge-active";
-    else if (key === TABS[tab].pipeline.won) kind = "";
+    else if (isWon(tab, entry)) kind = "";
     else if (stage.offPath) kind = "admin-badge-off";
     return el("span", `admin-badge ${kind}`.trim(), stage.label);
 }
@@ -1952,7 +1972,7 @@ function renderPipeline() {
             const extra = stage.key === won ? past : 0;
             return { stage, count, extra, shown: count + extra };
         });
-        const wins = counts.find(({ stage }) => stage.key === won).count;
+        const wins = data[tab].filter((e) => isWon(tab, e)).length;
         const open = data[tab].filter((e) => !isClosed(tab, e)).length;
         const max = Math.max(1, ...counts.map((c) => c.shown));
 
@@ -3305,6 +3325,11 @@ function renderEntry(tab, entry) {
     return details;
 }
 
+// A project's page in OpenSolar's app (the person must be signed in there).
+function openSolarProjectUrl(id) {
+    return `https://app.opensolar.com/#/projects/${encodeURIComponent(id)}`;
+}
+
 function detailRow(label, value, { href, wide, newTab } = {}) {
     const empty = value === "" || value === undefined || value === null;
     // Blank details are left out of view (hidden by CSS), so only what the
@@ -3460,7 +3485,7 @@ function renderVisit(v) {
             detailRow("Email", v.email, { href: v.email ? `mailto:${v.email}` : "" }),
             detailRow("Address", v.address, { href: directionsUrl(v), newTab: true }),
         ),
-        detailGroup("Home & energy",
+        detailGroup("Home & Energy",
             detailRow("Property type", v.propertyType),
             detailRow("Interested in", v.product),
             detailRow("Monthly bill", v.monthlyBill),
@@ -3484,7 +3509,13 @@ function renderVisit(v) {
     const openSolarIds = serialList(v.openSolarIds);
     if (openSolarIds.length) {
         list.append(
-            detailRow(`OpenSolar ${openSolarIds.length === 1 ? "project" : "projects"}`, openSolarIds.map((id) => `#${id}`).join("\n")),
+            // Each project links straight to it in OpenSolar (new tab).
+            ...openSolarIds.map((id, i) =>
+                detailRow(openSolarIds.length === 1 ? "OpenSolar project" : `OpenSolar project ${i + 1}`, `#${id}`, {
+                    href: openSolarProjectUrl(id),
+                    newTab: true,
+                }),
+            ),
             detailRow("OpenSolar stage", `${v.openSolarStage || "—"} · updated ${formatDate(toDate(v.openSolarSyncedAt))}`),
         );
     }
@@ -4041,6 +4072,8 @@ function renderWaitlist(w) {
         detailGroup("Order",
             // Power Pack reservations (reserve-power-pack/) aren't a system.
             detailRow("System", w.system ? (w.system === "Power Pack" ? "Power Pack reservation" : `${w.system} system`) : ""),
+            // Set when Edit details moved the sign-up to another system.
+            detailRow("Moved from", w.previousSystem ? `${w.previousSystem} system` : ""),
             // One product per line (the summary line above keeps them comma-separated).
             detailRow("Products", waitlistItems(w).join("\n")),
             detailRow("Estimated total", estimate ? `${estimate}\nFrom starting prices; not a quotation` : ""),
@@ -4097,17 +4130,15 @@ function appendStage(tab, entry, list, details) {
     const error = el("span", "admin-action-error");
     const save = (key) => setStage(tab, entry, key, details, actions, error);
 
-    const path = pipeline.stages.filter((s) => !s.offPath);
+    const path = stagePath(tab, entry);
     const at = path.findIndex((s) => s.key === current); // -1 when off the path (Cancelled)
     const stepper = el("ol", at === -1 ? "admin-stages admin-stages-off" : "admin-stages");
     stepper.setAttribute("aria-label", "Stage");
-    // How far the blue line runs: 0 at the first stage, 1 at the last.
-    stepper.style.setProperty("--progress", at > 0 ? at / (path.length - 1) : 0);
     path.forEach((stage, i) => {
         const item = el("li", i <= at ? "reached" : "");
         const button = el("button", "admin-stage");
         button.type = "button";
-        button.append(el("span", "admin-stage-dot"), el("span", "admin-stage-label", stage.label));
+        button.append(el("span", "admin-stage-bar"), el("span", "admin-stage-label", stage.label));
         if (stage.key === current) {
             button.setAttribute("aria-current", "step");
             button.title = `Current stage: ${stage.label}`;
@@ -4130,7 +4161,7 @@ function appendStage(tab, entry, list, details) {
     }
     for (const stage of pipeline.stages.filter((s) => s.offPath)) {
         const on = current === stage.key;
-        const button = el("button", "admin-action");
+        const button = el("button", "admin-action admin-stage-off-btn");
         button.type = "button";
         button.append(
             el("span", "material-symbols-rounded", on ? "undo" : "block"),
@@ -5568,7 +5599,7 @@ async function syncInstallsToVisits() {
 // Checked by isValidWaitlistVisit() in /firestore.rules.
 
 // The visit stage a sign-up starts at, from how far it got on the waitlist.
-const WAITLIST_TO_VISIT_STAGE = { new: "new", contacted: "contacted", reserved: "contacted", delivered: "installed" };
+const WAITLIST_TO_VISIT_STAGE = { new: "new", contacted: "contacted", reserved: "contacted", delivered: "installing", installing: "installing", installed: "installed" };
 
 function waitlistHasVisit(w) {
     if (data.visits.some((v) => v.waitlistId === w.id || serialList(v.mergedIds).includes(`waitlist-${w.id}`))) return true;
@@ -5859,7 +5890,7 @@ function entryTools(tab, entry, errorText) {
     const tools = [];
     if (can(tab, "delete")) tools.push(deleteButton(tab, entry, errorText));
     if (EDIT_FIELDS[tab] && can(tab, "edit")) {
-        const edit = el("button", "admin-action");
+        const edit = el("button", "admin-action admin-edit-btn");
         edit.type = "button";
         edit.append(el("span", "material-symbols-rounded", "edit"), "Edit details");
         edit.addEventListener("click", () => showEditForm(tab, entry));
@@ -5939,7 +5970,7 @@ function showEditForm(tab, entry) {
                 : "For someone who asked to join the waitlist by phone or message."
             : tab === "visits"
                 ? "Correct the client's details, or add their electricity bills, then save."
-                : "Correct the contact details, then save. The order and estimate stay as submitted."),
+                : "Correct the contact details, or change the order (e.g. move them to another system), then save."),
     );
     detailPane.querySelector(".admin-detail-title").replaceChildren(main);
     detailPane.querySelector(".admin-detail-body").replaceChildren(editForm(tab, entry));
@@ -6111,8 +6142,10 @@ function editForm(tab, entry) {
     const saveLabel = entry ? "Save changes" : tab === "visits" ? "Add visit request" : "Add sign-up";
     save.append(el("span", "material-symbols-rounded", "check_circle"), saveLabel);
     actions.append(error, cancel, save);
-    // A new waitlist sign-up also needs its order.
-    const order = !entry && tab === "waitlist" ? waitlistOrderFields(grid) : null;
+    // A waitlist sign-up's order: a new one needs it, and an existing one can
+    // be changed or moved to another system (e.g. from the MAU5000 Elite to
+    // the SigenStor Neo). Not offered for a sign-up whose system isn't listed.
+    const order = tab === "waitlist" && (!entry || WAITLIST_SYSTEMS[entry.system]) ? waitlistOrderFields(grid, entry) : null;
     form.append(grid, actions);
     refreshFiles();
 
@@ -6161,6 +6194,14 @@ function editForm(tab, entry) {
             if (orderValues.problem) {
                 error.textContent = orderValues.problem;
                 return;
+            }
+            // An edit saves the order only when it changed, with the system
+            // it was moved from.
+            if (entry && orderChanged(entry, orderValues)) {
+                values.system = orderValues.system;
+                values.quantities = orderValues.quantities;
+                values.estimatedTotal = orderValues.estimatedTotal;
+                if (orderValues.system !== entry.system) values.previousSystem = entry.system;
             }
         }
 
@@ -6240,7 +6281,9 @@ async function saveEdit(tab, entry, values, kept, added) {
 const WAITLIST_SYSTEMS = {
     "MSU4000 Elite": { unit: ["MSU4000 Elite", 250000], battery: ["B4000 Elite", 90000] },
     "MAU5000 Elite": { unit: ["MAU5000 Elite", 150000], battery: ["B5000 Elite", 100000] },
-    "SigenStor Neo": { unit: ["SigenStor Neo", 0], battery: null },
+    // Comes with a 12 kW inverter and 15 kWh; extra 7.5 kWh batteries are 1-4
+    // per unit, or up to 100 on their own (isSigenQty() in the rules).
+    "SigenStor Neo": { unit: ["SigenStor Neo", 0], battery: ["Sigen Battery 7.5 kWh", 0], batteryLabel: "Extra 7.5 kWh batteries", perUnit: 4, alone: 100 },
     // Power Pack reservations (reserve-power-pack/): Basic and DIY Kit, each
     // 1-10 and independent of each other (`kit`: no per-unit battery limit).
     // Prices: keep in step with that form's data-price and the Power Pack page.
@@ -6249,8 +6292,16 @@ const WAITLIST_SYSTEMS = {
 const WAITLIST_MAX_UNITS = 10;
 const WAITLIST_BATTERIES_PER_UNIT = 4;
 
-// System, units and batteries for a new sign-up, with the running estimate.
-function waitlistOrderFields(grid) {
+// Whether the order picked in Edit details differs from the saved one.
+function orderChanged(entry, order) {
+    const saved = entry.quantities && typeof entry.quantities === "object" ? entry.quantities : {};
+    const keys = new Set([...Object.keys(saved), ...Object.keys(order.quantities)]);
+    return order.system !== entry.system || [...keys].some((k) => Number(saved[k] || 0) !== Number(order.quantities[k] || 0));
+}
+
+// System, units and batteries for a sign-up, with the running estimate: a new
+// one (Add sign-up), or an existing one's order to change (Edit details).
+function waitlistOrderFields(grid, entry = null) {
     const box = el("div", "admin-field admin-install-wide admin-waitlist-order");
     const system = el("select", "admin-select");
     for (const key of Object.keys(WAITLIST_SYSTEMS)) {
@@ -6273,6 +6324,13 @@ function waitlistOrderFields(grid) {
     const units = number("Units");
     const batteries = number("Batteries");
     units.input.value = "1";
+    if (entry) {
+        const saved = entry.quantities && typeof entry.quantities === "object" ? entry.quantities : {};
+        const { unit, battery } = WAITLIST_SYSTEMS[entry.system];
+        system.value = entry.system;
+        units.input.value = String(Number(saved[unit[0]]) || 0);
+        batteries.input.value = String(battery ? Number(saved[battery[0]]) || 0 : 0);
+    }
     const row = el("div", "admin-waitlist-order-row");
     row.append(units.wrap, batteries.wrap);
     const estimate = el("span", "admin-serial-summary");
@@ -6283,7 +6341,7 @@ function waitlistOrderFields(grid) {
 
     const peso = (n) => `₱${n.toLocaleString()}`;
     function read() {
-        const { unit, battery, kit } = WAITLIST_SYSTEMS[system.value];
+        const { unit, battery, kit, perUnit = WAITLIST_BATTERIES_PER_UNIT, alone = WAITLIST_BATTERIES_PER_UNIT } = WAITLIST_SYSTEMS[system.value];
         const u = Number(units.input.value);
         const b = battery ? Number(batteries.input.value) : 0;
         let problem = "";
@@ -6291,7 +6349,9 @@ function waitlistOrderFields(grid) {
         else if (kit && (!Number.isInteger(b) || b < 0 || b > WAITLIST_MAX_UNITS)) problem = `Each option must be a whole number from 0 to ${WAITLIST_MAX_UNITS}.`;
         else if (kit && !u && !b) problem = "Add at least one Power Pack.";
         else if (kit) problem = "";
-        else if (!Number.isInteger(b) || b < 0 || b > WAITLIST_BATTERIES_PER_UNIT * Math.max(1, u)) problem = `Batteries must be a whole number up to ${WAITLIST_BATTERIES_PER_UNIT * Math.max(1, u)} (${WAITLIST_BATTERIES_PER_UNIT} per unit).`;
+        else if (!Number.isInteger(b) || b < 0 || b > (u > 0 ? perUnit * u : alone)) problem = u > 0
+            ? `Batteries must be a whole number up to ${perUnit * u} (${perUnit} per unit).`
+            : `Batteries must be a whole number up to ${alone} when no unit is ordered.`;
         else if (!u && !b) problem = "Add at least one unit or battery.";
         const quantities = {};
         if (u > 0) quantities[unit[0]] = u;
@@ -6303,11 +6363,15 @@ function waitlistOrderFields(grid) {
         units.name.textContent = kit ? `Basic: ${unit[0]} (${peso(unit[1])} each)`
             : unit[1] ? `${unit[0]} units (${peso(unit[1])} each)` : `${unit[0]} units (price to be announced)`;
         batteries.wrap.hidden = !battery;
-        if (battery) batteries.name.textContent = kit ? `${battery[0]} (${peso(battery[1])} each)` : `${battery[0]} batteries (${peso(battery[1])} each)`;
+        // `batteryLabel`: a shorter name for the field, e.g. "Extra 7.5 kWh batteries".
+        const batteryName = WAITLIST_SYSTEMS[system.value].batteryLabel || `${battery ? battery[0] : ""} batteries`;
+        if (battery) batteries.name.textContent = kit ? `${battery[0]} (${peso(battery[1])} each)`
+            : battery[1] ? `${batteryName} (${peso(battery[1])} each)` : `${batteryName} (price to be announced)`;
+        // Only problems show here; the estimate isn't shown (it's still saved
+        // with the order), at the owner's request (2026-12-21).
         const r = read();
-        estimate.textContent = r.problem || (unit[1]
-            ? `Estimated total: ${peso(r.estimatedTotal)} (estimate only, not a final quotation)`
-            : "Coming soon: no price yet, so there's no estimate.");
+        estimate.textContent = r.problem;
+        estimate.hidden = !r.problem;
         estimate.classList.toggle("bad", Boolean(r.problem));
     }
     for (const node of [system, units.input, batteries.input]) node.addEventListener("input", update);
@@ -6379,11 +6443,62 @@ function showEntry(tab, id) {
     detailPane.querySelector(".admin-detail-body").replaceChildren(details);
     hydrateThumbs(detailPane.querySelector(".admin-detail-title"));
     overview.hidden = true;
+    const wasShown = !detailPane.hidden;
     detailPane.hidden = false;
+    const sheet = opensInSheet(tab);
+    detailPane.classList.toggle("admin-sheet", sheet);
     // A different entry starts at the top; a refresh of the same one stays put.
-    if (!sameEntry) mainArea.scrollTop = 0;
+    if (!sameEntry) {
+        mainArea.scrollTop = 0;
+        detailPane.scrollTop = 0;
+    }
+    if (sheet && !wasShown) slideSheet(true);
     markSelected();
 }
+
+// ---- Phones: Ocular Visits and Waitlist entries open as a full-screen sheet
+// (2026-12-21, at the owner's request), not in place in the list. It's the
+// same detail pane as on desktop, fixed over the page (.admin-sheet), sliding
+// up when it opens and down when its X (the pane's back button) or Escape
+// closes it. Edit details opens inside it. The sheet class goes whenever the
+// pane is hidden, so a form opened later from the list isn't a sheet.
+const SHEET_TABS = new Set(["visits", "waitlist"]);
+const SHEET_MS = 320;
+
+function opensInSheet(tab) {
+    return !desktop.matches && SHEET_TABS.has(tab);
+}
+
+function sheetOpen() {
+    return detailPane.classList.contains("admin-sheet") && !detailPane.hidden;
+}
+
+function slideSheet(open) {
+    if (reduceMotion.matches) return Promise.resolve();
+    const anim = detailPane.animate(
+        { transform: open ? ["translateY(100%)", "translateY(0)"] : ["translateY(0)", "translateY(100%)"] },
+        { duration: SHEET_MS, easing: open ? "cubic-bezier(0.2, 0.8, 0.2, 1)" : "cubic-bezier(0.4, 0, 1, 1)", fill: open ? "none" : "forwards" },
+    );
+    return anim.finished.catch(() => {}).then(() => anim);
+}
+
+let sheetClosing = false;
+async function closeSheet() {
+    if (sheetClosing) return;
+    sheetClosing = true;
+    const anim = await slideSheet(false);
+    sheetClosing = false;
+    closeEntry();
+    if (anim) anim.cancel();
+}
+
+new MutationObserver(() => {
+    if (detailPane.hidden) detailPane.classList.remove("admin-sheet");
+}).observe(detailPane, { attributes: true, attributeFilter: ["hidden"] });
+
+document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && sheetOpen() && !document.querySelector("dialog[open]") && !e.defaultPrevented) closeSheet();
+});
 
 // A user's right-hand pane when nothing is open, if the page has one: the add
 // form or summary it starts on. [icon, back button label, show it], or null
@@ -6448,7 +6563,7 @@ document.querySelectorAll(".admin-list").forEach((list) => {
     list.addEventListener("click", (e) => {
         const summary = e.target.closest("summary");
         if (!summary || !list.contains(summary)) return;
-        if (desktop.matches) {
+        if (desktop.matches || (opensInSheet(list.dataset.list) && !e.defaultPrevented)) {
             e.preventDefault();
             showEntry(list.dataset.list, summary.parentElement.dataset.id);
             return;
@@ -6544,7 +6659,7 @@ detailPane.addEventListener("click", (e) => {
     if (summary && !summary.closest(".admin-presets-pane")) e.preventDefault();
 });
 
-detailPane.querySelector(".admin-back").addEventListener("click", closeEntry);
+detailPane.querySelector(".admin-back").addEventListener("click", () => (sheetOpen() ? closeSheet() : closeEntry()));
 
 // Shrinking to the phone layout: back to entries opening in place.
 desktop.addEventListener("change", () => {
@@ -6790,9 +6905,9 @@ async function openLinkedEntry(tab, id) {
         return true;
     }
     const row = document.querySelector(`[data-list="${tab}"] .admin-entry[data-id="${CSS.escape(id)}"]`);
-    if (desktop.matches) {
+    if (desktop.matches || opensInSheet(tab)) {
         showEntry(tab, id);
-        if (row) row.scrollIntoView({ block: "nearest" });
+        if (row && desktop.matches) row.scrollIntoView({ block: "nearest" });
     } else if (row) {
         // Phones: open it in its list, at the top of the screen.
         row.open = true;
@@ -6829,7 +6944,7 @@ function tangeeRecordEntry(type, id) {
 }
 function openFromTangee(tab, id) {
     selectTab(tab);
-    if (desktop.matches) {
+    if (desktop.matches || opensInSheet(tab)) {
         showEntry(tab, id);
         return;
     }

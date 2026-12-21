@@ -51,7 +51,7 @@ const PIPELINES = {
         legacyDone: "visited",
     },
     waitlist: {
-        stages: [["new", "New"], ["contacted", "Contacted"], ["reserved", "Reserved"], ["delivered", "Delivered"], ["cancelled", "Cancelled"]],
+        stages: [["new", "New"], ["contacted", "Contacted"], ["reserved", "Reserved"], ["delivered", "Delivered"], ["installing", "Installing"], ["installed", "Installed"], ["cancelled", "Cancelled"]],
         legacyDone: "contacted",
     },
 };
@@ -399,7 +399,7 @@ function buildServer({ connector = false, stock = false } = {}) {
             "reservations (system 'Power Pack': 'Power Pack' is the Basic option, 'Power Pack DIY Kit' adds a Tier 1 650 W panel, " +
             "mounting and PV cable), newest first, " +
             "with the system, quantities per product and the estimated total shown to the customer. " +
-            "Stages: new, contacted, reserved, delivered, cancelled. Search matches name, phone, email, address, system, message and referral code.",
+            "Stages: new, contacted, reserved, delivered, installing, installed (installed systems only; Power Pack reservations end at delivered), cancelled. Search matches name, phone, email, address, system, message and referral code.",
         inputSchema: {
             stage: z.enum(WAITLIST_STAGES).optional().describe("Only this stage."),
             sinceDays: z.number().int().min(1).max(3650).optional().describe("Only sign-ups from the last N days."),

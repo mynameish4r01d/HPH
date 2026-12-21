@@ -118,7 +118,7 @@ THE ADMIN PAGE
 - Overview: totals, pipeline and what needs attention (owners only). Alerts: possible duplicate clients and OpenSolar clients to place (owners only).
 - Clients group:
   - Ocular Visits: site visit requests (leads). Stages: New → Contacted → Visit scheduled → Visited → Quote sent → Installing → Installed. "No contact" means still at New after 48 hours.
-  - Waitlist: battery sign-ups and Power Pack reservations. Stages: New → Contacted → Reserved → Delivered, or Cancelled.
+  - Waitlist: battery sign-ups and Power Pack reservations. Stages: New → Contacted → Reserved → Delivered → Installing → Installed for battery systems (SigenStor Neo, MSU4000 Elite); Power Pack reservations end at Delivered; or Cancelled. A sign-up's order can be moved to another system in Edit details (e.g. MAU5000 Elite → SigenStor Neo), which records it as \"Moved from\".
   - Feedback: customer star ratings and messages. NDA: confidentiality agreement responses. Event Contacts: people who signed up at events.
 - Operations group:
   - Installs: finished installations with their serial numbers and kWp.

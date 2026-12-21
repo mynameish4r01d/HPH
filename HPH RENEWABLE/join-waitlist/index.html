@@ -409,20 +409,33 @@
                             </div>
                         </div>
                     </div>
-                    <!-- Coming soon (no data-price yet). Its sign-ups don't choose a
-                         quantity: this whole field is hidden for it and the row
-                         stays at 1 (showSystem() in waitlist-form.js). -->
+                    <!-- Coming soon (no data-price yet, so the estimate is hidden).
+                         Each unit comes with a 12 kW inverter and 15 kWh of
+                         battery; extra 7.5 kWh batteries can be added, or
+                         signed up for on their own (?product=Sigen%20Battery%207.5%20kWh). -->
                     <div class="visit-qty-group" data-system="SigenStor Neo" hidden>
                         <div class="visit-qty-row" data-product="SigenStor Neo" data-kind="unit">
                             <span class="visit-product-text">
                                 <span class="visit-product-name">SigenStor Neo</span>
                                 <span class="visit-product-price">Price to be announced</span>
-                                <span class="visit-product-sub">No payment or commitment now</span>
+                                <span class="visit-product-sub">Comes with a 12&nbsp;kW inverter and 15&nbsp;kWh of battery (2 × 7.5&nbsp;kWh) · no payment or commitment now</span>
                             </span>
                             <div class="visit-stepper">
                                 <button type="button" class="visit-step" data-step="-1" aria-label="Fewer SigenStor Neo"><span class="material-symbols-rounded">remove</span></button>
                                 <input type="number" name="qty" value="0" min="0" max="10" step="1" inputmode="numeric" aria-label="Number of SigenStor Neo">
                                 <button type="button" class="visit-step" data-step="1" aria-label="More SigenStor Neo"><span class="material-symbols-rounded">add</span></button>
+                            </div>
+                        </div>
+                        <div class="visit-qty-row" data-product="Sigen Battery 7.5 kWh" data-kind="battery">
+                            <span class="visit-product-text">
+                                <span class="visit-product-name">Extra 7.5&nbsp;kWh battery</span>
+                                <span class="visit-product-price">Price to be announced</span>
+                                <span class="visit-product-sub">Add to a SigenStor Neo (up to 4 extra each, 45&nbsp;kWh in all), or order on its own</span>
+                            </span>
+                            <div class="visit-stepper">
+                                <button type="button" class="visit-step" data-step="-1" aria-label="Fewer 7.5 kWh batteries"><span class="material-symbols-rounded">remove</span></button>
+                                <input type="number" name="qty" value="0" min="0" max="100" step="1" inputmode="numeric" aria-label="Number of extra 7.5 kWh batteries">
+                                <button type="button" class="visit-step" data-step="1" aria-label="More 7.5 kWh batteries"><span class="material-symbols-rounded">add</span></button>
                             </div>
                         </div>
                     </div>

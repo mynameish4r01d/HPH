@@ -321,7 +321,7 @@ service cloud.firestore {
       allow read: if can('waitlist', 1);
       allow update: if (isOwner() && isValidStatusChange())
         || (can('waitlist', 2)
-            && (isValidStageChange(['new', 'contacted', 'reserved', 'delivered', 'cancelled'])
+            && (isValidStageChange(['new', 'contacted', 'reserved', 'delivered', 'installing', 'installed', 'cancelled'])
                 || isValidWaitlistEdit()));
       allow delete: if can('waitlist', 3);
     }
@@ -949,7 +949,13 @@ service cloud.firestore {
     function isValidWaitlistEdit() {
       let data = request.resource.data;
       return data.diff(resource.data).affectedKeys()
-               .hasOnly(['name', 'phone', 'email', 'address', 'message', 'attachments', 'referralCode', 'editedAt', 'editedBy'])
+               .hasOnly(['name', 'phone', 'email', 'address', 'message', 'attachments', 'referralCode', 'editedAt', 'editedBy',
+                         'system', 'quantities', 'estimatedTotal', 'previousSystem'])
+        // The order may be changed or moved to another system (e.g. MAU5000
+        // Elite -> SigenStor Neo); then it must be a valid order, and
+        // previousSystem (the system it was moved from) is short text.
+        && (!data.diff(resource.data).affectedKeys().hasAny(['system', 'quantities', 'estimatedTotal']) || isWaitlistOrder(data))
+        && (!('previousSystem' in data) || isText(data.previousSystem, 0, 100))
         // Bills added or removed while editing (see /storage.rules), max 10.
         && (!('attachments' in data) || (data.attachments is list && data.attachments.size() <= 10))
         && (!('referralCode' in data) || isText(data.referralCode, 0, 50))
@@ -1121,6 +1127,16 @@ service cloud.firestore {
 
     // Waitlist quantities: unit 1-10 if present; battery 1-4 per unit (4 when
     // no unit is ordered, e.g. an existing owner adding batteries).
+    // SigenStor Neo: units 1-10 if present; 'Sigen Battery 7.5 kWh' 1-4 per
+    // unit, or 1-100 with no unit (batteries ordered on their own).
+    function isSigenQty(q) {
+      let units = q.get('SigenStor Neo', 0);
+      let batteries = q.get('Sigen Battery 7.5 kWh', 0);
+      return (!('SigenStor Neo' in q) || (units is int && units >= 1 && units <= 10))
+        && (!('Sigen Battery 7.5 kWh' in q) || (batteries is int && batteries >= 1
+               && ((units == 0 && batteries <= 100) || (units > 0 && batteries <= 4 * units))));
+    }
+
     function isQuantity(q, unit, battery) {
       let units = q.get(unit, 0);
       let batteries = q.get(battery, 0);
@@ -1146,9 +1162,11 @@ service cloud.firestore {
                && isQuantity(data.quantities, 'MAU5000 Elite', 'B5000 Elite'))
             // Coming soon: units only (no extension battery listed yet), and
             // no price yet, so its estimate is 0.
+            // Each unit comes with 15 kWh of battery; extra 7.5 kWh batteries
+            // are 1-4 per unit, or 1-100 on their own (2026-12-21).
             || (data.system == 'SigenStor Neo'
-               && data.quantities.keys().hasOnly(['SigenStor Neo'])
-               && isQuantity(data.quantities, 'SigenStor Neo', 'SigenStor Neo battery'))
+               && data.quantities.keys().hasOnly(['SigenStor Neo', 'Sigen Battery 7.5 kWh'])
+               && isSigenQty(data.quantities))
             // Power Pack reservations (HPH RENEWABLE/reserve-power-pack/):
             // 'Power Pack' is the Basic option and 'Power Pack DIY Kit' adds a
             // panel, mounting and PV cable. 1-10 of each (the public form picks

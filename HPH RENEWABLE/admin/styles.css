@@ -711,73 +711,33 @@ a.admin-button{
     margin: 8px 0 28px;
 }
 
-/* Runs edge to edge: the first stage is left-aligned and the last
-   right-aligned, and those two get half the width of the others, which keeps
-   the dots evenly spaced. One grey track (::before) and one blue fill
-   (::after, --progress from admin.js: 0 at the first stage, 1 at the last)
-   run behind the dots, from the first dot's centre to the last's. */
+/* Segmented bar (2026-12-21, at the owner's request, in place of the dots
+   joined by a line): one thin bar per stage in equal columns, black (white in
+   dark mode) up to the current stage and grey after, with each stage's name
+   centred under its bar, on one line (never wrapped; a longer name gets a
+   wider column). Each column is the button that moves the entry there. */
 .admin-stages{
-    --dot: 14px;
-    position: relative;
+    --seg-h: 4px;
+    --seg-gap: 4px;
     display: flex;
+    gap: var(--seg-gap);
     margin: 0;
     padding: 0;
     list-style: none;
 
-    &::before, &::after{
-        content: "";
-        position: absolute;
-        top: calc(var(--dot) / 2 + 1px);
-        left: calc(var(--dot) / 2);
-        height: 2px;
-        border-radius: 1px;
-    }
-
-    &::before{
-        right: calc(var(--dot) / 2);
-        background-color: var(--admin-border);
-    }
-
-    &::after{
-        width: calc((100% - var(--dot)) * var(--progress, 0));
-        background-color: var(--admin-accent);
-    }
-
     li{
-        position: relative;
-        /* Above the track and fill. */
-        z-index: 1;
-        flex: 1;
-        min-width: 0;
-
-        &:first-child, &:last-child{
-            flex: 0.5;
-        }
-
-        &:first-child .admin-stage{
-            align-items: flex-start;
-            text-align: left;
-        }
-
-        &:last-child .admin-stage{
-            align-items: flex-end;
-            text-align: right;
-        }
-
-        &:first-child .admin-stage-label, &:last-child .admin-stage-label{
-            white-space: nowrap;
-        }
+        flex: 1 1 auto;
     }
 }
 
 .admin-stage{
-    position: relative;
     width: 100%;
     display: flex;
     flex-direction: column;
-    align-items: center;
+    align-items: stretch;
     gap: 8px;
-    padding: 0;
+    /* A taller hit area than the bar itself. */
+    padding: 6px 0 0;
     border: none;
     background: none;
     color: var(--admin-muted);
@@ -787,21 +747,23 @@ a.admin-button{
     text-align: center;
     cursor: pointer;
 
-    .admin-stage-dot{
-        position: relative;
-        width: var(--dot);
-        height: var(--dot);
-        margin-top: 2px;
-        box-sizing: border-box;
-        border: 2px solid var(--admin-border);
-        border-radius: 50%;
-        background-color: var(--admin-bg);
-        transition: transform 0.15s ease;
+    .admin-stage-bar{
+        display: block;
+        height: var(--seg-h);
+        background-color: var(--admin-border);
+        transition: background-color 0.15s ease;
     }
 
-    &:hover .admin-stage-dot{
-        transform: scale(1.2);
-        border-color: var(--admin-accent);
+    .admin-stage-label{
+        white-space: nowrap;
+    }
+
+    &:hover{
+        color: var(--admin-text);
+
+        .admin-stage-bar{
+            background-color: color-mix(in srgb, var(--admin-accent) 45%, var(--admin-border));
+        }
     }
 
     &:disabled{
@@ -812,69 +774,39 @@ a.admin-button{
         color: var(--admin-text);
         font-weight: 600;
         cursor: default;
-
-        .admin-stage-dot{
-            transform: none;
-            box-shadow: 0 0 0 4px color-mix(in srgb, var(--admin-accent) 25%, transparent);
-        }
     }
 }
 
 .admin-stages li.reached .admin-stage{
     color: var(--admin-text);
 
-    .admin-stage-dot{
-        border-color: var(--admin-accent);
+    .admin-stage-bar{
         background-color: var(--admin-accent);
     }
 }
 
-/* Phones: seven labels don't fit side by side, so the stepper runs down the
-   page instead, one stage per row, the line and its blue fill on the left. */
+/* Phones: seven names don't fit side by side, so the bar runs down the left
+   instead, one segment per stage, with its name beside it. */
 @media only screen and (max-width:750px){
     .admin-stages{
         --row: 30px;
         flex-direction: column;
+        gap: 3px;
+    }
 
-        &::before, &::after{
-            top: calc(var(--row) / 2);
-            left: calc(var(--dot) / 2 - 1px);
-            width: 2px;
-            height: auto;
-        }
+    .admin-stage{
+        height: var(--row);
+        flex-direction: row;
+        align-items: center;
+        gap: 12px;
+        padding: 0;
+        font-size: 13px;
+        text-align: left;
 
-        &::before{
-            right: auto;
-            bottom: calc(var(--row) / 2);
-        }
-
-        &::after{
-            height: calc((100% - var(--row)) * var(--progress, 0));
-        }
-
-        li, li:first-child, li:last-child{
-            flex: none;
-            height: var(--row);
-        }
-
-        li .admin-stage,
-        li:first-child .admin-stage,
-        li:last-child .admin-stage{
-            height: 100%;
-            flex-direction: row;
-            align-items: center;
-            justify-content: flex-start;
-            gap: 12px;
-            text-align: left;
-        }
-
-        .admin-stage-dot{
+        .admin-stage-bar{
             flex-shrink: 0;
-            margin-top: 0;
-        }
-
-        .admin-stage{
-            font-size: 13px;
+            width: var(--seg-h);
+            height: 100%;
         }
     }
 }
@@ -1046,11 +978,12 @@ a.admin-button{
 /* Click-to-copy details (makeCopyable() in admin.js). */
 .admin-detail-copy{
     position: relative;
-    /* The whole row highlights, flush with the lines, with the page's 4px
-       corners like every other row highlight. */
+    /* The whole row highlights, flush with the lines. Square corners
+       (2026-12-21, at the owner's request): rounded ones bent the ends of
+       the hairline on top of each row. */
     margin: 0;
     padding: 12px 36px 12px 0;
-    border-radius: var(--admin-radius-xs);
+    border-radius: 0;
     cursor: pointer;
     transition: background-color 0.15s ease;
 
@@ -7450,6 +7383,12 @@ button.admin-inv-stat{
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 12px;
+
+    /* The two fields are the same height (grid), and each input sits at the
+       bottom of its field, so the boxes line up even when one label wraps. */
+    & > .admin-field{
+        justify-content: space-between;
+    }
 }
 
 @media only screen and (max-width:750px){
@@ -9127,6 +9066,148 @@ button.admin-inv-stat{
         .admin-details{
             --detail-label-w: 104px;
         }
+    }
+}
+
+/* ===== Phones: entry sheet =====
+   Ocular Visits and Waitlist entries open as a full-screen sheet on phones
+   (opensInSheet() in admin.js, 2026-12-21, at the owner's request): the
+   detail pane fixed over the page, above the top bar, scrolling on its own,
+   with a pinned header (the section's name, then an iOS-style round X) over
+   the entry's name line. The page behind doesn't scroll. */
+@media only screen and (max-width:750px){
+    .admin-detail-pane.admin-sheet:not([hidden]){
+        position: fixed;
+        inset: 0;
+        z-index: 130;
+        max-width: none;
+        margin: 0;
+        padding: 0 20px calc(40px + env(safe-area-inset-bottom));
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        background-color: var(--admin-bg);
+
+        .admin-detail-sticky{
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            margin: 0 -20px 20px;
+            padding: calc(10px + env(safe-area-inset-top)) 20px 14px;
+            border-bottom: 1px solid var(--admin-border);
+            background-color: var(--admin-bg);
+        }
+
+        .admin-detail-head{
+            flex-wrap: nowrap;
+            justify-content: space-between;
+            margin-bottom: 10px;
+        }
+
+        .admin-detail-kind{
+            order: 1;
+        }
+
+        /* Just the X, in a grey circle, on the right. No gap: the hidden
+           "Close" text would otherwise push the X off centre. */
+        .admin-back{
+            order: 2;
+            justify-content: center;
+            gap: 0;
+            line-height: 1;
+            width: 32px;
+            height: 32px;
+            margin: 0;
+            padding: 0;
+            border-radius: 50%;
+            background-color: var(--admin-surface);
+            font-size: 0;
+
+            .material-symbols-rounded{
+                display: block;
+                font-size: 20px;
+                line-height: 1;
+            }
+        }
+
+        .admin-detail-title{
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+
+            &:empty{
+                display: none;
+            }
+        }
+
+        .admin-detail-sticky:has(.admin-detail-title:empty) .admin-detail-head{
+            margin-bottom: 0;
+        }
+
+        /* The entry's own name line is replaced by the pinned copy above. */
+        .admin-detail-body .admin-entry-full > summary{
+            display: none;
+        }
+    }
+
+    /* The entry's buttons, tidied for a phone: "Move to …" full width on
+       top, then Edit details | Delete side by side, then "Mark as
+       cancelled" / "Reopen as New" (waitlist) full width, then any error. */
+    .admin-stage-buttons{
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+
+        .admin-action{
+            justify-content: center;
+            width: 100%;
+            min-width: 0;
+            height: 44px;
+            margin: 0;
+            box-sizing: border-box;
+            font-size: 14px;
+        }
+
+        .admin-action-primary{
+            grid-column: 1 / -1;
+            order: -2;
+        }
+
+        /* Edit details on the left, Delete on the right; either one alone
+           takes the whole row. */
+        .admin-edit-btn{
+            order: -1;
+        }
+
+        &:not(:has(.admin-action-danger)) .admin-edit-btn,
+        &:not(:has(.admin-edit-btn)) .admin-action-danger{
+            grid-column: 1 / -1;
+        }
+
+        .admin-stage-off-btn{
+            grid-column: 1 / -1;
+            order: 1;
+        }
+
+        /* Delete gets the same hairline border as Edit details here (phones
+           only, at the owner's request); its text stays red. */
+        .admin-action.admin-action-danger{
+            border-color: var(--admin-border);
+        }
+
+        .admin-action-error{
+            grid-column: 1 / -1;
+            order: 2;
+            text-align: center;
+
+            &:empty{
+                display: none;
+            }
+        }
+    }
+
+    body:has(.admin-detail-pane.admin-sheet:not([hidden])){
+        overflow: hidden;
     }
 }
 

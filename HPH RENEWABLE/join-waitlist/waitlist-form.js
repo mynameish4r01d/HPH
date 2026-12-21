@@ -37,18 +37,23 @@ const SHRINK_MAX_EDGE = 2400;
 const SHRINKABLE_TYPE = /^image\/(jpeg|png|webp)$/;
 
 // Keep in step with index.html and isValidWaitlist() in /firestore.rules.
-// Batteries per unit comes from the TSUN data sheets (max. 4 expansion packs).
-// `soon`: not available yet, so no price (no data-price in index.html, an
-// estimate of 0), no quantity or bill to fill in (showSystem()), and, when
-// opened from its page, its own heading (SOON_TITLE).
+// `perUnit`: batteries each unit takes (MSU4000 Elite: TSUN's max. 4
+// expansion packs; SigenStor Neo: 4 extra 7.5 kWh batteries on top of the 2
+// it comes with, 6 in all = 45 kWh). `alone`: batteries someone may sign up
+// for with no unit (MSU4000 owners adding B4000s; the Sigen battery on its
+// own has no real limit, at the owner's request, so the rule's 100).
+// `soon`: not available yet, so no price (no data-price in index.html, the
+// estimate box hidden, an estimate of 0), no bill upload (showSystem()), and,
+// when opened from its page, its own heading (SOON_TITLE).
 const SYSTEMS = {
-    "MSU4000 Elite": { unit: "MSU4000 Elite", battery: "B4000 Elite" },
-    "SigenStor Neo": { unit: "SigenStor Neo", battery: null, soon: true },
+    "MSU4000 Elite": { unit: "MSU4000 Elite", battery: "B4000 Elite", perUnit: 4, alone: 4 },
+    // Each SigenStor Neo comes with a 12 kW inverter and 15 kWh of battery
+    // (2 × 7.5 kWh); extra 7.5 kWh batteries are added here (2026-12-21).
+    "SigenStor Neo": { unit: "SigenStor Neo", battery: "Sigen Battery 7.5 kWh", perUnit: 4, alone: 100, soon: true },
 };
 const SOON_TITLE = (name) => `Join the ${name} Waitlist`;
 const SOON_INTRO = (name) => `The ${name} isn't available yet. Join the waitlist and we'll contact you first with its price and availability. There's no payment or commitment now.`;
 const MAX_UNITS = 10;
-const BATTERIES_PER_UNIT = 4;
 
 const isConfigured = Boolean(firebaseConfig && firebaseConfig.projectId && !firebaseConfig.projectId.startsWith("YOUR_"));
 
@@ -65,6 +70,7 @@ const systemField = form.querySelector(".visit-system-field");
 const qtyField = form.querySelector(".visit-qty-field");
 const estimateLines = qtyField.querySelector(".visit-estimate-lines");
 const estimateAmount = qtyField.querySelector(".visit-estimate-amount");
+const estimateBox = qtyField.querySelector(".visit-estimate");
 const billField = form.querySelector(".visit-bill-field");
 const fileInput = form.querySelector('[name="files"]');
 const fileList = form.querySelector(".visit-file-list");
@@ -125,7 +131,8 @@ function renderEstimate() {
 }
 
 function batteryMax(system) {
-    return BATTERIES_PER_UNIT * Math.max(1, qty(row(system, "unit")));
+    const units = qty(row(system, "unit"));
+    return units ? SYSTEMS[system].perUnit * units : SYSTEMS[system].alone;
 }
 
 // Clamps values, updates the +/- buttons and highlights rows above zero.
@@ -145,19 +152,18 @@ function refreshQuantities() {
     renderEstimate();
 }
 
-// Coming-soon systems (the SigenStor Neo) keep it simple: just contact details
-// and a note. There's no quantity to choose (one is saved, as the rule needs an
-// order) and no electricity bill upload (any bill already picked is dropped).
+// Coming-soon systems (the SigenStor Neo) have no price yet, so no estimate
+// box, and no electricity bill upload (any bill already picked is dropped).
 function showSystem(system) {
     const soon = Boolean(system && SYSTEMS[system].soon);
-    qtyField.hidden = !system || soon;
+    qtyField.hidden = !system;
+    estimateBox.hidden = soon;
     billField.hidden = soon;
     qtyField.querySelectorAll(".visit-qty-group").forEach((group) => {
         group.hidden = group.dataset.system !== system;
     });
     if (!system) return;
     if (soon) {
-        row(system, "unit").querySelector("input").value = 1;
         chosenFiles = [];
         sourceKeys = [];
         fileInput.value = "";
@@ -378,7 +384,6 @@ function validateQuantities() {
     if (!system) return true; // reported by validateSystem()
     const { unit, battery } = SYSTEMS[system];
     const units = qty(row(system, "unit"));
-    // The SigenStor Neo (coming soon) has no battery row.
     const batteryRow = row(system, "battery");
     const batteries = batteryRow ? qty(batteryRow) : 0;
     let message = "";
@@ -387,7 +392,9 @@ function validateQuantities() {
     } else if (units > MAX_UNITS) {
         message = `Please choose up to ${MAX_UNITS} ${unit} units, or contact us for larger orders.`;
     } else if (batteries > batteryMax(system)) {
-        message = `Each ${unit} supports up to ${BATTERIES_PER_UNIT} ${battery} batteries.`;
+        message = units
+            ? `Each ${unit} takes up to ${SYSTEMS[system].perUnit} ${battery} batteries.`
+            : `Please choose up to ${SYSTEMS[system].alone} ${battery} batteries, or contact us for larger orders.`;
     }
     return setFieldError(qtyField, message);
 }
