@@ -1922,7 +1922,8 @@
         if (!brain) return;
         var before = brain, next = Object.assign({}, brain); next[key] = sel.value;
         brain = next; syncBrain();
-        api({ action: "saveBrain", settings: next }).then(function (d) { brain = d.settings; syncBrain(); },
+        var change = {}; change[key] = sel.value;   // only this one (the server merges)
+        api({ action: "saveBrain", settings: change }).then(function (d) { brain = d.settings; syncBrain(); },
           function () { brain = before; syncBrain(); });
       };
       brainSels.push({ key: key, sel: sel }); bar.appendChild(sel);

@@ -284,6 +284,7 @@ authSdk.onAuthStateChanged(auth, async (user) => {
         resetPlanner();
         tabSearches = {};
         tabOpenIds = {};
+        briefPref = null;
         parkedForms = {};
         search.value = "";
         forgetMcpLink();
@@ -818,21 +819,61 @@ if (mcpRowEl) {
     mcpRowEl.querySelector(".admin-settings-name")?.remove();
     mcpRowEl.className = "admin-mcp admin-mcp-tandem";
 }
-const BRIEF_KEY = "hph-admin-brief";
+// The Overview summary switch is saved on the account (overviewBrief in
+// Tandem's settings, the "brain" / "saveBrain" actions in functions/tangee.js),
+// so it follows the person to every browser. Until it's loaded (once per
+// sign-in), no summary is shown or fetched. briefPref: null = not loaded.
+let briefPref = null;
+let briefPrefLoading = null;
 function briefOn() {
-    try { return localStorage.getItem(BRIEF_KEY) !== "off"; } catch { return true; }
+    return briefPref === true;
+}
+async function briefPrefCall(body) {
+    const cfg = window.TANGEE_CONFIG;
+    const token = cfg && cfg.endpoint && window.tangeeIdToken ? await window.tangeeIdToken() : null;
+    if (!token) throw new Error("Signed out");
+    const res = await fetch(cfg.endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(body),
+    });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok || !out.settings) throw new Error(out.error || `HTTP ${res.status}`);
+    return out.settings.overviewBrief !== false;
+}
+function loadBriefPref() {
+    if (briefPref !== null || briefPrefLoading) return;
+    const who = currentEmail;
+    briefPrefLoading = briefPrefCall({ action: "brain" })
+        .catch(() => true)   // couldn't ask: show it, as before
+        .then((on) => {
+            briefPrefLoading = null;
+            if (currentEmail !== who) return;
+            briefPref = on;
+            renderBrief();
+        });
 }
 window.tangeeSettingsSections = () => {
     const sections = [];
     if (role === "admin") {
         const row = el("label", "tg-voice-row");
         const text = el("span");
-        text.append(el("span", "tg-voice-name", "Show on the Overview"), el("small", "", "Tandem's summary of the admin page under Needs attention. This browser only."));
+        text.append(el("span", "tg-voice-name", "Show on the Overview"), el("small", "", "Tandem's summary of the admin page under Needs attention. Saved on your account."));
         const box = el("input", "tg-switch");
         box.type = "checkbox";
-        box.checked = briefOn();
-        box.addEventListener("change", () => {
-            try { localStorage.setItem(BRIEF_KEY, box.checked ? "on" : "off"); } catch {}
+        box.checked = briefPref !== false;
+        box.addEventListener("change", async () => {
+            const before = briefPref;
+            briefPref = box.checked;
+            renderBrief();
+            box.disabled = true;
+            try {
+                briefPref = await briefPrefCall({ action: "saveBrain", settings: { overviewBrief: box.checked } });
+            } catch {
+                briefPref = before;   // not saved: put the switch back
+            }
+            box.checked = briefPref !== false;
+            box.disabled = false;
             renderBrief();
         });
         row.append(text, box);
@@ -3209,6 +3250,7 @@ let briefLoading = null;   // the request in flight
 function renderBrief(refresh = false) {
     if (!briefCard) return;
     const cfg = window.TANGEE_CONFIG;
+    if (role === "admin" && briefPref === null) loadBriefPref();
     if (role !== "admin" || attentionClosed || !briefOn() || !cfg || !cfg.endpoint) {
         briefCard.hidden = true;
         return;

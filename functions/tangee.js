@@ -1033,21 +1033,26 @@ const MODELS = { haiku: "claude-haiku-5-5", sonnet: "claude-sonnet-5-5" };
 const MODEL_NAMES = { [MODELS.haiku]: "Haiku", [MODELS.sonnet]: "Sonnet" };
 const MODEL_CHOICES = ["auto", "haiku", "sonnet"];
 const EFFORTS = ["low", "medium", "high"];
-const BRAIN_DEFAULTS = { model: "auto", effort: "low" };
+// overviewBrief: whether the admin Overview shows Tandem's summary card (the
+// switch in Tandem's Settings, 2026-12-21), per account like the rest.
+const BRAIN_DEFAULTS = { model: "auto", effort: "low", overviewBrief: true };
 const brainDoc = (email) => admin.firestore().collection("tangeeSettings").doc(email);
 function cleanBrain(v) {
   v = v || {};
   return {
     model: MODEL_CHOICES.includes(v.model) ? v.model : BRAIN_DEFAULTS.model,
     effort: EFFORTS.includes(v.effort) ? v.effort : BRAIN_DEFAULTS.effort,
+    overviewBrief: typeof v.overviewBrief === "boolean" ? v.overviewBrief : BRAIN_DEFAULTS.overviewBrief,
   };
 }
 async function brainSettings(email) {
   const d = await brainDoc(email).get();
   return cleanBrain(d.exists ? d.data() : null);
 }
+// Only the settings given change (the chat's dropdowns send one, the Overview
+// switch another), so two places saving don't undo each other.
 async function saveBrain(email, body) {
-  const value = cleanBrain(body.settings);
+  const value = cleanBrain({ ...(await brainSettings(email)), ...(body.settings || {}) });
   await brainDoc(email).set({ ...value, updatedAt: admin.firestore.FieldValue.serverTimestamp() });
   return value;
 }
