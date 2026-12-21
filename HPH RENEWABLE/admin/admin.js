@@ -193,6 +193,13 @@ let role = null;
 let access = {};
 let currentEmail = "";
 let activeTab = "visits";
+// Each page keeps its own search (2026-12-21, at the owner's request): the
+// one search box shows the open page's text, and switching pages saves it
+// and brings back the other page's (blank the first time; see selectTab()).
+let tabSearches = {};
+// Likewise each page's open entry (desktop pane): switching pages closes the
+// one showing and reopens the new page's own, if it had one.
+let tabOpenIds = {};
 let activeProduct = "all";
 // The entry shown in the detail pane (desktop), as { tab, id }.
 let selected = null;
@@ -271,6 +278,9 @@ authSdk.onAuthStateChanged(auth, async (user) => {
         delete document.body.dataset.view;
         tangeeUser(null);
         resetPlanner();
+        tabSearches = {};
+        tabOpenIds = {};
+        search.value = "";
         forgetMcpLink();
         attentionClosed = false;
         brief = null;
@@ -2052,8 +2062,9 @@ function renderReferrals() {
         codeButton.type = "button";
         codeButton.title = `Show visit requests referred by ${person ? person.name : code}`;
         codeButton.addEventListener("click", () => {
-            search.value = code;
             showStage("visits", "all");
+            search.value = code;
+            renderList();
         });
         // Referrals as a bar, the installed part solid.
         const bar = el("span", "admin-referral-bar");
@@ -6896,6 +6907,7 @@ async function openLinkedEntry(tab, id) {
     tidyLoadedText();
     // Any search or filter could hide it from the list.
     search.value = "";
+    tabSearches[tab] = "";
     statusFilter.value = "all";
     sourceFilter.value = "all";
     activeProduct = "all";
@@ -11056,7 +11068,16 @@ function updateStatusFilter() {
 }
 
 function selectTab(name) {
+    const switching = Boolean(activeTab) && activeTab !== name;
+    if (switching) {
+        tabSearches[activeTab] = search.value;
+        search.value = tabSearches[name] || "";
+        tabOpenIds[activeTab] = selected && selected.tab === activeTab && !formOpen ? selected.id : null;
+    }
     activeTab = name;
+    // Each page stays on its own page: what the pane showed for the last page
+    // (an entry or a form) closes. Callers that open an entry do so after.
+    if (switching && (selected || formOpen || itemFormOpen)) closeEntry();
     setView("list");
     listTitle.textContent = tabLabel(name);
     // Desktop admins: the right-hand pane shows "Select an entry" until one is
@@ -11097,6 +11118,9 @@ function selectTab(name) {
     markProfile();
     updateStatusFilter();
     renderList();
+    // Back on a page: its own entry, if one was open there (desktop).
+    const reopen = switching && desktop.matches && tabOpenIds[name];
+    if (reopen && (data[name] || []).some((e) => e.id === reopen)) showEntry(name, reopen);
     // A user's right-hand pane follows the page: its home pane (e.g. "New
     // checklist"), unless an entry is open.
     if (role === "user" && !selected) showUserHome();

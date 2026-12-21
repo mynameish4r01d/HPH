@@ -9211,4 +9211,24 @@ button.admin-inv-stat{
     }
 }
 
+/* ===== Search boxes: clear button =====
+   The browser's own clear (×) button is blue on Macs; this swaps it for a
+   thin grey × like the page's other icons (2026-12-21, at the owner's
+   request), darker on hover. */
+input[type="search"]::-webkit-search-cancel-button{
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    margin-left: 6px;
+    background-color: var(--admin-subtle);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6.4 18.3 5.7 17.6 11.3 12 5.7 6.4 6.4 5.7 12 11.3 17.6 5.7 18.3 6.4 12.7 12 18.3 17.6 17.6 18.3 12 12.7Z'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6.4 18.3 5.7 17.6 11.3 12 5.7 6.4 6.4 5.7 12 11.3 17.6 5.7 18.3 6.4 12.7 12 18.3 17.6 17.6 18.3 12 12.7Z'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
+    cursor: pointer;
+}
+
+input[type="search"]::-webkit-search-cancel-button:hover{
+    background-color: var(--admin-text);
+}
+
 :where(b, strong, h1, h2, h3, h4, h5, h6, th) { font-weight: 600; }
