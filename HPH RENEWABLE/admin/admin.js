@@ -200,6 +200,10 @@ let tabSearches = {};
 // Likewise each page's open entry (desktop pane): switching pages closes the
 // one showing and reopens the new page's own, if it had one.
 let tabOpenIds = {};
+// And a form left open on a page (e.g. a half-filled Add sign-up) is parked,
+// fields and all, and put back when that page is opened again (2026-12-21,
+// at the owner's request, for copying details across from another page).
+let parkedForms = {};
 let activeProduct = "all";
 // The entry shown in the detail pane (desktop), as { tab, id }.
 let selected = null;
@@ -280,6 +284,7 @@ authSdk.onAuthStateChanged(auth, async (user) => {
         resetPlanner();
         tabSearches = {};
         tabOpenIds = {};
+        parkedForms = {};
         search.value = "";
         forgetMcpLink();
         attentionClosed = false;
@@ -11073,6 +11078,7 @@ function selectTab(name) {
         tabSearches[activeTab] = search.value;
         search.value = tabSearches[name] || "";
         tabOpenIds[activeTab] = selected && selected.tab === activeTab && !formOpen ? selected.id : null;
+        parkedForms[activeTab] = parkForm();
     }
     activeTab = name;
     // Each page stays on its own page: what the pane showed for the last page
@@ -11118,12 +11124,43 @@ function selectTab(name) {
     markProfile();
     updateStatusFilter();
     renderList();
-    // Back on a page: its own entry, if one was open there (desktop).
+    // Back on a page: its parked form, else its own entry, if one was open
+    // there (desktop).
     const reopen = switching && desktop.matches && tabOpenIds[name];
-    if (reopen && (data[name] || []).some((e) => e.id === reopen)) showEntry(name, reopen);
+    if (switching && parkedForms[name]) {
+        unparkForm(parkedForms[name]);
+        parkedForms[name] = null;
+    } else if (reopen && (data[name] || []).some((e) => e.id === reopen)) showEntry(name, reopen);
     // A user's right-hand pane follows the page: its home pane (e.g. "New
-    // checklist"), unless an entry is open.
-    if (role === "user" && !selected) showUserHome();
+    // checklist"), unless an entry or a form is open.
+    if (role === "user" && !selected && !formOpen && !itemFormOpen) showUserHome();
+}
+
+// The pane's form as it is now (its very nodes, so typed text, picked files
+// and listeners stay), or null when no form is open. Checklists aren't
+// parked: they have their own unsaved-changes check and state.
+function parkForm() {
+    if (!(formOpen || itemFormOpen) || detailPane.hidden || activeTab === "checklists") return null;
+    return {
+        kind: detailPane.querySelector(".admin-detail-kind").textContent,
+        title: [...detailPane.querySelector(".admin-detail-title").childNodes],
+        body: [...detailPane.querySelector(".admin-detail-body").childNodes],
+        backHidden: detailPane.querySelector(".admin-back").hidden,
+        selected, formOpen, itemFormOpen,
+    };
+}
+
+function unparkForm(p) {
+    detailPane.querySelector(".admin-detail-kind").textContent = p.kind;
+    detailPane.querySelector(".admin-detail-title").replaceChildren(...p.title);
+    detailPane.querySelector(".admin-detail-body").replaceChildren(...p.body);
+    selected = p.selected;
+    formOpen = p.formOpen;
+    itemFormOpen = p.itemFormOpen;
+    setBackButton({ hidden: p.backHidden });
+    overview.hidden = true;
+    detailPane.hidden = false;
+    markSelected();
 }
 
 addEntryActions.querySelector(".admin-add-entry").addEventListener("click", () => {
