@@ -83,6 +83,9 @@ const STALE_HOURS = 72;
 
 // Waitlist product filter, in this order.
 const WAITLIST_PRODUCTS = ["MSU4000 Elite", "MAU5000 Elite", "B4000 Elite", "B5000 Elite", "SigenStor Neo", "Sigen Battery 7.5 kWh", "Power Pack", "Power Pack DIY Kit"];
+// No longer carried (TSUN stopped the MAU5000 Elite): their chips show only
+// while a sign-up still lists them (2026-12-21, at the owner's request).
+const RETIRED_PRODUCTS = new Set(["MAU5000 Elite", "B5000 Elite"]);
 
 const status = document.querySelector(".admin-status");
 
@@ -2333,6 +2336,7 @@ function renderProductFilter() {
     const chips = [chip("all", "All products", plural(data.waitlist.length, ["sign-up", "sign-ups"]))];
     for (const name of WAITLIST_PRODUCTS) {
         const signups = data.waitlist.filter((w) => waitlistProducts(w).includes(name));
+        if (RETIRED_PRODUCTS.has(name) && !signups.length && activeProduct !== name) continue;
         const units = signups.reduce((sum, w) => sum + (w.quantities && Number.isFinite(w.quantities[name]) ? w.quantities[name] : 0), 0);
         chips.push(chip(name, name, `${plural(signups.length, ["sign-up", "sign-ups"])} · ${units} units`));
     }
@@ -6280,7 +6284,9 @@ async function saveEdit(tab, entry, values, kept, added) {
 // yet (0), so its estimate is 0.
 const WAITLIST_SYSTEMS = {
     "MSU4000 Elite": { unit: ["MSU4000 Elite", 250000], battery: ["B4000 Elite", 90000] },
-    "MAU5000 Elite": { unit: ["MAU5000 Elite", 150000], battery: ["B5000 Elite", 100000] },
+    // Retired: not offered in Add sign-up, only in Edit details for a sign-up
+    // still on it (so it can be moved to another system).
+    "MAU5000 Elite": { unit: ["MAU5000 Elite", 150000], battery: ["B5000 Elite", 100000], retired: true },
     // Comes with a 12 kW inverter and 15 kWh; extra 7.5 kWh batteries are 1-4
     // per unit, or up to 100 on their own (isSigenQty() in the rules).
     "SigenStor Neo": { unit: ["SigenStor Neo", 0], battery: ["Sigen Battery 7.5 kWh", 0], batteryLabel: "Extra 7.5 kWh batteries", perUnit: 4, alone: 100 },
@@ -6305,6 +6311,7 @@ function waitlistOrderFields(grid, entry = null) {
     const box = el("div", "admin-field admin-install-wide admin-waitlist-order");
     const system = el("select", "admin-select");
     for (const key of Object.keys(WAITLIST_SYSTEMS)) {
+        if (WAITLIST_SYSTEMS[key].retired && !(entry && entry.system === key)) continue;
         const option = el("option", "", WAITLIST_SYSTEMS[key].kit ? `${key} reservation` : `${key} system`);
         option.value = key;
         system.append(option);
