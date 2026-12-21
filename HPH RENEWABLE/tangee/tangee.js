@@ -1630,6 +1630,10 @@
       inner.appendChild(grid); page.appendChild(inner); page._mark = mark; mark();
       inner.appendChild(voiceBox());
       if (cfg.isOwner && cfg.isOwner()) inner.appendChild(costsBox());
+      // Sections the page adds (cfg.settingsSections: [{ title, body, open }]), each
+      // folding like Voice; the admin page puts the Tandem connector and the
+      // Overview summary switch here (2026-12-21).
+      (cfg.settingsSections ? cfg.settingsSections() || [] : []).forEach(function (spec) { inner.appendChild(extraBox(spec)); });
       inner.appendChild(chatsBox());
       w.appendChild(page);
     });
@@ -1925,6 +1929,14 @@
     });
     syncBrain(); loadBrain();
     return bar;
+  }
+
+  function extraBox(spec) {
+    var box = el("section", "tg-voice-set tg-extra-set"); box.setAttribute("aria-label", spec.title);
+    var head = el("div", "tg-costs-head", "<h3>" + esc(spec.title) + "</h3>"); box.appendChild(head);
+    box.appendChild(spec.body);
+    foldable(box, head, Boolean(spec.open));
+    return box;
   }
 
   // Settings → Chats: delete all of this person's chats, after "Are you sure?" (the

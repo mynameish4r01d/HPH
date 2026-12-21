@@ -5218,6 +5218,24 @@ button.admin-inv-stat{
     }
 }
 
+/* The same row inside Tandem's Settings (moved there 2026-12-21): no tile,
+   just the description, the link and Show / Copy. */
+.admin-mcp.admin-mcp-tandem{
+    display: block;
+    padding: 4px 0 16px;
+
+    .admin-settings-text{
+        display: flex;
+        flex-direction: column;
+    }
+
+    .admin-settings-desc{
+        font-size: 13px;
+        line-height: 1.5;
+        color: var(--admin-subtle);
+    }
+}
+
 .admin-mcp-link{
     margin-top: 8px;
     padding: 8px 10px;

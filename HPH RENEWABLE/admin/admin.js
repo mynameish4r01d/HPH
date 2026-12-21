@@ -805,6 +805,47 @@ navProfile.addEventListener("click", showSettings);
 const MCP_MASKED = "https://…/claudeMcp/••••••••••••";
 const mcpRows = [...settingsPane.querySelectorAll(".admin-mcp")].map(setupMcpRow);
 
+// Since 2026-12-21 (at the owner's request) the connector row lives in
+// Tandem's Settings, below API costs (owners only), with a switch for
+// Tandem's summary on the Overview: window.tangeeSettingsSections, called by
+// tangee.js each time its Settings opens. The row (and its Show / Copy
+// listeners) is taken out of the admin Settings and reused there, without its
+// icon tile and name (the folding section's title says it).
+const mcpRowEl = settingsPane.querySelector(".admin-mcp");
+if (mcpRowEl) {
+    mcpRowEl.remove();
+    mcpRowEl.querySelector(".admin-settings-tile")?.remove();
+    mcpRowEl.querySelector(".admin-settings-name")?.remove();
+    mcpRowEl.className = "admin-mcp admin-mcp-tandem";
+}
+const BRIEF_KEY = "hph-admin-brief";
+function briefOn() {
+    try { return localStorage.getItem(BRIEF_KEY) !== "off"; } catch { return true; }
+}
+window.tangeeSettingsSections = () => {
+    const sections = [];
+    if (role === "admin") {
+        const row = el("label", "tg-voice-row");
+        const text = el("span");
+        text.append(el("span", "tg-voice-name", "Show on the Overview"), el("small", "", "Tandem's summary of the admin page under Needs attention. This browser only."));
+        const box = el("input", "tg-switch");
+        box.type = "checkbox";
+        box.checked = briefOn();
+        box.addEventListener("change", () => {
+            try { localStorage.setItem(BRIEF_KEY, box.checked ? "on" : "off"); } catch {}
+            renderBrief();
+        });
+        row.append(text, box);
+        sections.push({ title: "Overview summary", body: row, open: false });
+    }
+    // The connector first, right under API costs.
+    if (mcpRowEl && window.tangeeIsOwner && window.tangeeIsOwner()) {
+        hideMcpLink();
+        sections.unshift({ title: "Tandem connector", body: mcpRowEl, open: false });
+    }
+    return sections;
+};
+
 function hideMcpLink() {
     mcpRows.forEach((row) => row.hide());
 }
@@ -3168,7 +3209,7 @@ let briefLoading = null;   // the request in flight
 function renderBrief(refresh = false) {
     if (!briefCard) return;
     const cfg = window.TANGEE_CONFIG;
-    if (role !== "admin" || attentionClosed || !cfg || !cfg.endpoint) {
+    if (role !== "admin" || attentionClosed || !briefOn() || !cfg || !cfg.endpoint) {
         briefCard.hidden = true;
         return;
     }

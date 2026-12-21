@@ -848,7 +848,9 @@
             isOwner: function () { return window.tangeeIsOwner ? window.tangeeIsOwner() : false; },
             // Record cards in replies (```record blocks), drawn by admin.js.
             renderRecord: function (type, id) { return window.tangeeRecord ? window.tangeeRecord(type, id) : null; },
-            recordsReady: function () { return window.tangeeRecordsReady ? window.tangeeRecordsReady() : false; }
+            recordsReady: function () { return window.tangeeRecordsReady ? window.tangeeRecordsReady() : false; },
+            // Extra folding sections in Tandem's Settings (the connector link, the Overview summary switch), from admin.js.
+            settingsSections: function () { return window.tangeeSettingsSections ? window.tangeeSettingsSections() : []; }
         };
     </script>
     <script defer src="../tangee/tangee.js"></script>
