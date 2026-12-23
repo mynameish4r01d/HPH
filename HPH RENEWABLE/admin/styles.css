@@ -9334,4 +9334,44 @@ input[type="search"]::-webkit-search-cancel-button:hover{
     background-color: var(--admin-text);
 }
 
+
+/* ===== Install the app (install.js): Settings and the phone menu ===== */
+[data-install][hidden]{
+    display: none !important;
+}
+
+.admin-install-app-note{
+    display: block;
+    margin-top: 8px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--admin-text);
+
+    &:empty{
+        display: none;
+    }
+}
+
+.admin-menu-install{
+    margin-top: 16px;
+
+    button{
+        width: 100%;
+        height: 48px;
+        border: 1px solid var(--admin-border);
+        border-radius: var(--admin-radius-sm);
+        background: none;
+        color: var(--admin-text);
+        font-family: inherit;
+        font-size: 15px;
+        font-weight: 500;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    & + .admin-menu-signout{
+        margin-top: 8px;
+    }
+}
+
 :where(b, strong, h1, h2, h3, h4, h5, h6, th) { font-weight: 600; }

@@ -25,9 +25,17 @@
 
   <link rel="icon" type="image/x-icon" href="../global-elements/element1.png">
 
+    <!-- Installable as an app: see install.js. -->
+    <link rel="manifest" href="app.webmanifest">
+    <link rel="apple-touch-icon" href="elements/element2.png">
+    <meta name="apple-mobile-web-app-title" content="HPH Admin">
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#FFFFFF">
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0F0F10">
+
     <title>Admin | HPH Renewable</title>
 
     <!--JAVA SCRIPT-->
+    <script src="install.js"></script>
     <script type="module" src="admin.js"></script>
     <script defer src="../portfolio-counters.js"></script>
     <script defer src="mac-select.js"></script>
@@ -66,6 +74,10 @@
             <div class="admin-menu-foot">
                 <div class="admin-menu-heading">Signed in as</div>
                 <div class="admin-menu-email"></div>
+                <div class="admin-menu-install" data-install hidden>
+                    <button type="button">Install the app</button>
+                    <span class="admin-install-app-note" role="status"></span>
+                </div>
                 <button type="button" class="admin-menu-signout">Sign out</button>
             </div>
         </div>
@@ -598,6 +610,22 @@
                                 <span class="admin-settings-text">
                                     <span class="admin-settings-name">Automatic sign-out</span>
                                     <span class="admin-settings-desc">After 15 minutes away from this page, or when the browser tab is closed</span>
+                                </span>
+                            </div>
+                            <!-- install.js; hidden inside the app itself. -->
+                            <div class="admin-settings-row admin-settings-info" data-install hidden>
+                                <span class="admin-settings-tile" aria-hidden="true">
+                                    <span class="material-symbols-rounded">install_desktop</span>
+                                </span>
+                                <span class="admin-settings-text">
+                                    <span class="admin-settings-name">Install the app</span>
+                                    <span class="admin-settings-desc">Opens this page in its own window, from its own icon. It needs the internet, and you sign in each time you open it</span>
+                                    <span class="admin-mcp-tools">
+                                        <button type="button" class="admin-mcp-btn">
+                                            <span class="material-symbols-rounded" aria-hidden="true">download</span>Install
+                                        </button>
+                                    </span>
+                                    <span class="admin-install-app-note" role="status"></span>
                                 </span>
                             </div>
                         </div>

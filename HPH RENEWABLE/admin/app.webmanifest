@@ -1,0 +1,16 @@
+{
+    "name": "HPH Admin",
+    "short_name": "HPH Admin",
+    "description": "HPH Renewable's Team Workspace",
+    "id": "/HPH%20RENEWABLE/admin/",
+    "start_url": "./",
+    "scope": "./",
+    "display": "standalone",
+    "background_color": "#FFFFFF",
+    "theme_color": "#FFFFFF",
+    "icons": [
+        { "src": "elements/element1.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+        { "src": "elements/element1.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+        { "src": "elements/element2.png", "sizes": "192x192", "type": "image/png", "purpose": "any" }
+    ]
+}
