@@ -28,6 +28,7 @@ import { findReferrer } from "../referral-codes.js";
 import { tidyName, tidyAddress } from "../text-format.js";
 import { GOOGLE_MAPS_API_KEY } from "../maps-config.js";
 import { initPlanner, showTodo, showCalendar, showCalendarEvent, loadTodos, resetPlanner } from "./planner.js";
+import { initOneDrive, setupOneDriveDrop, showOneDrive, resetOneDrive, oneDriveBusy, oneDriveUploads, oneDriveReturned } from "./onedrive.js";
 
 const FIREBASE_VERSION = "12.3.0";
 // Owners: permanent admins, fixed in code so nobody can be locked out. Keep
@@ -45,7 +46,7 @@ const OWNER_EMAILS = [
 const ACCESS_PAGES = [
     ["visits", "Ocular Visits"], ["waitlist", "Waitlist"], ["feedback", "Feedback"], ["nda", "NDA"],
     ["events", "Event Contacts"], ["installs", "Installs"], ["checklists", "Checklists"], ["inventory", "Inventory"], ["wishlist", "Wishlist"],
-    ["calendar", "Calendar"],
+    ["calendar", "Calendar"], ["onedrive", "OneDrive"],
 ];
 const ACCESS_LEVELS = ["view", "edit", "delete"];
 const LEVEL_LABELS = { off: "Off", view: "View", edit: "Edit", delete: "Edit + delete" };
@@ -282,6 +283,7 @@ authSdk.onAuthStateChanged(auth, async (user) => {
         delete document.body.dataset.view;
         tangeeUser(null);
         resetPlanner();
+        resetOneDrive();
         tabSearches = {};
         tabOpenIds = {};
         briefPref = null;
@@ -326,6 +328,8 @@ authSdk.onAuthStateChanged(auth, async (user) => {
         selectTab(activeTab);
         // Admins start on the overview (desktop: the list column hides).
         setView("overview");
+        // Back from connecting OneDrive at Microsoft.
+        if (oneDriveReturned()) showOneDrivePage();
     }
     firstLoad = loadSubmissions();
     loadTodos();
@@ -362,13 +366,16 @@ function applyAccess() {
     }
     // The shared Calendar is a page in Accounts; the To-do list is everyone's own.
     document.querySelector(".admin-nav-calendar").hidden = !can("calendar");
+    // Off for everyone but the owners until it's turned on in Accounts.
+    navOneDrive.hidden = !can("onedrive");
 }
 
-// A user's first page: their first list, or the Calendar if that's all they have.
+// A user's first page: their first list, or the Calendar or OneDrive if that's all they have.
 function openUserHome() {
-    const first = visiblePages().find((key) => key !== "calendar");
+    const first = visiblePages().find((key) => key !== "calendar" && key !== "onedrive");
     if (first) selectTab(first);
-    else showPlanner("calendar");
+    else if (can("calendar")) showPlanner("calendar");
+    else showOneDrivePage();
 }
 
 function showLoginError(message) {
@@ -539,6 +546,8 @@ function setMenu(open) {
 // the overview) or "list" (a tab's list, with the open entry on the right,
 // or "Select an entry" when nothing is open).
 const navOverview = document.querySelector(".admin-nav-overview");
+const navOneDrive = document.querySelector(".admin-nav-onedrive");
+const oneDrivePane = document.querySelector(".admin-onedrive");
 const navProfile = document.querySelector(".admin-nav-profile");
 const settingsPane = document.querySelector(".admin-settings");
 const listTitle = document.querySelector(".admin-list-title");
@@ -559,6 +568,9 @@ function setView(view) {
         plannerNav[page].classList.toggle("active", view === page);
         plannerNav[page].setAttribute("aria-current", String(view === page));
     }
+    oneDrivePane.hidden = view !== "onedrive";
+    navOneDrive.classList.toggle("active", view === "onedrive");
+    navOneDrive.setAttribute("aria-current", String(view === "onedrive"));
     markProfile();
     markMenuTab();
     if (view === "overview" && role === "admin") {
@@ -781,6 +793,7 @@ function showSettings() {
     setView("settings");
     settingsHome.hidden = false;
     suppliersPage.hidden = true;
+    settingsPane.querySelector(".admin-settings-alerts").hidden = true;
     settingsPane.querySelector('[data-settings="admin"]').hidden = role !== "admin";
     settingsPane.querySelector('[data-settings="inventory"]').hidden = !can("inventory");
     const count = document.querySelector('.admin-tab-count[data-count="accounts"]');
@@ -1040,6 +1053,7 @@ function showSuppliers(view = { page: "list" }) {
     if (view.page === "list" && supplierView.page === "list") supplierSearch = "";
     supplierView = view;
     settingsHome.hidden = true;
+    settingsPane.querySelector(".admin-settings-alerts").hidden = true;
     suppliersPage.hidden = false;
     drawSuppliers();
     mainArea.scrollTop = 0;
@@ -1439,6 +1453,144 @@ function drawSupplierForm(s) {
 
 settingsPane.querySelector(".admin-settings-open-suppliers").addEventListener("click", () => showSuppliers({ page: "list" }));
 
+// ---- Settings → Email alerts (owners)
+//
+// Who gets an email for each new entry from the public forms: the functions
+// notifyNewVisit, notifyNewWaitlist and notifyNewEventContact in
+// functions/index.js read Firestore settings/emailAlerts, { visits, waitlist,
+// events } (lists of emails) plus updatedAt/By. Until it's saved, every alert
+// goes to the function's own ADMIN_EMAILS (DEFAULT_ALERT_EMAILS here; keep the
+// two in step). The page lists every account with access, plus any address
+// already getting alerts that isn't an account (e.g. a personal Gmail), so it
+// isn't dropped unseen. Each tick saves at once. The rule is the
+// settings/emailAlerts match in /firestore.rules (owners only).
+const ALERT_KINDS = [
+    ["visits", "Visits", "Schedule a Visit requests"],
+    ["waitlist", "Waitlist", "Join the Waitlist sign-ups and Power Pack reservations"],
+    ["events", "Events", "Event Sign-up page"],
+];
+const DEFAULT_ALERT_EMAILS = ["harold.t.hermosa@gmail.com", "jeff.hermosa@gmail.com", "lerin.hermosa@gmail.com"];
+const MAX_ALERT_EMAILS = 30;
+const alertsPage = settingsPane.querySelector(".admin-settings-alerts");
+let alertLists = null;          // { visits: [...], waitlist: [...], events: [...] }
+let alertsFromDefaults = false; // nothing saved yet: showing the function's defaults
+let alertSaving = Promise.resolve();
+
+async function showEmailAlerts() {
+    settingsHome.hidden = true;
+    suppliersPage.hidden = true;
+    alertsPage.hidden = false;
+    mainArea.scrollTop = 0;
+    alertsPage.replaceChildren(settingsBack("Settings", showSettings), settingsTitle("Email alerts"),
+        el("p", "admin-settings-intro", "Loading…"));
+    try {
+        const snap = await firestore.getDoc(firestore.doc(db, "settings", "emailAlerts"));
+        const saved = snap.exists() ? snap.data() : null;
+        alertsFromDefaults = !saved;
+        alertLists = Object.fromEntries(ALERT_KINDS.map(([key]) => [key,
+            saved && Array.isArray(saved[key]) ? saved[key].map((e) => String(e).toLowerCase()) : [...DEFAULT_ALERT_EMAILS]]));
+    } catch (err) {
+        alertsPage.replaceChildren(settingsBack("Settings", showSettings), settingsTitle("Email alerts"),
+            el("p", "admin-settings-intro admin-mail-error", err && err.code === "permission-denied"
+                ? "Couldn't load the email alerts: publish the latest Firestore rules first."
+                : "Couldn't load the email alerts. Check your connection and try again."));
+        return;
+    }
+    if (!alertsPage.hidden) drawEmailAlerts();
+}
+
+function drawEmailAlerts() {
+    const intro = el("p", "admin-settings-intro",
+        "Tick who gets an email when someone submits each public form. Entries added on this page never send one. Changes save straight away.");
+    const status = el("p", "admin-mail-status");
+    status.setAttribute("role", "status");
+    if (alertsFromDefaults) status.textContent = "Not changed yet: the three owners' addresses get every alert.";
+
+    // Accounts with access (owners first), then addresses that aren't accounts.
+    const accounts = (data.accounts || []).filter(hasAccess);
+    const known = new Set(accounts.map((a) => a.email.toLowerCase()));
+    const others = [...new Set(ALERT_KINDS.flatMap(([key]) => alertLists[key]))].filter((e) => !known.has(e)).sort();
+    const rows = [
+        ...accounts.map((a) => ({ email: a.email.toLowerCase(), name: a.name || "", note: accountRoleLabel(a), access: a })),
+        ...others.map((email) => ({ email, name: "", note: "Not an admin account" })),
+    ];
+
+    const table = el("div", "admin-mail-table");
+    table.setAttribute("role", "table");
+    table.setAttribute("aria-label", "Email alerts by account");
+    const head = el("div", "admin-mail-row admin-mail-head");
+    head.setAttribute("role", "row");
+    head.append(el("span", "admin-mail-who", "Account"));
+    for (const [, short, long] of ALERT_KINDS) {
+        const th = el("span", "admin-mail-col", short);
+        th.title = long;
+        head.append(th);
+    }
+    table.append(head);
+
+    const empties = el("p", "admin-mail-warning");
+    const showEmpties = () => {
+        const none = ALERT_KINDS.filter(([key]) => !alertLists[key].length).map(([, short]) => short);
+        empties.textContent = none.length ? `Nobody gets ${none.join(" or ")} alerts.` : "";
+    };
+
+    for (const row of rows) {
+        const line = el("div", "admin-mail-row");
+        line.setAttribute("role", "row");
+        const who = el("span", "admin-mail-who");
+        who.append(el("span", "admin-mail-email", row.name ? `${row.name} · ${row.email}` : row.email),
+            el("span", "admin-mail-note", row.note));
+        line.append(who);
+        for (const [key, short] of ALERT_KINDS) {
+            const cell = el("label", "admin-mail-col");
+            const box = el("input");
+            box.type = "checkbox";
+            box.checked = alertLists[key].includes(row.email);
+            box.setAttribute("aria-label", `${short} alerts for ${row.email}`);
+            // An account that can't open that page can still get its emails;
+            // say so, since the email links to the entry.
+            if (row.access && row.access.source !== "owner" && !ACCESS_LEVELS.includes(row.access.access[key])) {
+                cell.title = "This account can't open this page, but can still get its emails";
+                cell.classList.add("admin-mail-noaccess");
+            }
+            box.addEventListener("change", () => {
+                const list = alertLists[key].filter((e) => e !== row.email);
+                if (box.checked) list.push(row.email);
+                if (list.length > MAX_ALERT_EMAILS) { box.checked = false; status.textContent = `At most ${MAX_ALERT_EMAILS} people per alert.`; return; }
+                alertLists[key] = list;
+                showEmpties();
+                saveEmailAlerts(status);
+            });
+            cell.append(box);
+            line.append(cell);
+        }
+        table.append(line);
+    }
+    showEmpties();
+    alertsPage.replaceChildren(settingsBack("Settings", showSettings), settingsTitle("Email alerts"), intro, table, empties, status);
+}
+
+// Saves are chained, so quick ticks land in order; each saves every list.
+function saveEmailAlerts(status) {
+    status.textContent = "Saving…";
+    const lists = JSON.parse(JSON.stringify(alertLists));
+    alertSaving = alertSaving.then(async () => {
+        try {
+            await firestore.setDoc(firestore.doc(db, "settings", "emailAlerts"), {
+                ...lists, updatedAt: firestore.serverTimestamp(), updatedBy: currentEmail,
+            });
+            alertsFromDefaults = false;
+            status.textContent = "Saved. New emails go to the people ticked.";
+        } catch (err) {
+            status.textContent = err && err.code === "permission-denied"
+                ? "Couldn't save: publish the latest Firestore rules first."
+                : "Couldn't save. Check your connection and try again.";
+        }
+    });
+}
+
+settingsPane.querySelector(".admin-settings-open-alerts").addEventListener("click", showEmailAlerts);
+
 // The account at the bottom of the navigation: initials, role and email.
 function fillNavAccount() {
     const local = currentEmail.split("@")[0] || "";
@@ -1473,8 +1625,9 @@ function buildMenu() {
     navTangee.title = "Tandem";
     plannerNav.todo.title = "To-do";
     plannerNav.calendar.title = "Calendar";
+    navOneDrive.title = "OneDrive";
     // Admins: Overview first, its own page (body[data-view="overview"]). Tandem and To-do are for everyone.
-    const planner = [["todo", "To-do"], ...(can("calendar") ? [["calendar", "Calendar"]] : [])];
+    const planner = [["todo", "To-do"], ...(can("calendar") ? [["calendar", "Calendar"]] : []), ...(can("onedrive") ? [["onedrive", "OneDrive"]] : [])];
     const tabs = role === "admin" ? [["overview", "Overview"], ["alerts", "Alerts"], ["tangee", "Tandem"], ...planner, ...MENU_TABS.admin] : [["tangee", "Tandem"], ...planner, ...MENU_TABS.admin.filter(([key]) => can(key))];
     // The phone menu's small heading names the workspace.
     menu.querySelector(".admin-menu-title").textContent = role === "admin" ? "Admin Overview" : "Workspace";
@@ -1499,6 +1652,8 @@ function buildMenu() {
                 showTangee();
             } else if (key === "todo" || key === "calendar") {
                 showPlanner(key);
+            } else if (key === "onedrive") {
+                showOneDrivePage();
             } else {
                 document.querySelector(`.admin-tab[data-tab="${key}"]`).click();
             }
@@ -1537,7 +1692,7 @@ function buildMenu() {
 
 function markMenuTab() {
     const view = document.body.dataset.view;
-    const page = ["overview", "alerts", "tangee", "todo", "calendar"].includes(view) ? view : activeTab;
+    const page = ["overview", "alerts", "tangee", "todo", "calendar", "onedrive"].includes(view) ? view : activeTab;
     for (const button of menuPages()) {
         const active = button.dataset.tab === page;
         button.classList.toggle("active", active);
@@ -6892,6 +7047,36 @@ initPlanner({
     },
 });
 
+// ---------------------------------------------------------------- OneDrive
+// The team's files in one connected OneDrive, drawn by ./onedrive.js (styles in
+// onedrive.css) through functions/onedrive.js. A page in Accounts: View lists
+// and downloads, Edit also uploads (the server checks too).
+function showOneDrivePage() {
+    if (!role || !can("onedrive")) return;
+    selected = null;
+    formOpen = false;
+    itemFormOpen = false;
+    detailPane.hidden = true;
+    detailPane.querySelector(".admin-detail-body").replaceChildren();
+    detailPane.querySelector(".admin-detail-title").replaceChildren();
+    overview.hidden = true;
+    setView("onedrive");
+    markSelected();
+    showOneDrive();
+    mainArea.scrollTop = 0;
+    if (!desktop.matches) window.scrollTo({ top: 0 });
+}
+
+navOneDrive.addEventListener("click", showOneDrivePage);
+initOneDrive({
+    pane: oneDrivePane,
+    el,
+    can: (level) => can("onedrive", level),
+    owner: () => role === "admin",
+    token: () => (auth.currentUser ? auth.currentUser.getIdToken() : ""),
+});
+setupOneDriveDrop();
+
 // -------------------------------------------------------- links to a record
 // …/admin/#<page>/<id> opens that record, e.g. #visits/abc123: a page in
 // LINK_PAGES, or #suppliers/<id> (a profile in Settings), or
@@ -9208,7 +9393,7 @@ async function saveQuick(item) {
 // save what's waiting straight away and ask the browser to confirm leaving.
 window.addEventListener("beforeunload", (e) => {
     // A system preset (or its undo) part-way through counts as waiting too.
-    if (saveWaitingStock().waiting || presetRun || (checklistDirty && checklistDirty())) e.preventDefault();
+    if (saveWaitingStock().waiting || presetRun || oneDriveBusy() || (checklistDirty && checklistDirty())) e.preventDefault();
 });
 
 // Starts saving every count change that's waiting; `saves` settle when done.
@@ -9246,7 +9431,7 @@ async function signOutAway() {
     if (!auth.currentUser) return;
     signedOutAway = true;
     try {
-        await Promise.allSettled([...saveWaitingStock().saves, flushChecklist ? flushChecklist() : null, presetRun]);
+        await Promise.allSettled([...saveWaitingStock().saves, flushChecklist ? flushChecklist() : null, presetRun, oneDriveUploads()]);
     } finally {
         await authSdk.signOut(auth);
     }

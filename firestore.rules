@@ -12,7 +12,8 @@ service cloud.firestore {
     //     (`access`), set by the owners in the Accounts section: 'view' (1),
     //     'edit' (2) or 'delete' (3, edit + delete); a page left out is off.
     //     Pages: visits, waitlist, feedback, nda, installs, checklists,
-    //     inventory, wishlist, calendar (ACCESS_PAGES in admin.js). Entries from before
+    //     inventory, wishlist, calendar, onedrive (ACCESS_PAGES in admin.js;
+    //     onedrive is checked by functions/onedrive.js, not here). Entries from before
     //     the one Checklists page may still have inspection / installation
     //     instead; canChecklists() takes either.
     //   - The original Team Workspace and installer emails keep their old
@@ -69,6 +70,20 @@ service cloud.firestore {
     }
     match /syncState/opensolarReview {
       allow read: if isOwner();
+    }
+
+    // Who gets the new-entry emails (Settings → Email alerts, owners only):
+    // lists of addresses read by functions/index.js (notifyNewVisit,
+    // notifyNewWaitlist, notifyNewEventContact) with the Admin SDK.
+    match /settings/emailAlerts {
+      allow read: if isOwner();
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['visits', 'waitlist', 'events', 'updatedAt', 'updatedBy'])
+        && request.resource.data.visits is list && request.resource.data.visits.size() <= 30
+        && request.resource.data.waitlist is list && request.resource.data.waitlist.size() <= 30
+        && request.resource.data.events is list && request.resource.data.events.size() <= 30
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy == request.auth.token.email;
     }
 
     // "Share Your Experience" feedback from the website (HPH RENEWABLE/feedback/).
@@ -527,7 +542,7 @@ service cloud.firestore {
         && isText(data.name, 0, 100)
         && data.access is map
         && data.access.keys().hasOnly(['visits', 'waitlist', 'feedback', 'nda', 'events', 'installs', 'checklists',
-                                       'inspection', 'installation', 'inventory', 'wishlist', 'calendar'])
+                                       'inspection', 'installation', 'inventory', 'wishlist', 'calendar', 'onedrive'])
         && data.access.values().hasOnly(['view', 'edit', 'delete'])
         && data.updatedAt == request.time
         && data.updatedBy == request.auth.token.email;

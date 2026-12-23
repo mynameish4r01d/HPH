@@ -1,0 +1,955 @@
+/* ===== OneDrive (onedrive.js) =====
+   Its own page (body[data-view="onedrive"]), with no list column, like Alerts.
+   Uses the admin page's --admin-* colours and radius tokens, so dark mode
+   follows. Loaded after styles.css. */
+
+.admin-onedrive{
+    position: relative;
+    max-width: 1000px;
+    margin: 0 auto;
+    font-family: inter;
+    color: var(--admin-text);
+
+    .material-symbols-rounded{
+        font-variation-settings: "FILL" 0, "wght" 300;
+    }
+
+    [hidden]{
+        display: none !important;
+    }
+
+    button:focus-visible, a:focus-visible{
+        outline: 2px solid var(--admin-mark);
+        outline-offset: 2px;
+    }
+}
+
+.admin-onedrive[hidden]{
+    display: none;
+}
+
+@media only screen and (min-width:751px){
+    body[data-view="onedrive"] .admin-dashboard{
+        grid-template-columns: var(--nav-w) minmax(0, 1fr);
+        grid-template-areas: "nav main";
+
+        .admin-sidebar{
+            display: none;
+        }
+    }
+
+    body[data-view="onedrive"] .admin-nav{
+        border-right-color: transparent;
+    }
+
+    /* Room to drop files anywhere under a short list. The title, the search box
+       and the icons share the first row; everything else spans the page. */
+    .admin-onedrive{
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(160px, 260px) auto;
+        align-content: start;
+        column-gap: 12px;
+        min-height: 100%;
+
+        > *{
+            grid-column: 1 / -1;
+            min-width: 0;
+        }
+
+        .od-head{
+            display: contents;
+        }
+
+        .admin-title, .od-search-bar, .od-tools{
+            grid-row: 1;
+            align-self: center;
+        }
+
+        .admin-title{ grid-column: 1; }
+        .od-search-bar{ grid-column: 2; }
+        .od-tools{ grid-column: 3; }
+    }
+
+    .admin-nav .admin-nav-onedrive.active{
+        background-color: color-mix(in srgb, var(--admin-text) 7%, transparent);
+        color: var(--admin-text);
+        font-weight: 600;
+    }
+}
+
+body[data-view="onedrive"] .admin-pane-empty{
+    display: none !important;
+}
+
+.od-head{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+}
+
+/* Icons without boxes; the last one's edge lines up with the list. */
+.od-tools{
+    display: flex;
+    flex: 0 0 auto;
+    gap: 4px;
+    margin-right: -8px;
+}
+
+.od-tool{
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: none;
+    border-radius: var(--admin-radius-xs);
+    background: none;
+    color: var(--admin-text);
+    text-decoration: none;
+    cursor: pointer;
+
+    .material-symbols-rounded{
+        font-size: 24px;
+    }
+
+    &:hover{
+        background-color: var(--admin-surface);
+    }
+}
+
+/* The magnifying glass is a Material Symbol's outline, in the muted grey. */
+.od-search{
+    width: 100%;
+    box-sizing: border-box;
+    height: 36px;
+    margin: 0;
+    padding: 0 10px 0 34px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237D8187' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='10' cy='10' r='5.8'/%3E%3Cpath d='m14.4 14.4 5 5'/%3E%3C/svg%3E") 9px center / 18px no-repeat;
+    color: var(--admin-text);
+    font-family: inter;
+    font-size: 14px;
+    -webkit-appearance: none;
+    appearance: none;
+
+    &::placeholder{
+        color: var(--admin-muted);
+    }
+
+    &:focus{
+        outline: none;
+        border-color: var(--admin-text);
+    }
+}
+
+.od-crumbs{
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 2px;
+    min-height: 32px;
+    margin: 20px 0 8px -6px;
+
+    .material-symbols-rounded{
+        font-size: 18px;
+        color: var(--admin-subtle);
+    }
+}
+
+.od-crumb{
+    padding: 5px 6px;
+    border: none;
+    border-radius: var(--admin-radius-xs);
+    background: none;
+    color: var(--admin-muted);
+    font-family: inter;
+    font-size: 14px;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+button.od-crumb{
+    cursor: pointer;
+
+    &:hover{
+        background-color: var(--admin-surface);
+        color: var(--admin-text);
+    }
+}
+
+.od-here{
+    color: var(--admin-text);
+    font-weight: 500;
+}
+
+.od-message, .od-empty{
+    margin: 12px 0;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--admin-muted);
+}
+
+.od-error{
+    color: var(--admin-error);
+}
+
+.od-account{
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    margin: 24px 0 0;
+    font-size: 13px;
+    color: var(--admin-muted);
+}
+
+/* ---- the list */
+.od-list{
+    transition: opacity 0.15s;
+
+    &.od-waiting{
+        opacity: 0.45;
+        pointer-events: none;
+    }
+}
+
+/* "New folder": the name to type. */
+.od-name-form{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 16px;
+
+    .material-symbols-rounded{
+        font-size: 24px;
+        color: var(--admin-subtle);
+    }
+}
+
+.od-name-input{
+    flex: 1;
+    min-width: 0;
+    max-width: 320px;
+    height: 36px;
+    box-sizing: border-box;
+    padding: 0 12px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    background-color: var(--admin-field);
+    color: var(--admin-text);
+    font-family: inter;
+    font-size: 14px;
+
+    &:focus{
+        outline: none;
+        border-color: var(--admin-text);
+    }
+}
+
+/* Laid out like Finder's list: striped rows with rounded ends, no lines between. */
+.od-table{
+    --od-stripe: color-mix(in srgb, var(--admin-text) 4%, transparent);
+    --od-hover: color-mix(in srgb, var(--admin-text) 8%, transparent);
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: fixed;
+
+    th, td{
+        height: 36px;
+        padding: 0 12px;
+        text-align: left;
+        color: var(--admin-muted);
+        font-size: 13px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    thead th{
+        position: relative;
+        height: 34px;
+        padding: 0;
+        border-bottom: 1px solid var(--admin-border);
+        font-weight: 400;
+    }
+
+    tbody::before{
+        content: "";
+        display: block;
+        height: 6px;
+    }
+
+    tbody tr:nth-child(even) td{
+        background-color: var(--od-stripe);
+    }
+
+    tbody tr:not(.od-note):hover td{
+        background-color: var(--od-hover);
+    }
+
+    td:first-child{ border-radius: var(--admin-radius-xs) 0 0 var(--admin-radius-xs); }
+    td:last-child{ border-radius: 0 var(--admin-radius-xs) var(--admin-radius-xs) 0; }
+    td:only-child{ border-radius: var(--admin-radius-xs); }
+
+    /* Room for a folder's arrow, then a step in for each folder it's inside. */
+    td.od-name{ padding-left: calc(26px + var(--od-depth, 0) * 20px); }
+    .od-note td{ padding-left: calc(56px + var(--od-depth, 0) * 20px); }
+
+    .od-date{ width: var(--od-w-date, 194px); }
+    .od-size{ width: var(--od-w-size, 84px); }
+    td.od-size{ text-align: right; }
+    .od-kind{ width: var(--od-w-kind, 144px); }
+    .od-by{ width: var(--od-w-by, 130px); }
+    .od-act{ width: 40px; padding: 0 2px; text-align: right; }
+    &.od-with-delete .od-act{ width: 74px; }
+}
+
+.od-sort{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    height: 100%;
+    padding: 0 12px;
+    border: none;
+    background: none;
+    color: var(--admin-muted);
+    font-family: inter;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+
+    .od-name &{ padding-left: 26px; }
+
+    .material-symbols-rounded{
+        font-size: 18px;
+    }
+
+    &:hover, [aria-sort$="cending"] &{
+        color: var(--admin-text);
+    }
+
+    [aria-sort$="cending"] &{
+        font-weight: 600;
+    }
+
+    .admin-onedrive &:focus-visible{
+        outline-offset: -2px;
+    }
+}
+
+/* The short upright lines between the headings: drag one to resize. */
+.od-resize{
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 10px;
+    cursor: col-resize;
+    touch-action: none;
+
+    &::before{
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 8px;
+        bottom: 8px;
+        width: 1px;
+        background-color: var(--admin-border);
+    }
+
+    &:is(:hover, :focus-visible, .od-resizing)::before{
+        width: 2px;
+        background-color: var(--admin-text);
+    }
+
+    &:focus{
+        outline: none;
+    }
+}
+
+.od-line{
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.od-arrow{
+    position: absolute;
+    right: 100%;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 28px;
+    padding: 0;
+    border: none;
+    border-radius: var(--admin-radius-xs);
+    background: none;
+    color: var(--admin-muted);
+    cursor: pointer;
+
+    .material-symbols-rounded{
+        font-size: 18px;
+        transition: transform 0.15s;
+    }
+
+    &:hover{
+        color: var(--admin-text);
+    }
+
+    &[aria-expanded="true"] .material-symbols-rounded{
+        transform: rotate(90deg);
+    }
+
+    .admin-onedrive &:focus-visible{
+        outline-offset: -2px;
+    }
+}
+
+.od-title{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 6px 0;
+    border: none;
+    background: none;
+    color: var(--admin-text);
+    font-family: inter;
+    font-size: 14px;
+    text-align: left;
+    text-decoration: none;
+
+    > span:last-child{
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .material-symbols-rounded{
+        flex: 0 0 auto;
+        font-size: 21px;
+        color: var(--admin-subtle);
+    }
+
+    .admin-onedrive &:focus-visible{
+        outline-offset: -2px;
+    }
+}
+
+.od-folder{
+    .material-symbols-rounded{
+        font-variation-settings: "FILL" 1, "wght" 300;
+    }
+}
+
+button.od-title{
+    cursor: pointer;
+}
+
+:is(a, button).od-title:hover > span:last-child{
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+/* Under a search result's name: the folder it's in. */
+.od-place{
+    display: block;
+    max-width: 100%;
+    margin: -4px 0 0 29px;
+    padding: 0 0 7px;
+    border: none;
+    background: none;
+    color: var(--admin-muted);
+    font-family: inter;
+    font-size: 12px;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:hover{
+        color: var(--admin-text);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
+
+    .admin-onedrive &:focus-visible{
+        outline-offset: -2px;
+    }
+}
+
+.od-meta{
+    display: none;
+}
+
+.od-get{
+    display: inline-grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: none;
+    border-radius: var(--admin-radius-xs);
+    background: none;
+    color: var(--admin-text);
+    cursor: pointer;
+
+    .material-symbols-rounded{
+        font-size: 20px;
+    }
+
+    &:hover{
+        background-color: var(--admin-surface);
+    }
+
+    &:disabled{
+        opacity: 0.4;
+        cursor: default;
+    }
+}
+
+/* With a mouse, the bin only shows on the row it's for. */
+@media (hover: hover){
+    tr:not(:hover, :focus-within) .od-delete{
+        opacity: 0;
+    }
+}
+
+.od-delete:hover{
+    color: var(--admin-error);
+}
+
+.od-hidden{
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+/* ---- uploads */
+/* A pop-up at the bottom right of the window, over the page. */
+.od-queue{
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 90;
+    box-sizing: border-box;
+    width: 340px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    background-color: var(--admin-bg);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+    animation: od-rise 0.2s ease-out;
+    transition: opacity 0.2s;
+
+    &.od-leaving{
+        opacity: 0;
+    }
+}
+
+@keyframes od-rise{
+    from{
+        opacity: 0;
+        transform: translateY(12px);
+    }
+}
+
+.od-queue-head{
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 48px;
+    padding: 0 8px 0 14px;
+}
+
+.od-queue-title{
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.od-queue-fold .material-symbols-rounded{
+    transition: transform 0.2s;
+}
+
+.od-folded .od-queue-fold .material-symbols-rounded{
+    transform: rotate(180deg);
+}
+
+.od-queue-list{
+    max-height: min(300px, 50vh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-top: 1px solid var(--admin-border);
+
+    .od-folded &{
+        display: none;
+    }
+}
+
+.od-upload{
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 56px;
+    box-sizing: border-box;
+    padding: 8px 8px 8px 14px;
+}
+
+/* Progress as a circle that fills clockwise (--od-share, 0 to 1). */
+@property --od-share{
+    syntax: "<number>";
+    inherits: true;   /* the circle is drawn by ::before */
+    initial-value: 0;
+}
+
+.od-ring{
+    position: relative;
+    flex: 0 0 auto;
+    width: 22px;
+    height: 22px;
+
+    &::before{
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        background: conic-gradient(var(--admin-text) calc(var(--od-share) * 360deg), var(--admin-border) 0);
+        -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+        mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+    }
+
+    transition: --od-share 0.25s linear;
+}
+
+/* Finished: a full circle with a tick. Failed: a red one with an exclamation mark. */
+.od-ring-done, .od-ring-failed{
+    border-radius: 50%;
+    background-color: var(--admin-text);
+
+    &::before{
+        inset: 4px;
+        border-radius: 0;
+        background: var(--admin-bg);
+        -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 7.5 3 3 6-6.5'/%3E%3C/svg%3E") center / contain no-repeat;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 7.5 3 3 6-6.5'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+}
+
+.od-ring-failed{
+    background-color: var(--admin-error);
+
+    &::before{
+        -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M7 2v6M7 11.6v.1'/%3E%3C/svg%3E");
+        mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M7 2v6M7 11.6v.1'/%3E%3C/svg%3E");
+    }
+}
+
+.od-upload-text{
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    font-size: 13px;
+}
+
+.od-upload-name{
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.od-upload-state{
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--admin-muted);
+    overflow-wrap: anywhere;
+}
+
+.od-failed .od-upload-state{
+    color: var(--admin-error);
+}
+
+.od-quiet{
+    flex: 0 0 auto;
+    padding: 6px 8px;
+    border: none;
+    border-radius: var(--admin-radius-xs);
+    background: none;
+    color: var(--admin-text);
+    font-family: inter;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+
+    &:hover{
+        background-color: var(--admin-surface);
+    }
+}
+
+/* ---- the viewer (.admin-viewer in styles.css is its dark page and bar) */
+.od-viewer{
+    .admin-viewer-stage{
+        padding: 0 16px 16px;
+    }
+
+    .material-symbols-rounded{
+        font-variation-settings: "FILL" 0, "wght" 300;
+    }
+
+    [hidden]{
+        display: none !important;
+    }
+}
+
+.od-viewer-get{
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 6px;
+    height: 40px;
+    padding: 0 12px;
+    border: none;
+    border-radius: var(--admin-radius-xs);
+    background: none;
+    color: #FFFFFF;
+    font-family: inter;
+    font-size: 13px;
+    cursor: pointer;
+
+    .material-symbols-rounded{ font-size: 20px; }
+
+    &:hover{ background-color: rgba(255, 255, 255, 0.12); }
+
+    &:disabled{ opacity: 0.5; }
+}
+
+.od-viewer-body{
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    height: 100%;
+}
+
+.od-viewer-note{
+    position: absolute;
+    max-width: 320px;
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.5;
+    text-align: center;
+    color: #A1A1A6;
+}
+
+.od-viewer-media{
+    max-width: 100%;
+    max-height: 100%;
+}
+
+audio.od-viewer-media{
+    width: min(480px, 100%);
+}
+
+.od-viewer-pdf, .od-viewer-text, .od-viewer-pages{
+    box-sizing: border-box;
+    width: min(1100px, 100% - 128px);
+    height: 100%;
+    margin: 0;
+    border: none;
+    border-radius: var(--admin-radius-sm);
+}
+
+.od-viewer-pdf{
+    background-color: #FFFFFF;
+}
+
+.od-viewer-text{
+    padding: 24px;
+    overflow: auto;
+    background-color: #FFFFFF;
+    color: #1A1A1A;
+    font-size: 13px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.od-viewer-pages{
+    overflow-y: auto;
+}
+
+.od-viewer-page{
+    width: 100%;
+    margin-bottom: 8px;
+    background-color: #FFFFFF;
+
+    canvas{
+        display: block;
+        width: 100%;
+        height: 100%;
+    }
+}
+
+/* ---- dragging files over the page */
+.od-drop{
+    display: none;
+    position: absolute;
+    inset: -12px;
+    place-items: center;
+    border: 1px dashed var(--admin-mark);
+    border-radius: var(--admin-radius-sm);
+    background-color: color-mix(in srgb, var(--admin-bg) 88%, transparent);
+    font-size: 15px;
+    font-weight: 500;
+    pointer-events: none;
+}
+
+.od-dragging .od-drop{
+    display: grid;
+}
+
+@media only screen and (max-width:750px){
+    body[data-view="onedrive"] .admin-sidebar{
+        display: none;
+    }
+
+    body[data-view="onedrive"] .admin-page{
+        padding-bottom: 32px;
+    }
+
+    /* 16px stops iPhones zooming in on the boxes. */
+    .od-name-input, .od-search{
+        height: 44px;
+        font-size: 16px;
+    }
+
+    /* The search box stays right under the 64px top bar while the list scrolls. */
+    .od-search-bar{
+        position: sticky;
+        top: calc(64px + env(safe-area-inset-top));
+        z-index: 3;
+        margin: 8px -8px 0;
+        padding: 8px;
+        background-color: var(--admin-bg);
+    }
+
+    .od-crumbs{
+        margin-top: 0;
+    }
+
+    .od-message{
+        scroll-margin-top: calc(136px + env(safe-area-inset-top));
+    }
+
+    .od-place{
+        margin-top: 0;
+        padding: 0 0 4px;
+    }
+
+    .od-tools{
+        gap: 0;
+        margin-right: -10px;
+    }
+
+    .od-tool{
+        width: 44px;
+        height: 44px;
+    }
+
+    /* The pages take the whole width, with the arrows over their lower corners. */
+    .od-viewer .admin-viewer-stage{
+        padding: 0 8px 8px;
+    }
+
+    .od-viewer-pdf, .od-viewer-text, .od-viewer-pages{
+        width: 100%;
+    }
+
+    .od-viewer .admin-viewer-nav{
+        top: auto;
+        bottom: 20px;
+        transform: none;
+    }
+
+    .od-table{
+        display: block;
+
+        thead, tbody::before{ display: none; }
+        tbody{ display: block; }
+        tr{
+            display: flex;
+            align-items: center;
+            border-radius: var(--admin-radius-xs);
+        }
+        tbody tr:nth-child(even){ background-color: var(--od-stripe); }
+        tbody tr td, tbody tr:not(.od-note):hover td{
+            height: auto;
+            background-color: transparent !important;
+        }
+        .od-size, .od-date, .od-kind, .od-by{ display: none; }
+        td.od-name{
+            flex: 1;
+            min-width: 0;
+            padding: 8px 8px 8px calc(32px + var(--od-depth, 0) * 16px);
+        }
+        .od-note td{ padding: 12px 8px 12px calc(61px + var(--od-depth, 0) * 16px); }
+        .od-act{ flex: 0 0 44px; width: 44px; padding: 0; }
+        &.od-with-delete .od-act{ flex-basis: 80px; width: 80px; }
+        .od-delete{ width: 36px; }
+    }
+
+    .od-arrow{
+        width: 32px;
+        height: 44px;
+    }
+
+    .od-meta{
+        display: block;
+        margin-left: 29px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-size: 12px;
+        color: var(--admin-muted);
+    }
+
+    .od-get{
+        width: 44px;
+        height: 44px;
+    }
+
+    .od-queue{
+        right: 12px;
+        left: 12px;
+        bottom: calc(12px + env(safe-area-inset-bottom));
+        width: auto;
+    }
+}
+
+@media only screen and (min-width:751px) and (max-width:1180px){
+    .od-table .od-kind{ display: none; }
+}
+
+@media only screen and (min-width:751px) and (max-width:960px){
+    .od-table .od-by{ display: none; }
+}
+
+@media (prefers-reduced-motion: reduce){
+    .od-list, .od-arrow .material-symbols-rounded, .od-queue, .od-queue-fold .material-symbols-rounded, .od-ring{ transition: none; }
+    .od-queue{ animation: none; }
+}
+
+:where(b, strong, h1, h2, h3, h4, h5, h6, th) { font-weight: 600; }

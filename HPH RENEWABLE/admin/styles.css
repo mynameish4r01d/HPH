@@ -47,6 +47,8 @@ a:link{
     --admin-logo-filter: none;
     --admin-active-bg: #E4F6EA;
     --admin-active-text: #18794E;
+    /* Stage stepper fill (green since 2026-12-23, at the owner's request). */
+    --admin-stage-fill: #30A46C;
     --admin-star: #F5B301;
     --admin-star-empty: #D6D6DA;
     --admin-divider: #DCDCE0;
@@ -77,6 +79,7 @@ a:link{
         --admin-logo-filter: invert(1);
         --admin-active-bg: rgba(48, 164, 108, 0.2);
         --admin-active-text: #4CC38A;
+        --admin-stage-fill: #3DB87A;
         --admin-star: #FFC53D;
         --admin-star-empty: #48484A;
         --admin-divider: #3A3A3C;
@@ -712,8 +715,8 @@ a.admin-button{
 }
 
 /* Segmented bar (2026-12-21, at the owner's request, in place of the dots
-   joined by a line): one thin bar per stage in equal columns, black (white in
-   dark mode) up to the current stage and grey after, with each stage's name
+   joined by a line): one thin bar per stage in equal columns, green
+   (--admin-stage-fill, 2026-12-23) up to the current stage and grey after, with each stage's name
    centred under its bar, on one line (never wrapped; a longer name gets a
    wider column). Each column is the button that moves the entry there. */
 .admin-stages{
@@ -762,7 +765,7 @@ a.admin-button{
         color: var(--admin-text);
 
         .admin-stage-bar{
-            background-color: color-mix(in srgb, var(--admin-accent) 45%, var(--admin-border));
+            background-color: color-mix(in srgb, var(--admin-stage-fill) 45%, var(--admin-border));
         }
     }
 
@@ -781,7 +784,7 @@ a.admin-button{
     color: var(--admin-text);
 
     .admin-stage-bar{
-        background-color: var(--admin-accent);
+        background-color: var(--admin-stage-fill);
     }
 }
 
@@ -5326,8 +5329,90 @@ button.admin-inv-stat{
     }
 }
 
-.admin-settings-home[hidden], .admin-settings-suppliers[hidden]{
+.admin-settings-home[hidden], .admin-settings-suppliers[hidden], .admin-settings-alerts[hidden]{
     display: none;
+}
+
+/* Settings → Email alerts: one hairline row per account, a tick box per alert. */
+.admin-mail-table{
+    border-bottom: 1px solid var(--admin-border);
+}
+
+.admin-mail-row{
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(3, 64px);
+    align-items: center;
+    gap: 8px;
+    padding: 10px 0;
+    border-top: 1px solid var(--admin-border);
+}
+
+.admin-mail-head{
+    padding: 8px 0;
+    font-size: 12px;
+    color: var(--admin-subtle);
+
+    .admin-mail-col{ cursor: help; }
+}
+
+.admin-mail-who{
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.admin-mail-email{
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.admin-mail-note{
+    font-size: 12px;
+    color: var(--admin-subtle);
+}
+
+.admin-mail-col{
+    display: flex;
+    justify-content: center;
+    text-align: center;
+
+    input{
+        width: 18px;
+        height: 18px;
+        margin: 0;
+        accent-color: var(--admin-accent);
+        cursor: pointer;
+    }
+}
+
+/* An account that can't open that page: the box is a little fainter. */
+.admin-mail-noaccess input:not(:checked){
+    opacity: 0.5;
+}
+
+.admin-mail-warning, .admin-mail-status{
+    margin: 12px 0 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--admin-muted);
+
+    &:empty{ display: none; }
+}
+
+.admin-mail-warning{
+    color: var(--admin-error);
+}
+
+.admin-mail-error{
+    color: var(--admin-error);
+}
+
+@media only screen and (max-width:750px){
+    .admin-mail-row{
+        grid-template-columns: minmax(0, 1fr) repeat(3, 52px);
+        gap: 4px;
+    }
 }
 
 /* Settings → Suppliers: a back link, then the supplier list, a supplier's

@@ -4,6 +4,7 @@
 
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="planner.css">
+    <link rel="stylesheet" href="onedrive.css">
     <link rel="stylesheet" href="mac-select.css">
 
     <!--GOOGLE ICONS MATERIAL ROUNDED-->
@@ -153,6 +154,12 @@
                     <button type="button" class="admin-nav-item admin-nav-calendar" data-nav="calendar">
                         <span class="material-symbols-rounded admin-tab-icon">calendar_month</span>
                         <span class="admin-tab-label">Calendar</span>
+                    </button>
+                    <!-- OneDrive (a page in Accounts): the team's files, drawn by
+                         onedrive.js (showOneDrivePage() in admin.js). -->
+                    <button type="button" class="admin-nav-item admin-nav-onedrive" data-nav="onedrive" hidden>
+                        <span class="material-symbols-rounded admin-tab-icon">cloud</span>
+                        <span class="admin-tab-label">OneDrive</span>
                     </button>
 
                     <div class="admin-nav-group" data-group="clients">
@@ -611,6 +618,17 @@
                                 <span class="admin-settings-count" data-settings-count="accounts"></span>
                                 <span class="material-symbols-rounded admin-settings-chevron" aria-hidden="true">chevron_right</span>
                             </button>
+                            <!-- Who gets an email for each new entry from the public forms (showEmailAlerts() in admin.js). -->
+                            <button type="button" class="admin-settings-row admin-settings-open-alerts">
+                                <span class="admin-settings-tile" aria-hidden="true">
+                                    <span class="material-symbols-rounded">mail</span>
+                                </span>
+                                <span class="admin-settings-text">
+                                    <span class="admin-settings-name">Email alerts</span>
+                                    <span class="admin-settings-desc">Who gets an email for each new visit request, waitlist sign-up and event sign-up</span>
+                                </span>
+                                <span class="material-symbols-rounded admin-settings-chevron" aria-hidden="true">chevron_right</span>
+                            </button>
                             <!-- The Tandem connector's link (the MCP server in functions/mcp.js), fetched from Tandem's function (mcpLink) only when shown or copied. It's the one that can also change stock; the read-only link still works but isn't shown. -->
                             <div class="admin-settings-row admin-settings-info admin-mcp" data-mcp-kind="stock">
                                 <span class="admin-settings-tile" aria-hidden="true">
@@ -657,6 +675,9 @@
                          with its items, or the add / edit form, drawn by showSuppliers()
                          in admin.js. -->
                     <div class="admin-settings-suppliers" hidden></div>
+
+                    <!-- Settings → Email alerts (owners), drawn by showEmailAlerts() in admin.js. -->
+                    <div class="admin-settings-alerts" hidden></div>
                 </div>
 
                 <!-- Alerts (owners): questions only a person can answer, drawn by
@@ -688,6 +709,9 @@
                 <!-- To-do (personal) and Calendar (shared), filled in by planner.js. -->
                 <div class="admin-todo" role="region" aria-label="To-do" hidden></div>
                 <div class="admin-calendar" role="region" aria-label="Calendar" hidden></div>
+
+                <!-- OneDrive: the team's files, filled in by onedrive.js. -->
+                <div class="admin-onedrive" role="region" aria-label="OneDrive" hidden></div>
 
                 <!-- Desktop, list view with nothing open (shown by CSS when both the
                      overview and the detail pane are hidden). -->
