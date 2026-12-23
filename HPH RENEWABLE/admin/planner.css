@@ -359,7 +359,7 @@ textarea.pl-input{
 
     .material-symbols-rounded{
         font-size: 18px;
-        font-variation-settings: "FILL" 0, "wght" 300;
+        font-variation-settings: "FILL" 0, "wght" 380;
     }
 
     &:hover{
@@ -425,7 +425,7 @@ textarea.pl-input{
     flex: none;
     font-size: 18px;
     color: var(--admin-muted);
-    font-variation-settings: "FILL" 0, "wght" 300;
+    font-variation-settings: "FILL" 0, "wght" 380;
 }
 
 /* The colour option at the foot of the lists column. */
@@ -718,7 +718,7 @@ textarea.pl-input{
 
     .material-symbols-rounded{
         font-size: 16px;
-        font-weight: 300;
+        font-weight: 380;
         font-variation-settings: "FILL" 0;
     }
 }
@@ -813,7 +813,7 @@ textarea.pl-input{
 
     .material-symbols-rounded{
         font-size: 15px;
-        font-variation-settings: "FILL" 0, "wght" 300;
+        font-variation-settings: "FILL" 0, "wght" 380;
     }
 
     &:hover, &:focus-within{
@@ -1055,7 +1055,7 @@ textarea.pl-input{
 
     .material-symbols-rounded{
         font-size: 13px;
-        font-variation-settings: "FILL" 0, "wght" 300;
+        font-variation-settings: "FILL" 0, "wght" 380;
     }
 }
 
@@ -1085,7 +1085,7 @@ textarea.pl-input{
 
     .material-symbols-rounded{
         font-size: 18px;
-        font-variation-settings: "FILL" 0, "wght" 300;
+        font-variation-settings: "FILL" 0, "wght" 380;
     }
 
     &:hover{
@@ -1143,7 +1143,7 @@ textarea.pl-input{
 
     .material-symbols-rounded{
         font-size: 15px;
-        font-variation-settings: "FILL" 0, "wght" 300;
+        font-variation-settings: "FILL" 0, "wght" 380;
     }
 
     &.on{
@@ -1177,7 +1177,7 @@ textarea.pl-input{
 
     .material-symbols-rounded{
         font-size: 14px;
-        font-variation-settings: "FILL" 0, "wght" 300;
+        font-variation-settings: "FILL" 0, "wght" 380;
     }
 
     &.on{

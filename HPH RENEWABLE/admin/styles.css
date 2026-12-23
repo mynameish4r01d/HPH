@@ -894,7 +894,7 @@ a.admin-button{
     /* Thin outlined icons, like the navigation's. */
     .material-symbols-rounded{
         font-size: 18px;
-        font-variation-settings: "FILL" 0, "wght" 300;
+        font-variation-settings: "FILL" 0, "wght" 380;
     }
 
     /* Main button ("Move to …", "Add visit request"): black, white in dark
@@ -1247,7 +1247,7 @@ a.admin-button{
         .material-symbols-rounded{
             grid-row: 1 / 3;
             font-size: 24px;
-            font-variation-settings: 'FILL' 0, 'wght' 300;
+            font-variation-settings: 'FILL' 0, 'wght' 380;
         }
 
         .admin-file-name{
@@ -1279,7 +1279,7 @@ a.admin-button{
 
         .material-symbols-rounded{
             font-size: 20px;
-            font-variation-settings: 'FILL' 0, 'wght' 300;
+            font-variation-settings: 'FILL' 0, 'wght' 380;
         }
 
         &:hover, &:focus-visible{
@@ -1312,7 +1312,7 @@ a.admin-button{
 
         .material-symbols-rounded{
             font-size: 20px;
-            font-variation-settings: 'FILL' 0, 'wght' 300;
+            font-variation-settings: 'FILL' 0, 'wght' 380;
         }
 
         &:hover, &:focus-visible, &.admin-quote-drop-over{
@@ -1348,7 +1348,7 @@ a.admin-button{
 
         .material-symbols-rounded{
             font-size: 16px;
-            font-variation-settings: 'FILL' 0, 'wght' 300;
+            font-variation-settings: 'FILL' 0, 'wght' 380;
         }
 
         &:hover, &:focus-visible{
@@ -1530,7 +1530,7 @@ a.admin-button{
 
     .material-symbols-rounded{
         font-size: 18px;
-        font-variation-settings: "FILL" 0, "wght" 300;
+        font-variation-settings: "FILL" 0, "wght" 380;
     }
 
     &:hover{
@@ -3737,7 +3737,7 @@ button.admin-inv-stat{
     height: 18px;
     font-size: 18px;
     line-height: 1;
-    font-weight: 300;
+    font-weight: 380;
     font-variation-settings: "FILL" 0;
 }
 
@@ -4014,7 +4014,7 @@ button.admin-inv-stat{
 
         .material-symbols-rounded{
             font-size: 20px;
-            font-weight: 300;
+            font-weight: 380;
             font-variation-settings: "FILL" 0;
         }
     }
@@ -4069,7 +4069,7 @@ button.admin-inv-stat{
 
 .admin-inv-restock .admin-inv-restock-go{
     font-size: 20px;
-    font-weight: 300;
+    font-weight: 380;
     font-variation-settings: "FILL" 0;
     color: var(--admin-subtle);
     transition: color 0.15s ease;
@@ -4288,8 +4288,8 @@ button.admin-inv-stat{
             width: 26px;
             margin: 0 6px 0 0;
             font-size: 26px;
-            font-weight: 300;
-            font-variation-settings: "FILL" 0;
+            font-weight: 380;
+            font-variation-settings: "FILL" 0, "wght" 380;
             letter-spacing: 0;
 
             &.admin-nav-tangee-icon{
@@ -4366,7 +4366,7 @@ button.admin-inv-stat{
         flex: 0 0 auto;
         margin-right: -6px;
         font-size: 28px;
-        font-weight: 300;
+        font-weight: 380;
         letter-spacing: 0;
         transition: rotate 0.3s var(--ease-panel);
     }
@@ -4539,8 +4539,8 @@ button.admin-inv-stat{
         --nav-text: color-mix(in srgb, var(--admin-text) 76%, var(--admin-bg));
 
         .material-symbols-rounded{
-            font-variation-settings: "FILL" 0;
-            font-weight: 300;
+            font-variation-settings: "FILL" 0, "wght" 380;
+            font-weight: 380;
         }
     }
 
@@ -5175,7 +5175,7 @@ button.admin-inv-stat{
 
     .material-symbols-rounded{
         font-size: 24px;
-        font-weight: 300;
+        font-weight: 380;
         font-variation-settings: "FILL" 0;
     }
 }
@@ -5280,7 +5280,7 @@ button.admin-inv-stat{
 
     .material-symbols-rounded{
         font-size: 17px;
-        font-weight: 300;
+        font-weight: 380;
         font-variation-settings: "FILL" 0;
     }
 
@@ -6000,7 +6000,7 @@ button.admin-inv-stat{
     .material-symbols-rounded{
         font-size: 20px;
         line-height: 1;
-        font-weight: 300;
+        font-weight: 380;
         font-variation-settings: "FILL" 0;
     }
 
@@ -6102,7 +6102,7 @@ button.admin-inv-stat{
     height: 18px;
     font-size: 18px;
     line-height: 1;
-    font-weight: 300;
+    font-weight: 380;
     font-variation-settings: "FILL" 0;
 }
 

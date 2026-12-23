@@ -1,0 +1,874 @@
+/* ===== Quotation Template (quotation.js) =====
+   Its own page (body[data-view="quotation"]) in the Clients group: a column
+   with the client, the two PDFs, the pages and the buttons, and the page being
+   worked on beside it. Laid out like To-do. Uses the admin page's --admin-*
+   colours and radius tokens, so dark mode follows; the paper stays white. */
+
+.admin-quotation{
+    font-family: inter;
+    color: var(--admin-text);
+
+    .material-symbols-rounded{
+        font-variation-settings: "FILL" 0, "wght" 380;
+        font-size: 20px;
+    }
+
+    [hidden]{ display: none !important; }
+
+    button{ font-family: inter; }
+
+    :is(button, [tabindex]):focus-visible{
+        outline: 2px solid var(--admin-mark);
+        outline-offset: 1px;
+    }
+}
+
+.admin-quotation[hidden]{ display: none; }
+
+.qt-top{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.qt-title{
+    margin: 0;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+}
+
+/* Icons without boxes, like the OneDrive page's. */
+.qt-tool{
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: none;
+    border-radius: var(--admin-radius-xs);
+    background: none;
+    color: var(--admin-text);
+    cursor: pointer;
+
+    &:hover:not(:disabled){ background-color: var(--admin-surface); }
+    &:disabled{ opacity: 0.3; cursor: default; }
+    &.on{ background-color: var(--admin-accent) !important; color: var(--admin-on-accent); }
+}
+
+.qt-input{
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    background: none;
+    color: var(--admin-text);
+    font-family: inter;
+    font-size: 13px;
+    line-height: 18px;
+    resize: vertical;
+
+    &::placeholder{ color: var(--admin-muted); }
+    &:focus{ outline: none; border-color: var(--admin-text); }
+}
+
+.qt-client{ position: relative; }
+
+.qt-client-list{
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 20;
+    max-height: 320px;
+    overflow-y: auto;
+    padding: 4px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    background-color: var(--admin-bg);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
+}
+
+.qt-client-item{
+    display: grid;
+    gap: 1px;
+    width: 100%;
+    padding: 7px 8px;
+    border: none;
+    border-radius: var(--admin-radius-xs);
+    background: none;
+    color: var(--admin-text);
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover, &:focus-visible{ background-color: var(--admin-surface); }
+
+    span{
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.qt-client-note{
+    font-size: 11.5px;
+    color: var(--admin-muted);
+}
+
+/* The two PDFs: flat rows with hairlines. */
+.qt-slot{
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    border-bottom: 1px solid var(--admin-border);
+
+    &:first-child{ border-top: 1px solid var(--admin-border); }
+}
+
+.qt-slot-main{
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
+    padding: 9px 4px;
+    border: none;
+    border-radius: var(--admin-radius-xs);
+    background: none;
+    color: var(--admin-text);
+    text-align: left;
+    cursor: pointer;
+
+    &:hover{ background-color: color-mix(in srgb, var(--admin-surface) 55%, transparent); }
+}
+
+/* The PDF is in: a solid green check, the stage bar's green. */
+.admin-quotation .qt-slot-main.qt-added > .material-symbols-rounded{
+    color: var(--admin-stage-fill);
+    font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24;
+}
+
+.qt-slot-text{
+    display: grid;
+    min-width: 0;
+}
+
+.qt-slot-name{ font-size: 13px; }
+
+.qt-slot-note{
+    overflow: hidden;
+    font-size: 11.5px;
+    color: var(--admin-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.qt-thumbs{
+    display: flex;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.qt-thumb{
+    position: relative;
+    display: flex;
+    align-items: center;
+    border-radius: var(--admin-radius-xs);
+
+    &:hover{ background-color: color-mix(in srgb, var(--admin-surface) 55%, transparent); }
+    &.on{ background-color: var(--admin-surface); }
+    &.on .qt-thumb-name{ font-weight: 500; }
+    &.on .qt-thumb-page{ border-color: var(--admin-text); }
+    &.qt-dragged{ opacity: 0.4; }
+
+    /* Where a dragged page would land. */
+    &.qt-before::before, &.qt-after::after{
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 2px;
+        background-color: var(--admin-mark);
+    }
+    &.qt-before::before{ top: -2px; }
+    &.qt-after::after{ bottom: -2px; }
+}
+
+.qt-thumb-open{
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 1;
+    min-width: 0;
+    padding: 6px 8px;
+    border: none;
+    border-radius: var(--admin-radius-xs);
+    background: none;
+    color: var(--admin-text);
+    text-align: left;
+    cursor: pointer;
+}
+
+.qt-thumb-page{
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 46px;
+    height: 62px;
+    overflow: hidden;
+    border: 1px solid var(--admin-divider);
+    border-radius: 2px;
+    background-color: #fff;
+
+    canvas{
+        display: block;
+        max-width: 100%;
+        max-height: 100%;
+    }
+
+    &.qt-thumb-empty{
+        border-style: dashed;
+        background: none;
+        color: var(--admin-muted);
+    }
+}
+
+.qt-thumb-names{
+    display: grid;
+    gap: 1px;
+    min-width: 0;
+}
+
+/* The page's number: a small circle on the thumbnail's top left corner. */
+.qt-thumb-box{
+    position: relative;
+    flex: none;
+}
+
+.qt-thumb-number{
+    position: absolute;
+    top: -5px;
+    left: -7px;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 18px;
+    height: 18px;
+    border: 1px solid var(--admin-divider);
+    border-radius: 50%;
+    background-color: var(--admin-bg);
+    font-size: 9.5px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: var(--admin-muted);
+}
+
+.qt-thumb-name{
+    overflow: hidden;
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.qt-thumb-delete{
+    margin-right: 4px;
+    color: var(--admin-muted);
+    opacity: 0;
+
+    .qt-thumb:hover &, &:focus-visible{ opacity: 1; }
+}
+
+.qt-foot{
+    display: grid;
+    gap: 10px;
+}
+
+/* The file's name, with the last name to type over. */
+.qt-file{
+    font-family: inter;
+    font-size: 12px;
+    line-height: 20px;
+    color: var(--admin-muted);
+    overflow-wrap: anywhere;
+
+    span{ white-space: pre-wrap; }
+}
+
+.qt-file-name{
+    box-sizing: border-box;
+    max-width: 100%;
+    height: 20px;
+    padding: 0 2px;
+    border: none;
+    border-bottom: 1px solid var(--admin-tick-ring);
+    border-radius: 0;
+    background: none;
+    color: var(--admin-text);
+    font: inherit;
+
+    &:hover, &:focus{ border-color: var(--admin-text); outline: none; }
+    &::placeholder{ color: var(--admin-muted); }
+}
+
+.qt-message{
+    margin: 0;
+    text-align: center;
+    font-size: 12px;
+    line-height: 17px;
+    color: var(--admin-muted);
+    overflow-wrap: anywhere;
+
+    &.qt-error{ color: var(--admin-error); }
+}
+
+.qt-actions{
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 8px;
+
+    .admin-action{
+        justify-content: center;
+        min-width: 0;
+        padding: 0 8px;
+        font-size: 12px;
+        white-space: nowrap;
+    }
+}
+
+/* The tools. */
+.qt-bar{
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+}
+
+.qt-group{
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.qt-where{
+    min-width: 62px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.qt-keep{
+    margin: 0;
+    font-size: 12px;
+    line-height: 17px;
+    color: var(--admin-muted);
+
+    &:empty{ display: none; }
+}
+
+.qt-keep{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+}
+
+.qt-link{
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--admin-text);
+    font-size: 12px;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+}
+
+/* The admin page's own dropdown arrow. */
+select.qt-input{
+    padding-right: 36px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%237D8187' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    -webkit-appearance: none;
+    appearance: none;
+    cursor: pointer;
+}
+
+/* The page itself. */
+.qt-sheet{
+    position: relative;
+    flex: none;
+    margin: 0 auto;
+    background-color: #fff;
+    box-shadow: 0 0 0 1px var(--admin-divider), 0 6px 24px rgba(0, 0, 0, 0.08);
+    color: #000;
+
+    &.qt-none, &.qt-empty{
+        display: grid;
+        align-content: center;
+        justify-items: center;
+        gap: 10px;
+        padding: 0 32px;
+        box-sizing: border-box;
+        background: none;
+        box-shadow: none;
+        color: var(--admin-text);
+        text-align: center;
+
+        h2{ margin: 0; font-size: 17px; font-weight: 600; }
+        p{ margin: 0 0 8px; max-width: 380px; font-size: 13px; line-height: 19px; color: var(--admin-muted); }
+    }
+
+    &.qt-empty{
+        border: 1px dashed var(--admin-tick-ring);
+        border-radius: var(--admin-radius-sm);
+    }
+
+    &.qt-none{ min-height: 240px; }
+}
+
+.qt-dropping :is(.qt-sheet, .qt-thumbs){
+    outline: 2px solid var(--admin-mark);
+    outline-offset: 2px;
+}
+
+.qt-canvas{
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.qt-letter, .qt-lines, .qt-marks{
+    position: absolute;
+    inset: 0;
+}
+
+/* Only what's in them takes clicks. */
+.qt-lines, .qt-letter{ pointer-events: none; }
+.qt-line, .qt-part{ pointer-events: auto; }
+
+/* The letter's own text, in the PDF's font. */
+.qt-part{
+    position: absolute;
+    font-family: Quotation, Arial, sans-serif;
+    white-space: pre;
+}
+
+.qt-part-text{
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: none;
+    background: none;
+    color: #000;
+    font: inherit;
+    line-height: inherit;
+    text-align: left;
+
+    .admin-quotation .qt-part &{ font-family: inherit; }
+
+    span{ display: block; }
+
+    button&{ cursor: text; border-radius: 2px; }
+    button&:hover{ background-color: rgba(0, 122, 255, 0.08); box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.08); }
+}
+
+/* The setup: a dropdown lying unseen over its words, with a small arrow that
+   isn't in the PDF. */
+.qt-part-setup{
+    border-radius: 2px;
+
+    .qt-part-text span:last-child::after{
+        content: "";
+        display: inline-block;
+        width: 0.38em;
+        height: 0.38em;
+        margin: 0 0.3em 0.2em 0.6em;
+        border: solid #7A7A80;
+        border-width: 0 1.5px 1.5px 0;
+        transform: rotate(45deg);
+    }
+
+    &:hover .qt-part-text{ background-color: rgba(0, 122, 255, 0.08); box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.08); }
+    &:has(select:focus-visible){ outline: 2px solid var(--admin-mark); outline-offset: 3px; }
+}
+
+.qt-part-list{
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.qt-blank .qt-part-text{
+    color: #9A9AA0;
+    background-color: rgba(0, 122, 255, 0.07);
+    font-weight: 400;
+}
+
+.qt-editing{
+    z-index: 2;
+
+    .qt-part-text{ visibility: hidden; position: absolute; }
+}
+
+.qt-part-box, .qt-mark-box{
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background-color: #fff;
+    color: #000;
+    font: inherit;
+    line-height: inherit;
+    letter-spacing: inherit;
+    overflow: hidden;
+    resize: none;
+    outline: 2px solid var(--admin-mark);
+    outline-offset: 3px;
+
+    &::placeholder{ color: #9A9AA0; }
+}
+
+.qt-part-box{ white-space: pre-wrap; }
+
+/* A page's text to click on ("Change text on this page"). */
+.qt-line{
+    position: absolute;
+    z-index: 3;
+    padding: 0;
+    border: none;
+    border-radius: 2px;
+    background-color: rgba(0, 122, 255, 0.08);
+    cursor: text;
+
+    &:hover{ background-color: rgba(0, 122, 255, 0.24); }
+}
+
+/* Added text, cover-ups and pictures. */
+.qt-marks{
+    pointer-events: none;
+
+    &.qt-placing{ pointer-events: auto; cursor: text; }
+    &.qt-covering{ pointer-events: auto; cursor: crosshair; touch-action: none; }
+    &.qt-under{ pointer-events: none !important; .qt-mark{ pointer-events: none; } }
+    &.qt-placing .qt-mark, &.qt-covering .qt-mark{ pointer-events: none; }
+}
+
+.qt-mark{
+    position: absolute;
+    pointer-events: auto;
+    cursor: move;
+    touch-action: none;
+    font-family: Quotation, Arial, sans-serif;
+    white-space: pre;
+    user-select: none;
+    -webkit-user-select: none;
+
+    span{ display: block; }
+
+    &:hover{ box-shadow: 0 0 0 1px rgba(0, 122, 255, 0.5); }
+    &.on{ box-shadow: 0 0 0 2px var(--admin-mark); }
+
+    img{ display: block; width: 100%; height: 100%; }
+}
+
+/* Touch: a cover-up's or a text's small box still takes a finger. */
+@media (hover: none){
+    .qt-mark::after{ content: ""; position: absolute; inset: -8px; }
+}
+
+.qt-typing{
+    cursor: text;
+    box-shadow: none !important;
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+.qt-mark-box{
+    height: 100%;
+    background: none;
+    color: inherit;
+    white-space: pre;
+}
+
+.qt-corner{
+    position: absolute;
+    right: -6px;
+    bottom: -6px;
+    z-index: 1;
+    width: 11px;
+    height: 11px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background-color: var(--admin-mark);
+    cursor: nwse-resize;
+}
+
+@media (hover: none){
+    .qt-corner{ width: 20px; height: 20px; right: -11px; bottom: -11px; }
+}
+
+.qt-ghost{
+    position: absolute;
+    border: 1px dashed var(--admin-mark);
+    background-color: rgba(0, 122, 255, 0.12);
+}
+
+.qt-mark-tools{
+    position: absolute;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    padding: 2px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    background-color: var(--admin-bg);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
+    color: var(--admin-text);
+    pointer-events: auto;
+}
+
+.qt-size{
+    min-width: 20px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.qt-form{ display: none; }
+
+/* Zoom: a small box at the bottom right, over the page (not on phones, which
+   pinch the whole screen). */
+.qt-zoom{
+    position: absolute;
+    right: 28px;
+    bottom: 24px;
+    z-index: 8;
+    display: grid;
+    justify-items: center;
+    padding: 2px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    background-color: var(--admin-bg);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+
+    .qt-tool{ width: 36px; }
+}
+
+.qt-zoom-reset{
+    width: 36px;
+    padding: 4px 0;
+    border: none;
+    border-radius: var(--admin-radius-xs);
+    background: none;
+    color: var(--admin-muted);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    cursor: pointer;
+
+    &:hover{ color: var(--admin-text); }
+}
+
+.qt-loading :is(.qt-main, .qt-client, .qt-slots, .qt-actions){ visibility: hidden; }
+
+@media only screen and (min-width:751px){
+    body[data-view="quotation"] .admin-dashboard{
+        grid-template-columns: var(--nav-w) minmax(0, 1fr);
+        grid-template-areas: "nav main";
+
+        .admin-sidebar{ display: none; }
+    }
+
+    /* Edge to edge, like To-do and Tandem. */
+    .admin-main:has(> .admin-quotation:not([hidden])){
+        padding: 0;
+        overflow: hidden;
+    }
+
+    .admin-quotation{
+        display: grid;
+        grid-template-columns: 340px minmax(0, 1fr);
+        height: 100%;
+    }
+
+    .qt-side{
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-height: 0;
+        box-sizing: border-box;
+        padding: 22px 12px 16px;
+        border-right: 1px solid var(--admin-border);
+    }
+
+    .qt-top{ padding-left: 4px; }
+
+    .qt-thumbs{
+        flex: 1 1 120px;
+        flex-direction: column;
+        gap: 2px;
+        min-height: 120px;
+        overflow-y: auto;
+    }
+
+    .qt-foot{
+        padding-top: 12px;
+        border-top: 1px solid var(--admin-border);
+    }
+
+    /* Many things to check scroll here, so the pages keep their room. */
+    .qt-main{
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+    }
+
+    .qt-bar{ padding: 20px 32px 8px; }
+    .qt-keep{ padding: 0 36px 8px; }
+
+    /* A page smaller than the window sits in the middle of it. */
+    .qt-sheet{ margin: auto; }
+    .qt-sheet.qt-none{ width: 100%; }
+
+    .qt-stage{
+        display: flex;
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        padding: 24px 36px;
+        scrollbar-gutter: stable;
+    }
+
+    .admin-nav .admin-tab[data-tab="quotation"].active{
+        background-color: color-mix(in srgb, var(--admin-text) 7%, transparent);
+        color: var(--admin-text);
+        font-weight: 600;
+    }
+
+    .admin-nav-group.folded:has([data-tab="quotation"].active) .admin-nav-heading{
+        color: var(--admin-text);
+        font-weight: 600;
+    }
+}
+
+@media only screen and (min-width:751px) and (max-width:1100px){
+    .admin-quotation{ grid-template-columns: 264px minmax(0, 1fr); }
+    .qt-bar{ padding-left: 20px; padding-right: 20px; }
+    .qt-stage{ padding-left: 24px; padding-right: 24px; }
+    .qt-keep{ padding-left: 24px; padding-right: 24px; }
+    .qt-actions{ grid-auto-flow: row; }
+    .qt-title{ font-size: 18px; }
+}
+
+body[data-view="quotation"] .admin-pane-empty{ display: none !important; }
+
+/* Phones: one column. The pages are a strip to swipe, the letter's details a
+   form under it, and the buttons stay at the bottom. */
+@media only screen and (max-width:750px){
+    body[data-view="quotation"] .admin-sidebar{ display: none; }
+    body[data-view="quotation"] .admin-page{ padding-bottom: 0; }
+
+    .admin-quotation{
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+    }
+
+    .qt-side{ display: contents; }
+    .qt-main{ display: contents; }
+    .qt-top{ order: 0; }
+    .qt-client{ order: 1; }
+    .qt-slots{ order: 2; }
+    .qt-thumbs{ order: 3; }
+    .qt-bar{ order: 4; }
+    .qt-keep{ order: 5; }
+    .qt-stage{ order: 6; min-width: 0; }
+    .qt-foot{ display: contents; }
+    .qt-file{ order: 5; text-align: center; font-size: 14px; line-height: 26px; }
+    .qt-file-name{ height: 26px; font-size: 16px; }
+
+    .qt-zoom{ display: none; }
+    .qt-tool{ width: 40px; height: 40px; }
+
+    .qt-thumbs{
+        gap: 4px;
+        margin: 0 -16px;
+        padding: 0 16px 4px;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    .qt-thumb{ flex: none; width: 84px; }
+    .qt-thumb-open{ flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; }
+    .qt-thumb-names{ display: block; width: 100%; text-align: center; }
+    .qt-thumb-name{ display: block; font-size: 11px; }
+    .qt-thumb-delete{ display: none; }
+
+    .qt-bar{ gap: 0 8px; margin: 0 -8px; }
+
+    .qt-form{
+        display: grid;
+        gap: 12px;
+        margin-top: 20px;
+
+        &:empty{ display: none; }
+    }
+
+    .qt-form-row{
+        display: grid;
+        gap: 4px;
+        font-size: 12px;
+        color: var(--admin-muted);
+    }
+
+    /* 16px stops iPhones zooming in on the boxes. */
+    .qt-input{ min-height: 44px; font-size: 16px; line-height: 22px; }
+
+    /* Too small to type on: the form does it. */
+    .qt-part{ pointer-events: none; }
+
+    /* Only the message and the buttons stay in view. */
+    .qt-message{
+        order: 8;
+        position: sticky;
+        bottom: calc(69px + env(safe-area-inset-bottom));
+        z-index: 6;
+        margin: 0 -16px -14px;
+        padding: 10px 16px;
+        border-top: 1px solid var(--admin-border);
+        background-color: var(--admin-bg);
+        font-size: 13px;
+    }
+
+    .qt-actions{
+        order: 9;
+        position: sticky;
+        bottom: 0;
+        z-index: 6;
+        margin: 0 -16px;
+        padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+        border-top: 1px solid var(--admin-border);
+        background-color: var(--admin-bg);
+    }
+
+    .qt-actions .admin-action{ height: 44px; font-size: 14px; }
+}
+
+:where(b, strong, h1, h2, h3, h4, h5, h6, th) { font-weight: 600; }

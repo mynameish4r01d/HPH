@@ -26,7 +26,7 @@
 .tg-embedded *{box-sizing:border-box}
 
 /* Google's Material Symbols, thin and outlined like the admin's navigation */
-.material-symbols-rounded.tg-icon{line-height:1; font-weight:300; font-variation-settings:"FILL" 0; letter-spacing:0; user-select:none}
+.material-symbols-rounded.tg-icon{line-height:1; font-weight:380; font-variation-settings:"FILL" 0; letter-spacing:0; user-select:none}
 
 /* The mascot, with no circle behind it */
 .tg-mascot{display:block; object-fit:contain; cursor:pointer; -webkit-tap-highlight-color:transparent}

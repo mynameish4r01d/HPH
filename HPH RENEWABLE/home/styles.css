@@ -118,6 +118,8 @@ a:link{
                 object-fit: contain;
 
                 .img{
+                    /* Safari stretches the logo with the shared width: 100% */
+                    width: auto;
                     transition: filter 0.3s ease;
                 }
             }

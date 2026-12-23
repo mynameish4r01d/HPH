@@ -86,6 +86,24 @@ service cloud.firestore {
         && request.resource.data.updatedBy == request.auth.token.email;
     }
 
+    // The Quotation Template page's usual terms (admin/
+    // quotation.js). Kept here, not in the public site's files. Anyone who can
+    // use that page reads them; only owners change them.
+    match /settings/quotation {
+      allow read: if can('quotation', 1);
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['body', 'prices', 'validity', 'tax', 'payment', 'completion',
+                                                 'updatedAt', 'updatedBy'])
+        && isText(request.resource.data.body, 0, 2000)
+        && isText(request.resource.data.prices, 0, 300)
+        && isText(request.resource.data.validity, 0, 300)
+        && isText(request.resource.data.tax, 0, 300)
+        && isText(request.resource.data.payment, 0, 500)
+        && isText(request.resource.data.completion, 0, 300)
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy == request.auth.token.email;
+    }
+
     // "Share Your Experience" feedback from the website (HPH RENEWABLE/feedback/).
     // Anyone may submit well-formed feedback; Feedback users read it, Edit +
     // delete deletes it; nobody can change it (it's the customer's words).
@@ -542,7 +560,7 @@ service cloud.firestore {
         && isText(data.name, 0, 100)
         && data.access is map
         && data.access.keys().hasOnly(['visits', 'waitlist', 'feedback', 'nda', 'events', 'installs', 'checklists',
-                                       'inspection', 'installation', 'inventory', 'wishlist', 'calendar', 'onedrive'])
+                                       'inspection', 'installation', 'inventory', 'wishlist', 'calendar', 'onedrive', 'quotation'])
         && data.access.values().hasOnly(['view', 'edit', 'delete'])
         && data.updatedAt == request.time
         && data.updatedBy == request.auth.token.email;

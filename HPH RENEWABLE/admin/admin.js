@@ -28,7 +28,8 @@ import { findReferrer } from "../referral-codes.js";
 import { tidyName, tidyAddress } from "../text-format.js";
 import { GOOGLE_MAPS_API_KEY } from "../maps-config.js";
 import { initPlanner, showTodo, showCalendar, showCalendarEvent, loadTodos, resetPlanner } from "./planner.js";
-import { initOneDrive, setupOneDriveDrop, showOneDrive, resetOneDrive, oneDriveBusy, oneDriveUploads, oneDriveReturned } from "./onedrive.js";
+import { initOneDrive, setupOneDriveDrop, showOneDrive, resetOneDrive, oneDriveBusy, oneDriveUploads, oneDriveReturned, saveToOneDrive } from "./onedrive.js";
+import { initQuotation, showQuotation, hideQuotation, resetQuotation, quotationUnsaved } from "./quotation.js";
 
 const FIREBASE_VERSION = "12.3.0";
 // Owners: permanent admins, fixed in code so nobody can be locked out. Keep
@@ -46,7 +47,7 @@ const OWNER_EMAILS = [
 const ACCESS_PAGES = [
     ["visits", "Ocular Visits"], ["waitlist", "Waitlist"], ["feedback", "Feedback"], ["nda", "NDA"],
     ["events", "Event Contacts"], ["installs", "Installs"], ["checklists", "Checklists"], ["inventory", "Inventory"], ["wishlist", "Wishlist"],
-    ["calendar", "Calendar"], ["onedrive", "OneDrive"],
+    ["calendar", "Calendar"], ["onedrive", "OneDrive"], ["quotation", "Quotation Template"],
 ];
 const ACCESS_LEVELS = ["view", "edit", "delete"];
 const LEVEL_LABELS = { off: "Off", view: "View", edit: "Edit", delete: "Edit + delete" };
@@ -284,6 +285,7 @@ authSdk.onAuthStateChanged(auth, async (user) => {
         tangeeUser(null);
         resetPlanner();
         resetOneDrive();
+        resetQuotation();
         tabSearches = {};
         tabOpenIds = {};
         briefPref = null;
@@ -370,12 +372,13 @@ function applyAccess() {
     navOneDrive.hidden = !can("onedrive");
 }
 
-// A user's first page: their first list, or the Calendar or OneDrive if that's all they have.
+// A user's first page: their first list, or the Calendar, OneDrive or Quotation Template if that's all they have.
 function openUserHome() {
-    const first = visiblePages().find((key) => key !== "calendar" && key !== "onedrive");
+    const first = visiblePages().find((key) => !["calendar", "onedrive", "quotation"].includes(key));
     if (first) selectTab(first);
     else if (can("calendar")) showPlanner("calendar");
-    else showOneDrivePage();
+    else if (can("onedrive")) showOneDrivePage();
+    else showQuotationPage();
 }
 
 function showLoginError(message) {
@@ -506,12 +509,12 @@ const burger = account.querySelector(".admin-burger");
 const MENU_TABS = {
     admin: [["visits", "Ocular Visits"], ["waitlist", "Waitlist"], ["feedback", "Feedback"], ["installs", "Installs"],
             ["checklists", "Checklists"], ["inventory", "Inventory"], ["wishlist", "Wishlist"], ["nda", "NDA"],
-            ["events", "Event Contacts"], ["accounts", "Accounts"]],
+            ["events", "Event Contacts"], ["quotation", "Quotation Template"], ["accounts", "Accounts"]],
 };
 // The phone menu's folding groups, like the desktop navigation's. Pages not
 // listed here (Accounts) stand on their own.
 const MENU_GROUPS = [
-    { key: "clients", label: "Clients", pages: ["visits", "waitlist", "feedback", "nda", "events"] },
+    { key: "clients", label: "Clients", pages: ["visits", "waitlist", "feedback", "nda", "events", "quotation"] },
     { key: "operations", label: "Operations", pages: ["installs", "checklists", "inventory", "wishlist"] },
 ];
 const menuPages = () => menuTabs.querySelectorAll(".admin-menu-tab[data-tab]");
@@ -548,6 +551,8 @@ function setMenu(open) {
 const navOverview = document.querySelector(".admin-nav-overview");
 const navOneDrive = document.querySelector(".admin-nav-onedrive");
 const oneDrivePane = document.querySelector(".admin-onedrive");
+const navQuotation = document.querySelector('.admin-nav [data-tab="quotation"]');
+const quotationPane = document.querySelector(".admin-quotation");
 const navProfile = document.querySelector(".admin-nav-profile");
 const settingsPane = document.querySelector(".admin-settings");
 const listTitle = document.querySelector(".admin-list-title");
@@ -571,6 +576,10 @@ function setView(view) {
     oneDrivePane.hidden = view !== "onedrive";
     navOneDrive.classList.toggle("active", view === "onedrive");
     navOneDrive.setAttribute("aria-current", String(view === "onedrive"));
+    quotationPane.hidden = view !== "quotation";
+    navQuotation.classList.toggle("active", view === "quotation");
+    navQuotation.setAttribute("aria-selected", String(view === "quotation"));
+    if (view !== "quotation") hideQuotation();
     markProfile();
     markMenuTab();
     if (view === "overview" && role === "admin") {
@@ -1692,7 +1701,7 @@ function buildMenu() {
 
 function markMenuTab() {
     const view = document.body.dataset.view;
-    const page = ["overview", "alerts", "tangee", "todo", "calendar", "onedrive"].includes(view) ? view : activeTab;
+    const page = ["overview", "alerts", "tangee", "todo", "calendar", "onedrive", "quotation"].includes(view) ? view : activeTab;
     for (const button of menuPages()) {
         const active = button.dataset.tab === page;
         button.classList.toggle("active", active);
@@ -7077,6 +7086,73 @@ initOneDrive({
 });
 setupOneDriveDrop();
 
+// ------------------------------------------------------ Quotation Template
+// Builds a quotation PDF from the HPH template, a QuickBooks PDF and an
+// OpenSolar PDF, all in the browser (./quotation.js, styles in quotation.css).
+// It sits with the Clients lists but is its own page, like OneDrive. A page in
+// Accounts: any level can use it. The bank details and usual terms are in
+// settings/quotation, which only owners change.
+function showQuotationPage() {
+    if (!role || !can("quotation")) return;
+    selected = null;
+    formOpen = false;
+    itemFormOpen = false;
+    detailPane.hidden = true;
+    detailPane.querySelector(".admin-detail-body").replaceChildren();
+    detailPane.querySelector(".admin-detail-title").replaceChildren();
+    overview.hidden = true;
+    setView("quotation");
+    const group = navGroups.find((g) => g.contains(navQuotation));
+    if (group) setNavFolded(group, false);
+    markSelected();
+    showQuotation();
+    mainArea.scrollTop = 0;
+    if (!desktop.matches) window.scrollTo({ top: 0 });
+}
+
+// Adds a finished quotation to an Ocular Visits entry, as "Add quotation PDFs"
+// does there.
+async function saveQuotationFor(id, file) {
+    const v = data.visits.find((one) => one.id === id);
+    if (!v) throw userError("That client isn't in Ocular Visits any more. Choose the client again.");
+    if (quoteList(v).length >= MAX_QUOTES) throw userError(`${v.name || "This client"} already has ${MAX_QUOTES} quotations. Remove some in Ocular Visits first.`);
+    const email = auth.currentUser.email;
+    const { storageSdk, storage } = await loadStorage();
+    const name = file.name.replace(/\.pdf$/i, "").trim().slice(0, 140) + ".pdf";
+    const path = `visitRequests/${id}/quote-${Date.now()}-1-${safeFileName(name)}`;
+    const ref = storageSdk.ref(storage, path);
+    await storageSdk.uploadBytes(ref, file, { contentType: "application/pdf" });
+    try {
+        v.quotes = await saveQuotes(id, (quotes) => [...quotes, { path, name, addedAt: firestore.Timestamp.now(), addedBy: email }]);
+    } catch (err) {
+        await storageSdk.deleteObject(ref).catch(() => {});
+        if (err.code === "permission-denied") throw userError("Permission denied. Publish the latest /firestore.rules in the Firebase console.");
+        throw err;
+    }
+    v.quotesUpdatedAt = firestore.Timestamp.now();
+    v.quotesUpdatedBy = email;
+    renderList();
+}
+
+initQuotation({
+    pane: quotationPane,
+    el,
+    email: () => currentEmail,
+    owner: () => role === "admin",
+    clients: () => (can("visits") ? data.visits : []),
+    canSave: () => can("visits", "edit"),
+    saveQuote: saveQuotationFor,
+    canDrive: () => can("onedrive", "edit"),
+    saveDrive: saveToOneDrive,
+    loadSettings: async () => {
+        const snap = await firestore.getDoc(firestore.doc(db, "settings", "quotation"));
+        return snap.exists() ? snap.data() : {};
+    },
+    saveSettings: (values) => firestore.setDoc(firestore.doc(db, "settings", "quotation"), {
+        ...values, updatedAt: firestore.serverTimestamp(), updatedBy: auth.currentUser.email,
+    }),
+});
+
 // -------------------------------------------------------- links to a record
 // …/admin/#<page>/<id> opens that record, e.g. #visits/abc123: a page in
 // LINK_PAGES, or #suppliers/<id> (a profile in Settings), or
@@ -9393,7 +9469,7 @@ async function saveQuick(item) {
 // save what's waiting straight away and ask the browser to confirm leaving.
 window.addEventListener("beforeunload", (e) => {
     // A system preset (or its undo) part-way through counts as waiting too.
-    if (saveWaitingStock().waiting || presetRun || oneDriveBusy() || (checklistDirty && checklistDirty())) e.preventDefault();
+    if (saveWaitingStock().waiting || presetRun || oneDriveBusy() || quotationUnsaved() || (checklistDirty && checklistDirty())) e.preventDefault();
 });
 
 // Starts saving every count change that's waiting; `saves` settle when done.
@@ -11442,7 +11518,7 @@ checklistActions.querySelector(".admin-start-checklist").addEventListener("click
 updateStatusFilter();
 
 document.querySelectorAll(".admin-tab").forEach((tab) => {
-    tab.addEventListener("click", () => selectTab(tab.dataset.tab));
+    tab.addEventListener("click", () => (tab.dataset.tab === "quotation" ? showQuotationPage() : selectTab(tab.dataset.tab)));
 });
 
 search.addEventListener("input", renderList);

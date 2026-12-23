@@ -32,6 +32,7 @@ const ROOT = "OneDrive";      // what the first folder is called here (its own n
 const picked = new Map();     // the ticked files and folders: id -> item
 const drawn = new Set();      // the ids in the list as drawn; only these can stay ticked
 let moving = null;            // the promise of a copy or move while it works
+let saving = null;            // the promise of a file saved here by another page (saveToOneDrive())
 let picking = false;          // touch screens: the circles are showing
 const unfolded = new Map();   // folders unfolded in the list: id -> { items, note }
 
@@ -65,9 +66,9 @@ export function resetOneDrive() {
 
 const waiting = () => uploads.some((u) => u.state === "waiting" || u.state === "sending");
 // Whether closing the page would lose an upload or cut a copy or move short (starting a download isn't closing it).
-export const oneDriveBusy = () => (waiting() || Boolean(moving)) && !leavingForDownload;
+export const oneDriveBusy = () => (waiting() || Boolean(moving) || Boolean(saving)) && !leavingForDownload;
 // Settles when the uploads, copies and moves are done, for the automatic sign-out.
-export const oneDriveUploads = () => Promise.allSettled([running, moving]);
+export const oneDriveUploads = () => Promise.allSettled([running, moving, saving]);
 
 // ---------------------------------------------------------------- the server
 
@@ -1302,6 +1303,32 @@ async function uploadOne(u) {
     }
 }
 
+// For other pages (the Quotation Template): saves a file in the first folder
+// named one of `names` (capitals ignored), or in a new one with the first name.
+// Returns { name, folder }, the names it was saved under: a name already there
+// gets a number, nothing is replaced. Errors' messages are for the person.
+export function saveToOneDrive(file, names, onProgress = () => {}) {
+    const work = (async () => {
+        const wanted = names.map((name) => name.toLowerCase());
+        const { items } = await ask({ action: "list", folder: "" });
+        const there = items.filter((item) => item.type === "folder" && wanted.includes(item.name.trim().toLowerCase()))
+            .sort((a, b) => wanted.indexOf(a.name.trim().toLowerCase()) - wanted.indexOf(b.name.trim().toLowerCase()))[0]
+            || await ask({ action: "folder", folder: "", name: names[0] });
+        const u = { file, folder: there.id, state: "sending", sent: 0, onProgress };
+        try {
+            const done = await uploadOne(u);
+            return { name: (done && done.name) || file.name, folder: there.name };
+        } catch (err) {
+            stop(u);
+            throw err;
+        }
+    })();
+    saving = work;
+    const over = () => { if (saving === work) saving = null; };
+    work.then(over, over);
+    return work;
+}
+
 // Stops an upload, and tells OneDrive to drop what it has of it.
 function stop(u) {
     if (u.state === "waiting" || u.state === "sending") u.state = "cancelled";
@@ -1359,6 +1386,7 @@ const shareOf = (u) => (u.state === "done" ? 1 : u.state === "sending" && u.file
 function progress(u, sent) {
     u.sent = Math.min(sent, u.file.size);
     if (u.row && u.state === "sending") drawProgress(u);
+    if (u.onProgress) u.onProgress(u.sent / u.file.size);
 }
 
 function drawProgress(u) {

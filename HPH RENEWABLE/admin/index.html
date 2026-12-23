@@ -5,6 +5,7 @@
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="planner.css">
     <link rel="stylesheet" href="onedrive.css">
+    <link rel="stylesheet" href="quotation.css">
     <link rel="stylesheet" href="mac-select.css">
 
     <!--GOOGLE ICONS MATERIAL ROUNDED-->
@@ -205,6 +206,12 @@
                             <span class="material-symbols-rounded admin-tab-icon">badge</span>
                             <span class="admin-tab-label">Event Contacts</span>
                             <span class="admin-tab-count" data-count="events"></span>
+                        </button>
+                        <!-- Quotation Template (a page in Accounts): its own page, drawn by
+                             quotation.js (showQuotationPage() in admin.js), not a list. -->
+                        <button type="button" class="admin-tab" role="tab" aria-selected="false" data-tab="quotation" hidden>
+                            <span class="material-symbols-rounded admin-tab-icon">request_quote</span>
+                            <span class="admin-tab-label">Quotation Template</span>
                         </button>
                         </div>
                     </div>
@@ -740,6 +747,9 @@
 
                 <!-- OneDrive: the team's files, filled in by onedrive.js. -->
                 <div class="admin-onedrive" role="region" aria-label="OneDrive" hidden></div>
+
+                <!-- Quotation Template: builds a quotation PDF, filled in by quotation.js. -->
+                <div class="admin-quotation" role="region" aria-label="Quotation Template" hidden></div>
 
                 <!-- Desktop, list view with nothing open (shown by CSS when both the
                      overview and the detail pane are hidden). -->
