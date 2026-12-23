@@ -77,6 +77,11 @@
     }
 }
 
+@media only screen and (min-width:751px){
+    .od-crumbs[hidden] + .od-naming{ margin-top: 20px; }
+    .admin-onedrive .od-picked{ left: calc(50% + var(--nav-w) / 2); }
+}
+
 body[data-view="onedrive"] .admin-pane-empty{
     display: none !important;
 }
@@ -296,9 +301,14 @@ button.od-crumb{
     td:last-child{ border-radius: 0 var(--admin-radius-xs) var(--admin-radius-xs) 0; }
     td:only-child{ border-radius: var(--admin-radius-xs); }
 
+    /* Room for the circle that picks a row (Edit). */
+    &.od-can-pick{ --od-pick-w: 26px; }
+    td.od-name{ position: relative; }
+    tbody tr.od-on td{ background-color: color-mix(in srgb, var(--admin-mark) 12%, transparent) !important; }
+
     /* Room for a folder's arrow, then a step in for each folder it's inside. */
-    td.od-name{ padding-left: calc(26px + var(--od-depth, 0) * 20px); }
-    .od-note td{ padding-left: calc(56px + var(--od-depth, 0) * 20px); }
+    td.od-name{ padding-left: calc(26px + var(--od-pick-w, 0px) + var(--od-depth, 0) * 20px); }
+    .od-note td{ padding-left: calc(56px + var(--od-pick-w, 0px) + var(--od-depth, 0) * 20px); }
 
     .od-date{ width: var(--od-w-date, 194px); }
     .od-size{ width: var(--od-w-size, 84px); }
@@ -324,7 +334,7 @@ button.od-crumb{
     text-align: left;
     cursor: pointer;
 
-    .od-name &{ padding-left: 26px; }
+    .od-name &{ padding-left: calc(26px + var(--od-pick-w, 0px)); }
 
     .material-symbols-rounded{
         font-size: 18px;
@@ -341,6 +351,202 @@ button.od-crumb{
     .admin-onedrive &:focus-visible{
         outline-offset: -2px;
     }
+}
+
+/* Picking rows: a hollow circle that fills blue with a tick. */
+.od-pick{
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    padding: 0;
+    border: none;
+    background: none;
+    cursor: pointer;
+    opacity: 0;
+
+    .material-symbols-rounded{
+        display: grid;
+        place-items: center;
+        box-sizing: border-box;
+        width: 18px;
+        height: 18px;
+        border: 1.5px solid var(--admin-subtle);
+        border-radius: 50%;
+        font-size: 14px;
+        color: transparent;
+    }
+
+    &[aria-checked="true"] .material-symbols-rounded{
+        border-color: var(--admin-mark);
+        background-color: var(--admin-mark);
+        color: #FFFFFF;
+        font-variation-settings: "FILL" 0, "wght" 600;
+    }
+
+    tr:hover &, &:focus-visible, .od-picking &{
+        opacity: 1;
+    }
+
+    .admin-onedrive &:focus-visible{
+        outline-offset: -2px;
+    }
+}
+
+/* The bar while something is picked: bottom centre of the page's column. */
+.od-picked{
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    z-index: 80;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    max-width: calc(100vw - 24px);
+    min-height: 52px;
+    padding: 6px 6px 6px 16px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    background-color: var(--admin-bg);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+    white-space: nowrap;
+}
+
+.od-picked-count{
+    margin-right: 8px;
+    font-size: 14px;
+}
+
+.od-picked-all{
+    margin-right: 8px;
+
+    &:disabled{
+        opacity: 0.4;
+        cursor: default;
+    }
+}
+
+.od-has-bar{
+    padding-bottom: 88px;
+
+    .od-queue{
+        bottom: 88px;
+    }
+}
+
+/* Only touch screens and phones need the Select button. */
+@media (hover: hover) and (min-width:751px){
+    .od-select{ display: none; }
+}
+
+.od-select[aria-pressed="true"]{
+    color: var(--admin-mark);
+}
+
+/* Choosing the folder to copy or move to. */
+.od-to{
+    box-sizing: border-box;
+    width: min(440px, calc(100vw - 24px));
+    max-height: min(560px, calc(100dvh - 48px));
+    margin: auto;
+    padding: 20px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    background-color: var(--admin-bg);
+    color: var(--admin-text);
+    font-family: inter;
+
+    &[open]{
+        display: flex;
+        flex-direction: column;
+    }
+
+    &::backdrop{
+        background-color: rgba(0, 0, 0, 0.4);
+    }
+
+    h2{
+        margin: 0;
+        font-size: 17px;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+    }
+
+    .od-crumbs{
+        margin: 10px 0 8px -6px;
+    }
+}
+
+.od-to-list{
+    flex: 1 1 auto;
+    min-height: 200px;
+    overflow-y: auto;
+    border-block: 1px solid var(--admin-border);
+    padding: 6px 0;
+
+    &[aria-busy]{
+        opacity: 0.45;
+        pointer-events: none;
+    }
+}
+
+.od-to-folder{
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 40px;
+    padding: 0 8px;
+    border: none;
+    border-radius: var(--admin-radius-xs);
+    background: none;
+    color: var(--admin-text);
+    font-family: inter;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+
+    > span:nth-child(2){
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .material-symbols-rounded{
+        font-size: 20px;
+        color: var(--admin-subtle);
+    }
+
+    > .material-symbols-rounded:first-child{
+        font-variation-settings: "FILL" 1, "wght" 300;
+    }
+
+    &:hover{
+        background-color: var(--admin-surface);
+    }
+
+    &:disabled{
+        opacity: 0.4;
+        cursor: default;
+    }
+
+    .admin-onedrive &:focus-visible{
+        outline-offset: -2px;
+    }
+}
+
+.od-to-foot{
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 16px;
 }
 
 /* The short upright lines between the headings: drag one to resize. */
@@ -904,12 +1110,42 @@ audio.od-viewer-media{
         td.od-name{
             flex: 1;
             min-width: 0;
-            padding: 8px 8px 8px calc(32px + var(--od-depth, 0) * 16px);
+            padding: 8px 8px 8px calc(32px + var(--od-pick-w, 0px) + var(--od-depth, 0) * 16px);
         }
-        .od-note td{ padding: 12px 8px 12px calc(61px + var(--od-depth, 0) * 16px); }
+        .od-note td{ padding: 12px 8px 12px calc(61px + var(--od-pick-w, 0px) + var(--od-depth, 0) * 16px); }
         .od-act{ flex: 0 0 44px; width: 44px; padding: 0; }
+        /* The circles only take room while picking (the Select button). */
+        &.od-can-pick{ --od-pick-w: 0px; }
+        .od-picking &{ --od-pick-w: 34px; }
+        tbody tr.od-on{ background-color: color-mix(in srgb, var(--admin-mark) 12%, transparent); }
+        tbody tr.od-on td{ background-color: transparent !important; }
         &.od-with-delete .od-act{ flex-basis: 80px; width: 80px; }
         .od-delete{ width: 36px; }
+    }
+
+    .od-pick{
+        width: 40px;
+        display: none;
+
+        .od-picking &{ display: grid; }
+
+        .material-symbols-rounded{ width: 22px; height: 22px; font-size: 17px; }
+    }
+
+    .od-picked{
+        left: 12px;
+        right: 12px;
+        bottom: calc(12px + env(safe-area-inset-bottom));
+        transform: none;
+        padding-left: 12px;
+        gap: 6px;
+
+        /* The count, Select all and × on top, then Copy to and Move to. */
+        flex-wrap: wrap;
+        .od-picked-count{ flex: 1; margin-right: 0; }
+        .od-picked-all{ min-height: 44px; }
+        .od-picked-clear{ order: 1; }
+        .admin-action{ order: 2; flex: 1 1 40%; justify-content: center; min-height: 44px; }
     }
 
     .od-arrow{
@@ -929,6 +1165,14 @@ audio.od-viewer-media{
     .od-get{
         width: 44px;
         height: 44px;
+    }
+
+    .od-has-bar{
+        padding-bottom: 136px;
+    }
+
+    .od-has-bar .od-queue{
+        bottom: calc(132px + env(safe-area-inset-bottom));
     }
 
     .od-queue{

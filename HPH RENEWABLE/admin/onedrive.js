@@ -28,6 +28,11 @@ let listed = [];              // the files in the list as drawn, for the viewer'
 let sort = { by: "name", down: false };   // the column the list is sorted by
 let search = null;            // while searching: { text, items, total, partial }
 let searchTimer = 0;
+const ROOT = "OneDrive";      // what the first folder is called here (its own name isn't shown)
+const picked = new Map();     // the ticked files and folders: id -> item
+const drawn = new Set();      // the ids in the list as drawn; only these can stay ticked
+let moving = null;            // the promise of a copy or move while it works
+let picking = false;          // touch screens: the circles are showing
 const unfolded = new Map();   // folders unfolded in the list: id -> { items, note }
 
 export function initOneDrive(options) {
@@ -49,6 +54,8 @@ export function resetOneDrive() {
     folder = "";
     shown = null;
     unfolded.clear();
+    picked.clear();
+    picking = false;
     search = null;
     clearTimeout(searchTimer);
     loadNumber++;
@@ -57,10 +64,10 @@ export function resetOneDrive() {
 }
 
 const waiting = () => uploads.some((u) => u.state === "waiting" || u.state === "sending");
-// Whether closing the page would lose an upload (starting a download isn't closing it).
-export const oneDriveBusy = () => waiting() && !leavingForDownload;
-// Settles when the uploads are done, for the automatic sign-out.
-export const oneDriveUploads = () => running;
+// Whether closing the page would lose an upload or cut a copy or move short (starting a download isn't closing it).
+export const oneDriveBusy = () => (waiting() || Boolean(moving)) && !leavingForDownload;
+// Settles when the uploads, copies and moves are done, for the automatic sign-out.
+export const oneDriveUploads = () => Promise.allSettled([running, moving]);
 
 // ---------------------------------------------------------------- the server
 
@@ -171,7 +178,14 @@ function build() {
         add([...input.files]);
         input.value = "";
     });
-    tools.append(open, refresh, make, upload);
+    // Touch screens have no hover, so this shows the circles (onedrive.css).
+    const select = toolButton("od-select", "check_circle", "Select");
+    select.addEventListener("click", () => {
+        picking = !picking;
+        if (!picking) picked.clear();
+        drawPicked();
+    });
+    tools.append(open, refresh, select, make, upload);
     head.append(el("h1", "admin-title", "OneDrive"), tools);
 
     const crumbs = el("nav", "od-crumbs");
@@ -201,8 +215,12 @@ function build() {
     const account = el("p", "od-account");
     account.hidden = true;
     const drop = el("div", "od-drop", "Drop files to upload them to this folder");
-    pane.replaceChildren(head, holder, crumbs, naming, message, list, account, input, drop, queue.box);
-    ui = { open, make, upload, naming, crumbs, find, queue, message, list, account };
+    const bar = el("div", "od-picked");
+    bar.setAttribute("role", "region");
+    bar.setAttribute("aria-label", "Selected files");
+    bar.hidden = true;
+    pane.replaceChildren(head, holder, crumbs, naming, message, list, account, input, drop, bar, queue.box);
+    ui = { bar, select, open, make, upload, naming, crumbs, find, queue, message, list, account };
     new ResizeObserver(applyWidths).observe(list);
 }
 
@@ -226,6 +244,9 @@ function drawConnect() {
     shown = null;
     folder = "";
     search = null;
+    picked.clear();
+    picking = false;
+    drawPicked();
     clearTimeout(searchTimer);
     ui.find.value = "";
     ui.find.hidden = true;
@@ -356,6 +377,7 @@ async function load(id) {
     try {
         const got = await ask({ action: "list", folder: id });
         if (mine !== loadNumber || page !== ui) return;
+        got.path[0].name = ROOT;
         shown = got;
         folder = id;
         say(got.more ? "This folder has more than 2,000 items; only some are shown. Open it in OneDrive to see everything." : "");
@@ -365,7 +387,7 @@ async function load(id) {
         draw();
         for (const inside of unfolded.keys()) lookInside(inside);
         drawAccount();
-        if (search) runSearch();   // after an upload or Refresh
+        if (search) await runSearch();   // after an upload or Refresh
         if (returned) say(returned, true);
         returned = null;
     } catch (err) {
@@ -374,7 +396,7 @@ async function load(id) {
         returned = null;
         if (err.connect) { drawConnect(); return; }
         // The open folder was moved or deleted: offer the way back up.
-        if (err.status === 404 && id && id === folder) { folder = ""; shown = null; page.list.replaceChildren(); page.crumbs.replaceChildren(crumb("", "Back to the first folder")); }
+        if (err.status === 404 && id && id === folder) { folder = ""; shown = null; page.list.replaceChildren(); page.crumbs.replaceChildren(crumb("", "Back to the first folder")); page.crumbs.hidden = false; picked.clear(); drawPicked(); }
     } finally {
         if (mine === loadNumber && page === ui) {
             ctx.pane.removeAttribute("aria-busy");
@@ -417,6 +439,7 @@ async function runSearch() {
     try {
         const got = await ask({ action: "search", text: mine.text });
         if (search !== mine) return;   // typed on, or closed
+        for (const item of got.items) item.where[0].name = ROOT;
         Object.assign(mine, got);
         const n = got.total;
         say([
@@ -445,7 +468,16 @@ function crumb(id, name) {
 const safeLink = (url) => (/^https:\/\//i.test(url || "") ? url : "");
 
 function draw() {
+    drawn.clear();
+    drawList();
+    // What's folded away, deleted or in another folder isn't ticked any more.
+    for (const id of picked.keys()) if (!drawn.has(id)) picked.delete(id);
+    drawPicked();
+}
+
+function drawList() {
     const { el } = ctx;
+    ui.crumbs.hidden = shown.path.length === 1;   // in the first folder there's nowhere to go back to
     ui.crumbs.replaceChildren(...shown.path.flatMap((f, i) => {
         const last = i === shown.path.length - 1;
         const here = last ? el("span", "od-crumb od-here", f.name) : crumb(i ? f.id : "", f.name);
@@ -548,7 +580,7 @@ function widthHandle(key) {
     return handle;
 }
 
-// ---- the list, laid out like Finder's: striped rows, folders among the files with
+// ---- the list, laid out like Finder's: striped rows, folders on top with
 // an arrow that unfolds them in place, and headings that sort.
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });   // "2" before "10"
 const COLUMNS = [
@@ -559,14 +591,16 @@ const COLUMNS = [
     ["by", "Uploaded by", "od-by", (a, b) => (a.by || "").localeCompare(b.by || "")],
 ];
 
+// Folders stay above the files whichever way the list is sorted.
 function sorted(items) {
+    const isFile = (item) => item.type !== "folder";
     const compare = COLUMNS.find(([key]) => key === sort.by)[3];
-    return [...items].sort((a, b) => (sort.down ? -1 : 1) * compare(a, b) || byName(a, b));
+    return [...items].sort((a, b) => isFile(a) - isFile(b) || (sort.down ? -1 : 1) * compare(a, b) || byName(a, b));
 }
 
 function fileTable(items) {
     const { el } = ctx;
-    const table = el("table", `od-table${items.some(canDelete) || [...unfolded.values()].some((f) => f.items && f.items.some(canDelete)) ? " od-with-delete" : ""}`);
+    const table = el("table", `od-table${ctx.can("edit") ? " od-can-pick" : ""}${items.some(canDelete) || [...unfolded.values()].some((f) => f.items && f.items.some(canDelete)) ? " od-with-delete" : ""}`);
     const heads = el("tr");
     for (const [key, label, cls] of COLUMNS) {
         const th = el("th", cls);
@@ -697,6 +731,7 @@ function row(item, depth) {
     }
     const picture = isFolder ? "folder" : item.type === "other" ? "open_in_new" : (ICONS.find(([test]) => test.test(item.name)) || [0, "draft"])[1];
     title.append(icon(picture), el("span", "", item.name));
+    if (ctx.can("edit") && item.type !== "other") name.append(pickCircle(item));
     const line = el("div", "od-line");
     if (isFolder && !item.where) {
         const open = unfolded.has(item.id);
@@ -763,8 +798,8 @@ function formatDate(iso) {
     return `${d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} at ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
 }
 
-// Edit: files this account uploaded here. Edit + delete, and owners: everything.
-// The server checks it too.
+// Deleting and moving. Edit: files this account uploaded here. Edit + delete, and
+// owners: everything. The server checks it too.
 const canDelete = (item) => ctx.can("delete") || (ctx.can("edit") && item.mine === true);
 
 async function remove(item, bin) {
@@ -781,6 +816,188 @@ async function remove(item, bin) {
         if (err.status === 404) await load(folder);   // already gone: show the list as it is now
         say(err.message, true);
     }
+}
+
+// ---- picking files and folders to copy or move
+
+const things = (n) => `${n} item${n === 1 ? "" : "s"}`;
+
+// The circle at a row's left: on hover, or on every row once something is picked.
+function pickCircle(item) {
+    const node = ctx.el("button", "od-pick");
+    node.type = "button";
+    node.dataset.id = item.id;
+    node.setAttribute("role", "checkbox");
+    node.setAttribute("aria-label", `Select ${item.name}`);
+    node.append(icon("check"));
+    node.addEventListener("click", () => {
+        if (moving) return;
+        if (!picked.delete(item.id)) picked.set(item.id, item);
+        drawPicked();
+    });
+    drawn.add(item.id);
+    if (picked.has(item.id)) picked.set(item.id, item);   // as the list has it now
+    return node;
+}
+
+// "Select all": every row of the open folder or of the results. What's in an
+// unfolded folder goes along with it.
+const allRows = () => ((search && search.items) || (shown && shown.items) || []).filter((item) => item.type !== "other");
+
+// The ticked items, without those inside a ticked folder: they go with that folder,
+// so handling them again would take them out of it.
+function toHandle() {
+    const inside = new Set();
+    const addInside = (id) => {
+        for (const item of (unfolded.get(id) || {}).items || []) {
+            inside.add(item.id);
+            addInside(item.id);
+        }
+    };
+    for (const id of picked.keys()) addInside(id);
+    return [...picked.values()].filter((item) => !inside.has(item.id) && !(item.where || []).some((f) => picked.has(f.id)));
+}
+
+// The circles, and the bar with Copy and Move while anything is picked.
+function drawPicked(progress = "") {
+    const { el } = ctx;
+    for (const node of ui.list.querySelectorAll(".od-pick")) {
+        const on = picked.has(node.dataset.id);
+        node.setAttribute("aria-checked", String(on));
+        node.closest("tr").classList.toggle("od-on", on);
+    }
+    ui.list.classList.toggle("od-picking", picking || picked.size > 0);
+    ui.select.hidden = !shown || !ctx.can("edit");
+    ui.select.setAttribute("aria-pressed", String(picking));
+    ui.bar.hidden = !picked.size && !progress;
+    ctx.pane.classList.toggle("od-has-bar", !ui.bar.hidden);
+    if (moving && !progress) return;   // the bar is showing how far it is
+    const count = el("span", "od-picked-count", progress || `${picked.size} selected`);
+    count.setAttribute("role", "status");
+    if (progress) { ui.bar.replaceChildren(count); return; }
+    const copy = button("admin-action", "content_copy", "Copy to");
+    copy.addEventListener("click", () => chooseFolder("copy"));
+    const move = button("admin-action", "drive_file_move", "Move to");
+    move.disabled = ![...picked.values()].every(canDelete);
+    if (move.disabled) move.title = "Your account can only move files it uploaded here";
+    move.addEventListener("click", () => chooseFolder("move"));
+    const clear = toolButton("od-picked-clear", "close", "Clear selection");
+    clear.addEventListener("click", () => { picked.clear(); picking = false; drawPicked(); });
+    const all = el("button", "od-quiet od-picked-all", "Select all");
+    all.type = "button";
+    all.disabled = allRows().every((item) => picked.has(item.id));
+    all.addEventListener("click", () => {
+        for (const item of allRows()) picked.set(item.id, item);
+        drawPicked();
+        ui.bar.querySelector(".od-picked-clear").focus({ preventScroll: true });
+    });
+    ui.bar.replaceChildren(count, all, copy, move, clear);
+}
+
+// Where to: the folders, one at a time, starting from the open one.
+function chooseFolder(action) {
+    const { el, pane } = ctx;
+    const items = toHandle();
+    if (!items.length || moving) return;
+    const word = action === "copy" ? "Copy" : "Move";
+    const box = el("dialog", "od-to");
+    const title = el("h2", "", `${word} ${items.length === 1 ? `“${items[0].name}”` : things(items.length)} to`);
+    title.id = "od-to-title";
+    box.setAttribute("aria-labelledby", title.id);
+    const way = el("nav", "od-crumbs");
+    way.setAttribute("aria-label", "Folders");
+    const list = el("div", "od-to-list");
+    const foot = el("div", "od-to-foot");
+    const cancel = el("button", "admin-action", "Cancel");
+    cancel.type = "button";
+    cancel.addEventListener("click", () => box.close());
+    const go = el("button", "admin-action admin-action-primary", `${word} here`);
+    go.type = "button";
+    foot.append(cancel, go);
+    box.append(title, way, list, foot);
+    let turn = 0;
+    let dest = null;
+    const show = async (id) => {
+        const mine = ++turn;
+        go.disabled = true;
+        list.setAttribute("aria-busy", "true");
+        try {
+            const got = await ask({ action: "list", folder: id });
+            if (mine !== turn) return;
+            got.path[0].name = ROOT;
+            const here = got.path[got.path.length - 1];
+            dest = { id: got.path.length > 1 ? here.id : "", name: here.name };
+            way.replaceChildren(...got.path.flatMap((f, i) => {
+                const last = i === got.path.length - 1;
+                const node = el(last ? "span" : "button", `od-crumb${last ? " od-here" : ""}`, f.name);
+                if (last) node.setAttribute("aria-current", "page");
+                else { node.type = "button"; node.addEventListener("click", () => show(i ? f.id : "")); }
+                return i ? [icon("chevron_right"), node] : [node];
+            }));
+            const inside = got.items.filter((f) => f.type === "folder").sort(byName);
+            list.replaceChildren(...(inside.length ? inside.map((f) => {
+                const node = button("od-to-folder", "folder", f.name);
+                node.append(icon("chevron_right"));
+                node.disabled = items.some((x) => x.id === f.id);   // not into itself
+                node.addEventListener("click", () => show(f.id));
+                return node;
+            }) : [el("p", "od-empty", "No folders in here.")]));
+            // Moving to where they all already are does nothing.
+            const already = new Set(got.items.map((f) => f.id));
+            go.disabled = action === "move" && items.every((x) => already.has(x.id));
+            go.title = go.disabled ? "Already in this folder" : "";
+        } catch (err) {
+            if (mine !== turn) return;
+            list.replaceChildren(el("p", "od-empty od-error", err.message));
+            if (id) {
+                const back = el("button", "od-quiet", "Back to the first folder");
+                back.type = "button";
+                back.addEventListener("click", () => show(""));
+                list.append(back);
+            }
+        } finally {
+            if (mine === turn) list.removeAttribute("aria-busy");
+        }
+    };
+    go.addEventListener("click", () => {
+        box.close();
+        for (const id of picked.keys()) if (!items.some((x) => x.id === id)) picked.delete(id);
+        moving = transfer(action, items, dest).finally(() => { moving = null; if (ui) drawPicked(); });
+    });
+    box.addEventListener("click", (e) => { if (e.target === box) box.close(); });
+    box.addEventListener("close", () => { turn++; box.remove(); });
+    pane.append(box);
+    box.showModal();
+    show(folder);
+}
+
+// One at a time, so a problem with one doesn't stop the others.
+async function transfer(action, items, dest) {
+    const page = ui;
+    const failed = [];
+    let pending = 0;
+    let done = 0;
+    for (const item of items) {
+        drawPicked(`${action === "copy" ? "Copying" : "Moving"} ${done + failed.length + 1} of ${items.length}…`);
+        try {
+            const got = await ask({ action, id: item.id, to: dest.id });
+            if (got.pending) pending++;
+            done++;
+            picked.delete(item.id);
+        } catch (err) {
+            failed.push(`“${item.name}”: ${err.message}`);
+        }
+        if (page !== ui) return;   // signed out meanwhile
+    }
+    if (!failed.length) picking = false;
+    await load(folder);
+    if (page !== ui || !shown) return;
+    const past = action === "copy" ? "Copied" : "Moved";
+    say([
+        done ? `${past} ${things(done)} to ${dest.name}.` : "",
+        pending ? "OneDrive is still finishing a large copy; refresh in a few minutes to see it." : "",
+        failed.length ? `Not ${past.toLowerCase()}: ${failed.join(" ")}` : "",
+    ].filter(Boolean).join(" "), failed.length > 0);
 }
 
 // The link is made on the click and stops working by itself, so it's never kept.

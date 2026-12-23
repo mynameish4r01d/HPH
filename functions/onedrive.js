@@ -14,9 +14,9 @@
 
    Who may use it: owners, and accounts with the OneDrive page in Accounts
    (staffRoles/{email}.access.onedrive): View lists and downloads, Edit also
-   uploads and adds folders. Only owners connect. Edit deletes only files that
-   account uploaded here; Edit + delete deletes any file or folder. Deleted ones go to the
-   OneDrive's recycle bin. Nothing here renames or replaces files.
+   uploads, adds folders and copies. Only owners connect. Edit deletes and moves only
+   files that account uploaded here; Edit + delete deletes and moves any file or folder.
+   Deleted ones go to the OneDrive's recycle bin. Nothing here replaces a file.
 
    Settings (the app is registered in Entra for "Personal accounts only", with
    REDIRECT_URI below as its Web redirect address):
@@ -56,6 +56,7 @@ const MAX_FOUND = 200;
 const VIEW_MAX = 100 * 1024 * 1024;      // largest file shown on the page (videos and photos don't come through here)
 const TEXT_MAX = 5 * 1024 * 1024;
 const FOLDER_CACHE_MS = 60 * 1000;
+const COPY_MS = 60 * 1000;               // how long to wait for OneDrive to finish a copy
 const SESSION_KEEP_MS = 2 * 24 * 60 * 60 * 1000;
 
 // Keep in step with OWNER_EMAILS in admin.js and isOwner() in firestore.rules.
@@ -264,7 +265,7 @@ const folders = new Map();   // id -> { at, item }: folders looked up in the las
 async function folderItem(id) {
   const kept = folders.get(id);
   if (kept && Date.now() - kept.at < FOLDER_CACHE_MS) return kept.item;
-  const item = await graph(`/items/${encodeURIComponent(id)}?$select=id,name,folder,webUrl,parentReference`);
+  const item = await graph(`/items/${encodeURIComponent(id)}?$select=id,name,folder,webUrl,parentReference,remoteItem,package`);
   if (item.folder) {
     if (folders.size > 500) folders.clear();
     folders.set(id, { at: Date.now(), item });
@@ -331,9 +332,9 @@ async function list(who, folderId) {
 
 // What the page needs to know about each item.
 async function forPage(who, found) {
-  // Files an app made may be from this page: OneDrive names the connected account
-  // for all of them, so look for our own record of the staff member.
-  const ours = found.filter((f) => f.file && (!person(f.createdBy) || f.createdBy.application));
+  // OneDrive names the connected account for everything added or copied here, so
+  // look for our own record of the staff member.
+  const ours = found.filter((f) => f.file);
   const by = new Map();
   const mine = new Set();
   if (ours.length) {
@@ -548,17 +549,105 @@ async function newFolder({ folder, name }) {
   }
 }
 
+// Deleting, and moving out of a folder: Edit only for files that account uploaded here.
+async function mayTakeAway(who, item, verb) {
+  if (who.level >= 2) return;
+  const added = item.folder ? null : await uploadsDoc(item.id).get();
+  if (!added || !added.exists || added.get("email") !== who.email) {
+    throw new Shown(403, `Your account can only ${verb} files it uploaded here.`);
+  }
+}
+
+// The item to copy or move and the folder it goes to, both checked to be inside
+// the app's folder.
+async function fromTo(id, to) {
+  const [from, dest] = await Promise.all([insideFolder(id), insideFolder(to || conn.folder)]);
+  const item = from[from.length - 1];
+  const target = dest[dest.length - 1];
+  if (item.id === conn.folder || item.remoteItem || item.package || !target.folder || target.remoteItem) throw notInside();
+  if (dest.some((f) => f.id === item.id)) throw new Shown(409, "A folder can't go inside itself.");
+  return { item, target };
+}
+
+async function nameTaken(parent, name) {
+  try {
+    await graph(`/items/${encodeURIComponent(parent)}:/${encodeURIComponent(name)}?$select=id`);
+    return true;
+  } catch (err) {
+    if (err.graph === 404) return false;
+    throw err;
+  }
+}
+
+async function move(who, { id, to }) {
+  const { item, target } = await fromTo(id, to);
+  await mayTakeAway(who, item, "move");
+  if (item.parentReference && item.parentReference.id === target.id) throw new Shown(409, "It's already in that folder.");
+  const taken = () => new Shown(409, "There's already something with that name in that folder.");
+  if (await nameTaken(target.id, item.name)) throw taken();
+  try {
+    await graph(`/items/${encodeURIComponent(item.id)}`, {
+      method: "PATCH", json: { parentReference: { id: target.id }, "@microsoft.graph.conflictBehavior": "fail" },
+    });
+  } catch (err) {
+    if (err.graph === 409) throw taken();
+    throw err;
+  }
+  console.log("OneDrive: moved", JSON.stringify({ id: item.id, name: item.name, to: target.id, by: who.email }));
+  folders.clear();
+  forgetTree();
+  return { ok: true };
+}
+
+// "Quote.pdf", or "Quote (1).pdf" and so on when that's taken. Worked out here
+// because personal OneDrives can't be asked to rename a copy.
+async function freeName(parent, item) {
+  const ext = item.folder ? "" : (item.name.match(/.(\.[^.]{1,12})$/) || ["", ""])[1];
+  const base = item.name.slice(0, item.name.length - ext.length);
+  for (let n = 0; n < 50; n++) {
+    const name = n ? `${base} (${n})${ext}` : item.name;
+    if (!(await nameTaken(parent, name))) return name;
+  }
+  throw new Shown(409, "There are already many copies of this in that folder.");
+}
+
+// OneDrive copies in the background and gives an address that says how it's going.
+async function copy(who, { id, to }) {
+  const { item, target } = await fromTo(id, to);
+  const name = await freeName(target.id, item);
+  const drive = target.parentReference && target.parentReference.driveId;
+  const started = await graph(`/items/${encodeURIComponent(item.id)}/copy`, {
+    method: "POST", raw: true, json: { name, parentReference: { id: target.id, ...(drive ? { driveId: drive } : {}) } },
+  });
+  forgetTree();
+  const address = started.headers.get("Location") || "";
+  const until = Date.now() + COPY_MS;
+  for (let pause = 400; /^https:\/\//.test(address) && Date.now() < until; pause = Math.min(3000, pause * 1.5)) {
+    await wait(pause);
+    // The address carries its own permission: no Authorization header.
+    const res = await fetch(address, { redirect: "manual" }).catch(() => null);
+    if (!res || res.status === 429 || res.status >= 500) continue;
+    const state = res.status === 303 ? { status: "completed" } : await res.json().catch(() => ({}));
+    if (state.status === "completed") {
+      forgetTree();
+      // The copy counts as this person's file, like an upload.
+      if (!item.folder && ITEM_ID.test(state.resourceId || "")) await recordUpload(who, { id: state.resourceId, name });
+      return { name };
+    }
+    if (/^(failed|deleteFailed|cancelled)$/i.test(state.status || "") || res.status >= 400) {
+      console.error("OneDrive: copy failed", res.status, state.status, (state.error && state.error.code) || "");
+      throw new Shown(502, "OneDrive couldn't copy it. Please try again.");
+    }
+  }
+  return { name, pending: true };   // a large one: OneDrive carries on by itself
+}
+
 // To the OneDrive's recycle bin, a folder with everything in it.
 async function remove(who, id) {
   const path = await insideFolder(id);
   const item = path[path.length - 1];
   if (item.id === conn.folder) throw notInside();   // the app's own folder
-  if (who.level < 2) {
-    const added = item.folder ? null : await uploadsDoc(item.id).get();
-    if (!added || !added.exists || added.get("email") !== who.email) {
-      throw new Shown(403, "Your account can only delete files it uploaded here.");
-    }
-  }
+  await mayTakeAway(who, item, "delete");
   await graph(`/items/${encodeURIComponent(item.id)}`, { method: "DELETE" });
   // OneDrive only knows the connected account, so this is the record of who did it.
   console.log("OneDrive: deleted", JSON.stringify({ id: item.id, name: item.name, by: who.email }));
@@ -664,6 +753,8 @@ async function staff(req) {
 //   "view"   { id }                   -> the file itself, to show on the page (view())
 //   "folder" { folder?, name }        -> { id, name }         (Edit; a new folder inside `folder`)
 //   "delete" { id }                   -> { ok }               (Edit: own uploads; Edit + delete: any)
+//   "copy"   { id, to }               -> { name, pending? }   (Edit; into the folder `to`, "" = the first one)
+//   "move"   { id, to }               -> { ok }               (Edit: own uploads; Edit + delete: any)
 //   "start"  { folder?, name, size }  -> { session }          (Edit)
 //   "cancel" { session }              -> { ok }               (Edit)
 // The file itself is the body (application/octet-stream), the rest in the address (Edit):
@@ -697,6 +788,8 @@ async function handle(req, res) {
     if (who.level < 1) return res.status(403).json({ error: "Your account can view files here but not add to them." });
     if (!raw && action === "folder") return res.json(await newFolder(ask));
     if (!raw && action === "delete") return res.json(await remove(who, ask.id));
+    if (!raw && action === "copy") return res.json(await copy(who, ask));
+    if (!raw && action === "move") return res.json(await move(who, ask));
     if (!raw && action === "start") return res.json(await startLarge(who, ask));
     if (!raw && action === "cancel") return res.json(await cancel(who, ask.session));
     const body = req.rawBody || Buffer.alloc(0);
