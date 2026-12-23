@@ -253,23 +253,17 @@ function saidYes(content, question) {
   return YES.test(answer) && !answer.replace(FILLER, "").replace(/[\s.,!👍]+/gu, "");
 }
 
-async function resolveDrive(person, pending, content, state) {
-  if (!pending || !Array.isArray(pending.items) || !["move", "delete"].includes(pending.action) || Date.now() - (pending.at || 0) > PENDING_MS) return null;
-  const { action, question } = pending;
-  const past = action === "delete" ? "deleted" : "moved";
-  if (!saidYes(content, question)) {
-    return `Before this message you asked: "${question}". The staff member did not give a plain yes, so nothing was ${past}. If they want it changed, call the tool again so they're asked again.`;
-  }
-  if (driveLevel(person) < 1) return `The staff member said yes to "${question}", but their account can no longer change OneDrive, so nothing was ${past}.`;
+// Does what was agreed to. Also for the connector (onedrive-connector.js).
+async function carryOut(person, { action, items, to }) {
   const who = whoIs(person);
   const done = [];
   const failed = [];
   try {
     await drive.ready();
   } catch (err) {
-    return `The staff member said yes to "${question}", but nothing was ${past}: ${reason(err)}`;
+    return { done, failed: items.map((item) => `${item.name} (${reason(err)})`) };
   }
-  for (const item of pending.items) {
+  for (const item of items) {
     try {
       // They said yes to this file, in this place; not to what it has become since.
       const now = await drive.look(item.id);
@@ -278,12 +272,24 @@ async function resolveDrive(person, pending, content, state) {
         continue;
       }
       if (action === "delete") await drive.remove(who, item.id);
-      else await drive.move(who, { id: item.id, to: pending.to });
+      else await drive.move(who, { id: item.id, to });
       done.push(item.name);
     } catch (err) {
       failed.push(`${item.name} (${reason(err)})`);
     }
   }
+  return { done, failed };
+}
+
+async function resolveDrive(person, pending, content, state) {
+  if (!pending || !Array.isArray(pending.items) || !["move", "delete"].includes(pending.action) || Date.now() - (pending.at || 0) > PENDING_MS) return null;
+  const { action, question } = pending;
+  const past = action === "delete" ? "deleted" : "moved";
+  if (!saidYes(content, question)) {
+    return `Before this message you asked: "${question}". The staff member did not give a plain yes, so nothing was ${past}. If they want it changed, call the tool again so they're asked again.`;
+  }
+  if (driveLevel(person) < 1) return `The staff member said yes to "${question}", but their account can no longer change OneDrive, so nothing was ${past}.`;
+  const { done, failed } = await carryOut(person, pending);
   if (done.length) state.changed.add("onedrive");
   return `The staff member said yes to "${question}".`
     + (done.length ? ` ${action === "delete" ? "Deleted, now in OneDrive's recycle bin" : `Moved to ${pending.toText}`}: ${done.join("; ")}.` : "")
@@ -291,4 +297,4 @@ async function resolveDrive(person, pending, content, state) {
     + " Confirm it briefly.";
 }
 
-module.exports = { driveTools, prepareDrive, resolveDrive, driveLevel, DRIVE_CONFIRM };
+module.exports = { driveTools, prepareDrive, resolveDrive, driveLevel, DRIVE_CONFIRM, carryOut, withDrive, reason, idsFrom };
