@@ -465,14 +465,16 @@ const VIEWS = [
 ];
 const cantShow = () => new Shown(415, "This file can't be shown here. Download it to open it.");
 
-async function view(id, res) {
+// `photos`: every photo as a JPEG, not just those browsers can't show (for Tandem).
+async function openView(id, { most = VIEW_MAX, photos = false } = {}) {
   const path = await insideFolder(id);
   if (path[path.length - 1].folder) throw notInside();
   const at = `/items/${encodeURIComponent(id)}`;
   const item = await graph(at);
-  const [, kind, type] = VIEWS.find(([test]) => test.test(item.name)) || [];
+  const photo = photos && /\.(jpe?g|png|webp|gif|bmp)$/i.test(item.name) ? [0, "photo", "image/jpeg"] : [];
+  const [, kind, type] = VIEWS.find(([test]) => test.test(item.name)) || photo;
   if (!kind || item.remoteItem || item.package) throw cantShow();
-  if (item.size > (kind === "text" ? TEXT_MAX : VIEW_MAX)) throw new Shown(413, "This file is too large to show here. Download it to open it.");
+  if (item.size > (kind === "text" ? Math.min(most, TEXT_MAX) : kind === "photo" ? VIEW_MAX : most)) throw new Shown(413, "This file is too large to show here. Download it to open it.");
   let got;
   if (kind === "office") {
     try {
@@ -484,13 +486,19 @@ async function view(id, res) {
   } else {
     let url = item["@microsoft.graph.downloadUrl"];
     if (kind === "photo") {
-      const sizes = await graph(`${at}/thumbnails?$select=c2400x2400`);
-      url = sizes.value && sizes.value[0] && sizes.value[0].c2400x2400 && sizes.value[0].c2400x2400.url;
+      const sizes = await graph(`${at}/thumbnails?$select=${photos ? "c1600x1600" : "c2400x2400"}`);
+      const size = (sizes.value && sizes.value[0]) || {};
+      url = (size.c1600x1600 || size.c2400x2400 || {}).url;
     }
     if (!url) throw cantShow();
     got = await fetch(url);
     if (!got.ok) throw new Error(`OneDrive file ${got.status}`);
   }
+  return { name: item.name, type, got };
+}
+
+async function view(id, res) {
+  const { type, got } = await openView(id);
   res.set("Content-Type", type);
   res.set("X-Content-Type-Options", "nosniff");
   await pipeline(Readable.fromWeb(got.body), res);
@@ -579,12 +587,17 @@ async function nameTaken(parent, name) {
   }
 }
 
-async function move(who, { id, to }) {
+const taken = () => new Shown(409, "There's already something with that name in that folder.");
+async function mayMove(who, id, to) {
   const { item, target } = await fromTo(id, to);
   await mayTakeAway(who, item, "move");
   if (item.parentReference && item.parentReference.id === target.id) throw new Shown(409, "It's already in that folder.");
-  const taken = () => new Shown(409, "There's already something with that name in that folder.");
   if (await nameTaken(target.id, item.name)) throw taken();
+  return { item, target };
+}
+
+async function move(who, { id, to }) {
+  const { item, target } = await mayMove(who, id, to);
   try {
     await graph(`/items/${encodeURIComponent(item.id)}`, {
       method: "PATCH", json: { parentReference: { id: target.id }, "@microsoft.graph.conflictBehavior": "fail" },
@@ -643,11 +656,16 @@ async function copy(who, { id, to }) {
 }
 
 // To the OneDrive's recycle bin, a folder with everything in it.
-async function remove(who, id) {
+async function mayDelete(who, id) {
   const path = await insideFolder(id);
   const item = path[path.length - 1];
   if (item.id === conn.folder) throw notInside();   // the app's own folder
   await mayTakeAway(who, item, "delete");
+  return item;
+}
+
+async function remove(who, id) {
+  const item = await mayDelete(who, id);
   await graph(`/items/${encodeURIComponent(item.id)}`, { method: "DELETE" });
   // OneDrive only knows the connected account, so this is the record of who did it.
   console.log("OneDrive: deleted", JSON.stringify({ id: item.id, name: item.name, by: who.email }));
@@ -810,4 +828,43 @@ exports.onedrive = onRequest(
   { secrets: ["ONEDRIVE_CLIENT_SECRET"], region: "us-central1", invoker: "public", maxInstances: 5, concurrency: 20, memory: "512MiB", timeoutSeconds: 120, cors: ALLOWED_ORIGINS },
   handle,
 );
+// For Tandem (onedrive-tools.js): the same actions and checks. ready() comes first.
+exports.drive = {
+  shownError, search, newFolder, copy, move, remove, mayMove, mayDelete, list: listOrRenew,
+  // Connected, with nothing remembered: the OneDrive page runs in another function.
+  async ready() { await loadConnection(); folders.clear(); forgetTree(); },
+  // An item as it is now, with its folders from the first one down.
+  async look(id) {
+    const path = await insideFolder(id || conn.folder);
+    const item = path[path.length - 1];
+    return {
+      id: item.id, name: item.name, folder: Boolean(item.folder), count: item.folder ? item.folder.childCount ?? null : null,
+      parent: (item.parentReference && item.parentReference.id) || "", path: path.map((f) => ({ id: f.id, name: f.name })),
+    };
+  },
+  // A file's content, at most `most` bytes: PDF, JPEG or text.
+  async read(id, most) {
+    const { name, type, got } = await openView(id, { photos: true });
+    const parts = [];
+    let size = 0;
+    for await (const part of got.body) {
+      size += part.length;
+      if (size > most) return { name, tooBig: true };
+      parts.push(part);
+    }
+    return { name, type, data: Buffer.concat(parts) };
+  },
+  // A whole file at once, in parts when it's large.
+  async save(who, { folder, name, body }) {
+    if (body.length <= SIMPLE_MAX) return (await putSmall(who, { folder, name, body })).done;
+    const { session } = await startLarge(who, { folder, name, size: body.length });
+    for (let offset = 0; offset < body.length;) {
+      const got = await putChunk(who, { session, offset, body: body.subarray(offset, offset + CHUNK) });
+      if (got.done) return got.done;
+      if (!(got.next > offset)) break;
+      offset = got.next;
+    }
+    throw new Shown(503, "OneDrive didn't take the whole file. Please try again.");
+  },
+};
 exports.internals = { handle, CHUNK };   // for tests

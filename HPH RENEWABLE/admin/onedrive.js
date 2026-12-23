@@ -503,14 +503,15 @@ function drawList() {
 
 // ---- how wide each column is: drag the line on its left. The column before it
 // gives or takes the room (Name simply has what's left). Kept in this browser.
-const WIDTHS = { date: 194, size: 84, kind: 144, by: 130 };
-const NARROWEST = 64;
+// Name is the longest; Uploaded by is only as wide as its circle.
+const WIDTHS = { date: 188, size: 84, kind: 125, by: 48 };
+const narrowest = (key) => (key === "by" ? 48 : 64);
 const NAME_NARROWEST = 160;
-const WIDTHS_KEY = "hph-onedrive-columns";
+const WIDTHS_KEY = "hph-onedrive-columns-2";   // 2: new usual widths, so older kept ones don't hide them
 let widths = { ...WIDTHS };
 try {
     const kept = JSON.parse(localStorage.getItem(WIDTHS_KEY)) || {};
-    for (const key of Object.keys(WIDTHS)) if (kept[key] >= NARROWEST && kept[key] <= 1000) widths[key] = Math.round(kept[key]);
+    for (const key of Object.keys(WIDTHS)) if (kept[key] >= narrowest(key) && kept[key] <= 1000) widths[key] = Math.round(kept[key]);
 } catch { /* the usual widths */ }
 
 const headOf = (key) => ui.list.querySelector(`th.od-${key}`);
@@ -533,7 +534,7 @@ function widthHandle(key) {
     handle.setAttribute("aria-orientation", "vertical");
     handle.setAttribute("aria-label", `Width of ${label}`);
     handle.setAttribute("aria-valuenow", widths[key]);
-    handle.setAttribute("aria-valuemin", NARROWEST);
+    handle.setAttribute("aria-valuemin", narrowest(key));
     handle.tabIndex = 0;
     handle.title = "Drag to resize. Double-click for the usual widths.";
     const keep = () => {
@@ -548,8 +549,8 @@ function widthHandle(key) {
         return { before, own: widths[key], other: before ? widths[before] : headOf("name").offsetWidth };
     };
     const move = ({ before, own, other }, by) => {
-        const most = Math.max(0, own - NARROWEST);
-        const least = Math.min(0, (before ? NARROWEST : NAME_NARROWEST) - other);
+        const most = Math.max(0, own - narrowest(key));
+        const least = Math.min(0, (before ? narrowest(before) : NAME_NARROWEST) - other);
         const d = Math.round(Math.max(least, Math.min(most, by)));
         widths[key] = own - d;
         if (before) widths[before] = other + d;
@@ -609,7 +610,11 @@ function fileTable(items) {
         th.setAttribute("aria-sort", on ? (sort.down ? "descending" : "ascending") : "none");
         const btn = el("button", "od-sort");
         btn.type = "button";
-        btn.append(el("span", "", label));
+        if (key === "by") {   // too narrow for the words
+            btn.append(icon("person"));
+            btn.title = label;
+            btn.setAttribute("aria-label", label);
+        } else btn.append(el("span", "", label));
         if (on) btn.append(icon(sort.down ? "keyboard_arrow_down" : "keyboard_arrow_up"));
         btn.addEventListener("click", () => {
             sort = { by: key, down: on && !sort.down };
@@ -703,6 +708,18 @@ const ICONS = [
     [/\.(xlsx?|xlsm|csv|numbers)$/i, "table"], [/\.(docx?|pages|txt|rtf|md)$/i, "description"], [/\.(pptx?|key)$/i, "slideshow"], [/\.(mp3|m4a|wav|aac|flac)$/i, "music_note"], [/\.(zip|rar|7z)$/i, "folder_zip"],
 ];
 
+// Whoever uploaded it: their initials in a circle, like the account at the bottom of
+// the navigation. The full name shows on hover and is read out.
+function face(name) {
+    const parts = name.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
+    const letters = parts.length > 1 ? [...parts[0]][0] + [...parts[parts.length - 1]][0] : [...(parts[0] || "?")].slice(0, 2).join("");
+    const node = ctx.el("span", "od-face", letters.toUpperCase());
+    node.setAttribute("role", "img");
+    node.setAttribute("aria-label", name);
+    node.title = name;
+    return node;
+}
+
 function row(item, depth) {
     const { el } = ctx;
     const tr = el("tr");
@@ -759,7 +776,12 @@ function row(item, depth) {
         place.addEventListener("click", () => openFolder(item.where.length > 1 ? parent.id : ""));
         name.append(place);
     }
-    name.append(el("span", "od-meta", [size || count, date, item.by].filter(Boolean).join(" · ")));
+    const meta = el("span", "od-meta");
+    if (item.by) meta.append(face(item.by));
+    meta.append([size || count, date].filter(Boolean).join(" · "));
+    name.append(meta);
+    const by = el("td", "od-by");
+    if (item.by) by.append(face(item.by));
     const act = el("td", "od-act");
     if (item.type === "file") {
         const get = el("button", "od-get");
@@ -779,7 +801,7 @@ function row(item, depth) {
         bin.addEventListener("click", () => remove(item, bin));
         act.append(bin);
     }
-    tr.append(name, el("td", "od-date", date), el("td", "od-size", size || "--"), el("td", "od-kind", kindOf(item)), el("td", "od-by", item.by || ""), act);
+    tr.append(name, el("td", "od-date", date), el("td", "od-size", size || "--"), el("td", "od-kind", kindOf(item)), by, act);
     return tr;
 }
 
