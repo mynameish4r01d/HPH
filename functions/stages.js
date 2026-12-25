@@ -17,6 +17,7 @@
 */
 const crypto = require("node:crypto");
 const admin = require("firebase-admin");
+const { findJob } = require("./further-installs");
 
 const CONNECTOR = "Tandem connector";
 const MAX_STAGE_CHANGES = 20;
@@ -52,11 +53,13 @@ function makeStages({ PIPELINES, stageOf, stageLabel }) {
       if (!to) { problems.push(`${where}: "${c.stage}" isn't a stage. Stages: ${keys(type).map((k) => label(type, k)).join(", ")}`); continue; }
       if (seen.has(`${type}/${id}`)) { problems.push(`${where}: listed twice`); continue; }
       seen.add(`${type}/${id}`);
-      const doc = await db().collection(COLLECTIONS[type]).doc(id).get();
-      if (!doc.exists) { problems.push(`${where}: no such entry (give the full id, not the ticket number)`); continue; }
-      const d = doc.data();
+      // A visit id may also be one of the client's further installs (visitInstalls).
+      const job = type === "visit" ? await findJob(db(), id) : null;
+      const doc = type === "visit" ? null : await db().collection(COLLECTIONS[type]).doc(id).get();
+      if (!job && !(doc && doc.exists)) { problems.push(`${where}: no such entry (give the full id, not the ticket number)`); continue; }
+      const d = job ? { ...job.data, name: job.name } : doc.data();
       const from = stageOf(TABS[type], d);
-      const row = { type, id, name: d.name || "", before: from, after: to, beforeLabel: label(type, from), afterLabel: label(type, to), ref: doc.ref, given: c.before };
+      const row = { type, id, name: d.name || "", before: from, after: to, beforeLabel: label(type, from), afterLabel: label(type, to), ref: job ? job.ref : doc.ref, given: c.before };
       if (from === to) problems.push(`${d.name || where} is already at ${label(type, to)}`);
       rows.push(row);
     }

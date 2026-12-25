@@ -9374,4 +9374,120 @@ input[type="search"]::-webkit-search-cancel-button:hover{
     }
 }
 
+/* ===== More than one install (Ocular Visits) =====
+   installTabs() in admin.js: above the stages, a tab per install (once a
+   client has more than one) and "Add install". */
+/* A stage tag per install takes more room, so in the list the tags go on their
+   own line under the name. */
+.admin-entry .admin-entry-heading:has(.admin-badge-no){
+    flex-wrap: wrap;
+    row-gap: 4px;
+
+    .admin-entry-title{
+        flex: 0 0 100%;
+    }
+}
+
+.admin-detail-title .admin-entry-heading:has(.admin-badge-no){
+    flex-wrap: wrap;
+    row-gap: 4px;
+
+    .admin-entry-title{
+        flex: 0 1 auto;
+    }
+}
+
+.admin-jobs{
+    display: flex;
+    align-items: flex-end;
+    gap: 8px 20px;
+    margin: 4px 0 20px;
+}
+
+.admin-job-tabs{
+    display: flex;
+    gap: 20px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.admin-job-tab,
+.admin-job-add{
+    flex-shrink: 0;
+    height: 36px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--admin-muted);
+    font-family: inherit;
+    font-size: 14px;
+    white-space: nowrap;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+
+    &:hover{
+        color: var(--admin-text);
+    }
+
+    &:focus-visible{
+        outline: 2px solid var(--admin-mark);
+        outline-offset: -2px;
+        border-radius: var(--admin-radius-xs);
+    }
+}
+
+.admin-job-tab[aria-pressed="true"]{
+    box-shadow: inset 0 -2px 0 var(--admin-text);
+    color: var(--admin-text);
+    font-weight: 600;
+}
+
+.admin-job-add{
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+
+    .material-symbols-rounded{
+        font-size: 18px;
+        font-variation-settings: "FILL" 0, "wght" 380;
+    }
+}
+
+/* "1 Installed" "2 New" on the client's row. */
+.admin-badge-no{
+    margin-right: 5px;
+    opacity: 0.6;
+}
+
+/* The roof pin on the Add / Edit install form. */
+.admin-roof-tools{
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    margin-top: 8px;
+
+    .admin-serial-summary{
+        flex: 1 1 200px;
+    }
+
+    [hidden]{
+        display: none;
+    }
+}
+
+.admin-alert-select[hidden],
+.admin-roof-map-wrap[hidden]{
+    display: none;
+}
+
+@media only screen and (max-width:750px){
+    .admin-job-tab,
+    .admin-job-add{
+        height: 44px;
+    }
+}
+
 :where(b, strong, h1, h2, h3, h4, h5, h6, th) { font-weight: 600; }

@@ -186,7 +186,7 @@ const addEntryActions = document.querySelector(".admin-add-entry-actions");
 // in styles.css. Phones open entries in place instead.
 const desktop = window.matchMedia("(min-width: 751px)");
 
-const emptyData = () => ({ visits: [], waitlist: [], feedback: [], installs: [], nda: [], events: [], checklists: [], inventory: [], wishlist: [], accounts: [] });
+const emptyData = () => ({ visits: [], waitlist: [], feedback: [], installs: [], nda: [], events: [], checklists: [], inventory: [], wishlist: [], accounts: [], visitInstalls: [] });
 let data = emptyData();
 // "admin" (an owner: everything) or "user" (the pages in `access`); null
 // signed out.
@@ -1764,7 +1764,7 @@ async function loadSubmissions(options) {
         // their rules aren't published yet the rest of the page still works (that
         // tab just stays empty, or for accounts shows only the owners and
         // built-in accounts).
-        const [lists, supplierList, alerts] = await Promise.all([
+        const [lists, supplierList, alerts, visitInstalls] = await Promise.all([
             Promise.all(tabs.map((tab) => tab === "wishlist" || tab === "accounts" || tab === "events"
                 ? fetchCollection(TABS[tab].collection).catch((err) => {
                     console.warn(`Admin: couldn't load ${tab} (publish the latest /firestore.rules)`, err);
@@ -1779,8 +1779,15 @@ async function loadSubmissions(options) {
                 return [];
             }) : [],
             loadAlerts(),
+            // Clients' further installs, on their own too (see "more than one
+            // install" below).
+            tabs.includes("visits") ? fetchCollection("visitInstalls").catch((err) => {
+                console.warn("Admin: couldn't load clients' further installs (publish the latest /firestore.rules)", err);
+                return [];
+            }) : [],
         ]);
         const fresh = emptyData();
+        fresh.visitInstalls = visitInstalls;
         tabs.forEach((tab, i) => { fresh[tab] = lists[i]; });
         const open = selected ? selected.tab === linkedEntry?.tab && selected.id === linkedEntry.id
             : activeTab === linkedEntry?.tab && openIds().includes(linkedEntry.id);
@@ -2000,6 +2007,7 @@ function tidyLoadedText() {
     // "Flat" was renamed "Balanced" on the Schedule a Visit form; older
     // requests show (and, if edited, save) the new name.
     for (const v of data.visits) if (v.usagePattern === "Flat") v.usagePattern = "Balanced";
+    for (const i of data.visitInstalls) if (i.address) i.address = tidyAddress(i.address);
     for (const [tab, fields] of Object.entries(TIDY_FIELDS)) {
         for (const entry of data[tab]) {
             for (const [field, tidy] of Object.entries(fields)) {
@@ -2125,6 +2133,81 @@ const TABS = {
     },
 };
 
+// ---- more than one install per client
+//
+// An Ocular Visits entry is the client's ticket and their Install 1. Further
+// installs ("Add install") are Firestore `visitInstalls/{id}`, each pointing to
+// its ticket (visitId) with its own stage, quotations, address, roof pin, files
+// and OpenSolar projects. The rest (name, phone, bill…) is the ticket's.
+//
+// jobsOf(ticket) lists all its installs in order: the ticket itself, then a
+// "job" per further install, which looks like an entry (the ticket's fields
+// with the install's own over them) so stages, quotations, checklists and the
+// CSV work on either. A job's `id` is its visitInstalls id; `ticketId` is the
+// ticket's and `installNo` its number. A checklist's visitId may be either.
+let installIndex = { from: null, byVisit: new Map() };
+function furtherInstalls(visitId) {
+    if (installIndex.from !== data.visitInstalls) {
+        const byVisit = new Map();
+        for (const i of data.visitInstalls) {
+            if (!byVisit.has(i.visitId)) byVisit.set(i.visitId, []);
+            byVisit.get(i.visitId).push(i);
+        }
+        for (const list of byVisit.values()) list.sort((a, b) => (toDate(a.createdAt) || 0) - (toDate(b.createdAt) || 0));
+        installIndex = { from: data.visitInstalls, byVisit };
+    }
+    return installIndex.byVisit.get(visitId) || [];
+}
+
+const JOB_OWN_FIELDS = ["address", "roofPin", "attachments", "quotes", "quotesUpdatedAt", "quotesUpdatedBy",
+    "stage", "stageUpdatedAt", "stageUpdatedBy", "createdAt", "createdBy", "editedAt", "editedBy",
+    "openSolarIds", "openSolarStage", "openSolarSyncedAt"];
+
+function jobsOf(v) {
+    return [v, ...furtherInstalls(v.id).map((install, n) => {
+        const job = { ...v, status: "new", roofPhotos: [], addressPlace: undefined, id: install.id, ticketId: v.id, installNo: n + 2 };
+        for (const field of JOB_OWN_FIELDS) job[field] = install[field];
+        return job;
+    })];
+}
+
+const visitJobs = () => data.visits.flatMap(jobsOf);
+const jobById = (id) => data.visits.find((v) => v.id === id)
+    || data.visits.filter((v) => furtherInstalls(v.id).length).flatMap(jobsOf).find((j) => j.id === id) || null;
+const ticketIdOf = (entry) => entry.ticketId || entry.id;
+// "Install 2", or "" for a client with just the one.
+const installLabel = (v) => (v.installNo ? `Install ${v.installNo}` : furtherInstalls(v.id).length ? "Install 1" : "");
+// The entries a tab's stages count: for Ocular Visits, every install.
+const stagedEntries = (tab) => (tab === "visits" ? visitJobs() : data[tab]);
+const jobsIn = (tab, entry) => (tab === "visits" ? jobsOf(entry) : [entry]);
+const entryRef = (tab, entry) => firestore.doc(db, entry.ticketId ? "visitInstalls" : TABS[tab].collection, entry.id);
+
+// After a save: updates the entry on screen and, for a further install (a
+// merged copy), the loaded record behind it.
+function keepFields(entry, fields) {
+    Object.assign(entry, fields);
+    const record = entry.ticketId && data.visitInstalls.find((i) => i.id === entry.id);
+    if (record) Object.assign(record, fields);
+}
+
+// Whether an entry (or install) is at the stage the filter asks for.
+function atStage(tab, entry, wanted) {
+    return wanted === "all" || (wanted === "stale" ? isStale(tab, entry)
+        : wanted === "open" ? !isClosed(tab, entry)
+        : stageOf(tab, entry) === wanted);
+}
+
+// Which install the open ticket shows. Until someone picks a tab: the first
+// one at the filtered stage, else the first still in progress, else the last.
+let openJob = { visitId: "", id: "" };
+function shownJob(v, jobs = jobsOf(v)) {
+    const picked = openJob.visitId === v.id && jobs.find((j) => j.id === openJob.id);
+    if (picked) return picked;
+    const wanted = activeTab === "visits" ? statusFilter.value : "all";
+    return (wanted !== "all" && jobs.find((j) => atStage("visits", j, wanted)))
+        || jobs.find((j) => !isClosed("visits", j)) || jobs[jobs.length - 1];
+}
+
 function stageOf(tab, entry) {
     const { stages, legacyDone } = TABS[tab].pipeline;
     if (stages.some((s) => s.key === entry.stage)) return entry.stage;
@@ -2207,7 +2290,7 @@ function showStage(tab, value) {
 function pastInstallsNotInVisits() {
     const digits = (text) => (text || "").replace(/\D/g, "").slice(-10);
     const nameKey = (text) => (text || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-    const installedVisits = data.visits.filter((v) => stageOf("visits", v) === TABS.visits.pipeline.won);
+    const installedVisits = visitJobs().filter((v) => stageOf("visits", v) === TABS.visits.pipeline.won);
     const phones = new Set(installedVisits.map((v) => digits(v.phone)).filter((d) => d.length >= 7));
     const names = new Set(installedVisits.map((v) => nameKey(v.name)).filter(Boolean));
     // Installs copied into Ocular Visits ("Copy to Ocular Visits") are counted
@@ -2229,15 +2312,16 @@ function pastInstallsNotInVisits() {
 function renderPipeline() {
     const groups = ["visits", "waitlist"].map((tab) => {
         const { name, stages, won } = TABS[tab].pipeline;
-        const total = data[tab].length;
+        const all = stagedEntries(tab);
+        const total = all.length;
         const past = tab === "visits" ? pastInstallsNotInVisits().length : 0;
         const counts = stages.map((stage) => {
-            const count = data[tab].filter((e) => stageOf(tab, e) === stage.key).length;
+            const count = all.filter((e) => stageOf(tab, e) === stage.key).length;
             const extra = stage.key === won ? past : 0;
             return { stage, count, extra, shown: count + extra };
         });
-        const wins = data[tab].filter((e) => isWon(tab, e)).length;
-        const open = data[tab].filter((e) => !isClosed(tab, e)).length;
+        const wins = all.filter((e) => isWon(tab, e)).length;
+        const open = all.filter((e) => !isClosed(tab, e)).length;
         const max = Math.max(1, ...counts.map((c) => c.shown));
 
         const head = el("div", "admin-pipeline-head");
@@ -2294,7 +2378,7 @@ function renderReferrals() {
 
     const won = TABS.visits.pipeline.won;
     const board = [...groups.entries()]
-        .map(([code, list]) => ({ code, list, wins: list.filter((v) => stageOf("visits", v) === won).length }))
+        .map(([code, list]) => ({ code, list, wins: list.filter((v) => jobsOf(v).some((j) => stageOf("visits", j) === won)).length }))
         .sort((a, b) => b.wins - a.wins || b.list.length - a.list.length || a.code.localeCompare(b.code));
 
     const referred = board.reduce((sum, { list }) => sum + list.length, 0);
@@ -2430,7 +2514,7 @@ const setSum = (key, text) => {
 };
 
 function updateFoldSums() {
-    const open = ["visits", "waitlist"].reduce((n, tab) => n + data[tab].filter((e) => !isClosed(tab, e)).length, 0);
+    const open = ["visits", "waitlist"].reduce((n, tab) => n + stagedEntries(tab).filter((e) => !isClosed(tab, e)).length, 0);
     setSum("pipeline", `${open} open`);
     const going = data.checklists.filter((c) => checklistStage(c) !== "complete").length;
     setSum("checklists", `${going} in progress`);
@@ -2454,7 +2538,7 @@ function renderAttention() {
     // the headline tiles below), with an outlined "Late" / "Out of stock" tag.
     const items = [];
     for (const tab of ["visits", "waitlist"]) {
-        const stale = data[tab].filter((e) => isStale(tab, e));
+        const stale = stagedEntries(tab).filter((e) => isStale(tab, e));
         if (!stale.length) continue;
         const late = stale.filter((e) => hoursWaiting(tab, e) >= STALE_HOURS).length;
         items.push({
@@ -2491,7 +2575,7 @@ function renderAttention() {
             },
         });
     }
-    const missing = data.visits.filter((v) => stageOf("visits", v) === "installing" && !data.checklists.some((c) => c.visitId === v.id));
+    const missing = visitJobs().filter((v) => stageOf("visits", v) === "installing" && !data.checklists.some((c) => c.visitId === v.id));
     if (missing.length) {
         items.push({
             icon: "construction",
@@ -3144,9 +3228,11 @@ function renderKpis() {
     }
 
     const won = TABS.visits.pipeline.won;
-    const total = data.visits.length;
-    const wins = data.visits.filter((v) => stageOf("visits", v) === won).length;
-    const open = data.visits.filter((v) => !isClosed("visits", v)).length;
+    // Every install, like the Pipeline (a client can have more than one).
+    const jobs = visitJobs();
+    const total = jobs.length;
+    const wins = jobs.filter((v) => stageOf("visits", v) === won).length;
+    const open = jobs.filter((v) => !isClosed("visits", v)).length;
 
     const visits30 = countIn(visitDates, from30, now);
     const wait30 = countIn(waitDates, from30, now);
@@ -3545,12 +3631,11 @@ function filteredEntries() {
     const wanted = TABS[activeTab].pipeline || activeTab === "wishlist" ? statusFilter.value : "all";
     const product = activeTab === "waitlist" ? activeProduct : "all";
     const source = activeTab === "visits" ? sourceFilter.value : "all";
-    const entries = data[activeTab].filter((entry) => matches(entry, term)
+    const entries = data[activeTab].filter((entry) => (matches(entry, term)
+            || (activeTab === "visits" && furtherInstalls(entry.id).some((i) => matches(i, term))))
         && (wanted === "all"
             || (activeTab === "wishlist" ? wishStatus(entry) === wanted
-                : wanted === "stale" ? isStale(activeTab, entry)
-                : wanted === "open" ? !isClosed(activeTab, entry)
-                : stageOf(activeTab, entry) === wanted))
+                : jobsIn(activeTab, entry).some((job) => atStage(activeTab, job, wanted))))
         && (product === "all" || waitlistProducts(entry).includes(product))
         && (source === "all" || (source === "opensolar" ? fromOpenSolar(entry)
             : source === "admin" || source === "waitlist" ? entry.source === source : fromWebsite(entry)))
@@ -3738,19 +3823,28 @@ function renderVisit(v) {
     const referral = (v.referralCode || "").trim();
     const referrer = referral ? findReferrer(referral) : null;
     const meta = [v.product, v.propertyType, v.phone, referral && `Referred by ${referrer ? referrer.name : `${referral} (Unknown code)`}`].filter(Boolean).join(" · ");
-    const paths = Array.isArray(v.attachments) ? v.attachments : [];
-    const roofPaths = serialList(v.roofPhotos);
+    // `j`: the install shown (the ticket itself, unless there are more).
+    const jobs = jobsOf(v);
+    const j = shownJob(v, jobs);
+    const paths = serialList(j.attachments);
+    const roofPaths = serialList(j.roofPhotos);
+    const waiting = jobs.filter((job) => isStale("visits", job))
+        .sort((a, b) => hoursWaiting("visits", b) - hoursWaiting("visits", a))[0];
     const details = entryShell(v.name, meta, toDate(v.createdAt), {
-        dim: isClosed("visits", v), badge: stageBadge("visits", v), stale: staleBadge("visits", v),
+        dim: jobs.every((job) => isClosed("visits", job)),
+        badge: jobs.length > 1 ? jobBadges(jobs) : stageBadge("visits", v),
+        stale: waiting ? staleBadge("visits", waiting) : null,
     });
-    addFileClip(details, [...paths, ...roofPaths]);
+    addFileClip(details, jobs.flatMap((job) => [...serialList(job.attachments), ...serialList(job.roofPhotos)]));
+    const tabs = installTabs(v, jobs, j);
+    if (tabs) details.append(tabs);
 
     const list = el("dl", "admin-details");
     list.append(
         detailGroup("Contact",
             detailRow("Phone", v.phone, { href: v.phone ? `tel:${v.phone.replace(/[^\d+]/g, "")}` : "" }),
             detailRow("Email", v.email, { href: v.email ? `mailto:${v.email}` : "" }),
-            detailRow("Address", v.address, { href: directionsUrl(v), newTab: true }),
+            detailRow("Address", j.address, { href: directionsUrl(j), newTab: true }),
         ),
         detailGroup("Home & Energy",
             detailRow("Property type", v.propertyType),
@@ -3773,7 +3867,8 @@ function renderVisit(v) {
     if (v.source === "waitlist") list.append(detailRow("Source", "Added automatically from the Waitlist tab", { wide: true }));
     if (v.source === "opensolar") list.append(detailRow("Source", "Imported from OpenSolar", { wide: true }));
     if (v.source === "admin") list.append(detailRow("Source", `Added on the admin page${v.createdBy ? ` by ${v.createdBy}` : ""}`, { wide: true }));
-    const openSolarIds = serialList(v.openSolarIds);
+    if (j.ticketId) list.append(detailRow(`${installLabel(j)} added`, `${formatDate(toDate(j.createdAt))}${j.createdBy ? ` by ${j.createdBy}` : ""}`, { wide: true }));
+    const openSolarIds = serialList(j.openSolarIds);
     if (openSolarIds.length) {
         list.append(
             // Each project links straight to it in OpenSolar (new tab).
@@ -3783,16 +3878,64 @@ function renderVisit(v) {
                     newTab: true,
                 }),
             ),
-            detailRow("OpenSolar stage", `${v.openSolarStage || "—"} · updated ${formatDate(toDate(v.openSolarSyncedAt))}`),
+            detailRow("OpenSolar stage", `${j.openSolarStage || "—"} · updated ${formatDate(toDate(j.openSolarSyncedAt))}`),
         );
     }
-    if (v.editedAt) list.append(editedRow(v));
-    appendStage("visits", v, list, details);
+    if (j.editedAt) list.append(editedRow(j));
+    appendStage("visits", j, list, details);
     addAttachments(details, paths);
-    addQuotes(details, v);
+    addQuotes(details, j, jobs);
     addAttachments(details, roofPaths, "Roof location");
-    addRoofMap(details, v.roofPin);
+    addRoofMap(details, j.roofPin, j.ticketId ? "team" : "client");
     return details;
+}
+
+// "1 Installed" "2 New": a stage tag per install, for a client with several.
+function jobBadges(jobs) {
+    const tags = document.createDocumentFragment();
+    jobs.forEach((job, n) => {
+        const badge = stageBadge("visits", job);
+        badge.title = `Install ${n + 1}: ${badge.textContent}`;
+        badge.prepend(el("span", "admin-badge-no", String(n + 1)));
+        tags.append(badge);
+    });
+    return tags;
+}
+
+// Above the stages: a tab per install (only once there's more than one) and
+// "Add install" for anyone who can edit. Each tab switches the stages,
+// quotations, address, roof map and files below.
+function installTabs(v, jobs, shown) {
+    const editable = can("visits", "edit");
+    if (jobs.length < 2 && !editable) return null;
+    const bar = el("div", "admin-jobs");
+    if (jobs.length > 1) {
+        const tabs = el("div", "admin-job-tabs");
+        tabs.setAttribute("role", "group");
+        tabs.setAttribute("aria-label", "Installs");
+        jobs.forEach((job, n) => {
+            const button = el("button", "admin-job-tab", `Install ${n + 1}`);
+            button.type = "button";
+            button.title = stageInfo("visits", stageOf("visits", job)).label;
+            button.setAttribute("aria-pressed", String(job.id === shown.id));
+            button.addEventListener("click", () => {
+                openJob = { visitId: v.id, id: job.id };
+                showEntry("visits", v.id);
+                const now = detailPane.querySelectorAll(".admin-job-tab")[n];
+                if (now) now.focus({ preventScroll: true });
+            });
+            tabs.append(button);
+        });
+        bar.append(tabs);
+    }
+    if (editable) {
+        const add = el("button", "admin-job-add");
+        add.type = "button";
+        add.append(el("span", "material-symbols-rounded", "add"), "Add install");
+        add.addEventListener("click", () => showInstallTicketForm(v));
+        bar.append(add);
+    }
+    return bar;
 }
 
 // The roof pinned on the Schedule a Visit page's satellite map (`roofPin`;
@@ -3835,14 +3978,14 @@ function hasRoofPin(v) {
     return Boolean(pin && Number.isFinite(pin.lat) && Number.isFinite(pin.lng));
 }
 
-function addRoofMap(details, pin) {
+function addRoofMap(details, pin, by = "client") {
     if (!hasRoofPin({ roofPin: pin })) return;
     const box = el("div", "admin-attachments admin-roof");
     const link = el("a", "admin-roof-link", "Open in Google Maps");
     link.href = roofPinUrl(pin);
     link.target = "_blank";
     link.rel = "noopener";
-    const label = el("span", "admin-attachments-label", `Roof location (${pin.adjusted === false ? "address, not adjusted by the client" : "pinned by the client"}) · `);
+    const label = el("span", "admin-attachments-label", `Roof location (${pin.adjusted === false ? "address, not adjusted by the client" : `pinned by the ${by}`}) · `);
     label.append(link);
     const wrap = el("div", "admin-roof-map-wrap");
     const map = el("div", "admin-roof-map");
@@ -4068,12 +4211,14 @@ function quotesSection(v, details, { card = false } = {}) {
     return box;
 }
 
-function addQuotes(details, v) {
-    const quotes = quoteList(v);
+// `jobs`: all the client's installs, for the count on the closed entry.
+function addQuotes(details, v, jobs = [v]) {
+    const quotes = jobs.flatMap(quoteList);
+    const approved = jobs.filter(approvedQuote).length;
     if (quotes.length) {
         const tag = el("span", "admin-entry-files admin-entry-quotes");
-        tag.title = plural(quotes.length, ["quotation", "quotations"]) + (approvedQuote(v) ? ", 1 approved" : "");
-        if (approvedQuote(v)) tag.classList.add("admin-entry-quotes-approved");
+        tag.title = plural(quotes.length, ["quotation", "quotations"]) + (approved ? `, ${approved} approved` : "");
+        if (approved) tag.classList.add("admin-entry-quotes-approved");
         tag.append(el("span", "material-symbols-rounded", "request_quote"), String(quotes.length));
         details.querySelector(".admin-entry-heading").append(tag);
     }
@@ -4083,8 +4228,8 @@ function addQuotes(details, v) {
 
 // Saves the new list in a transaction, so quotations added meanwhile (by
 // someone else, or Tandem) aren't lost.
-async function saveQuotes(id, change) {
-    const ref = firestore.doc(db, "visitRequests", id);
+async function saveQuotes(entry, change) {
+    const ref = entryRef("visits", entry);
     const email = auth.currentUser.email;
     let quotes = [];
     await firestore.runTransaction(db, async (tx) => {
@@ -4123,13 +4268,12 @@ async function addQuoteFiles(v, files, details, status, drop) {
         const stamp = Date.now();
         for (const [i, file] of ok.entries()) {
             const name = file.name.replace(/\.pdf$/i, "").trim().slice(0, 80) + ".pdf";
-            const path = `visitRequests/${v.id}/quote-${stamp}-${i + 1}-${safeFileName(name)}`;
+            const path = `visitRequests/${ticketIdOf(v)}/quote-${stamp}-${i + 1}-${safeFileName(name)}`;
             await storageSdk.uploadBytes(storageSdk.ref(storage, path), file, { contentType: "application/pdf" });
             uploaded.push({ path, name, addedAt: firestore.Timestamp.now(), addedBy: email });
         }
-        v.quotes = await saveQuotes(v.id, (quotes) => [...quotes, ...uploaded]);
-        v.quotesUpdatedAt = firestore.Timestamp.now();
-        v.quotesUpdatedBy = email;
+        const quotes = await saveQuotes(v, (list) => [...list, ...uploaded]);
+        keepFields(v, { quotes, quotesUpdatedAt: firestore.Timestamp.now(), quotesUpdatedBy: email });
         redrawVisit(v, details, `Added ${plural(uploaded.length, ["quotation", "quotations"])}.${skipped ? ` Skipped: ${skipped}.` : ""}`);
     } catch (err) {
         console.error("Admin: adding a quotation failed", err);
@@ -4150,7 +4294,7 @@ async function removeQuote(v, q, details, status, button) {
     button.disabled = true;
     status.textContent = "";
     try {
-        v.quotes = await saveQuotes(v.id, (quotes) => quotes.filter((x) => x.path !== q.path));
+        keepFields(v, { quotes: await saveQuotes(v, (quotes) => quotes.filter((x) => x.path !== q.path)) });
         // The file goes too, unless it belongs to another entry.
         if (!linkedFile("visits", v, q.path)) {
             const { storageSdk, storage } = await loadStorage();
@@ -4180,7 +4324,7 @@ async function approveQuote(v, q, on, details, status, button) {
     status.textContent = "";
     const email = auth.currentUser.email;
     try {
-        v.quotes = await saveQuotes(v.id, (quotes) => {
+        const saved = await saveQuotes(v, (quotes) => {
             if (on && !quotes.some((x) => x.path === q.path)) throw userError("That quotation was removed. Refresh the page.");
             return quotes.map((x) => {
                 const { approved, approvedAt, approvedBy, ...rest } = x;
@@ -4188,8 +4332,7 @@ async function approveQuote(v, q, on, details, status, button) {
                 return rest;
             });
         });
-        v.quotesUpdatedAt = firestore.Timestamp.now();
-        v.quotesUpdatedBy = email;
+        keepFields(v, { quotes: saved, quotesUpdatedAt: firestore.Timestamp.now(), quotesUpdatedBy: email });
         redrawVisit(v, details, on ? `“${q.name || "Quotation"}” is now the approved quotation.` : "Unmarked. No quotation is approved.");
     } catch (err) {
         console.error("Admin: approving a quotation failed", err);
@@ -4206,10 +4349,10 @@ function redrawVisit(v, details, note) {
     let updated;
     if (detailPane.contains(details)) {
         renderList();
-        showEntry("visits", v.id);
+        showEntry("visits", ticketIdOf(v));
         updated = detailPane.querySelector("details.admin-entry");
     } else {
-        updated = renderEntry("visits", v);
+        updated = renderEntry("visits", data.visits.find((one) => one.id === ticketIdOf(v)) || v);
         updated.open = true;
         details.replaceWith(updated);
     }
@@ -4363,7 +4506,7 @@ function renderWaitlist(w) {
 // source, edits) go into a last "Record" group; otherwise the ticket number
 // leads the list.
 function entryDetails(entry, list) {
-    const ticketRow = entry.id ? detailRow("Ticket no.", `#${entry.id.slice(0, 6).toUpperCase()}`) : null;
+    const ticketRow = entry.id ? detailRow("Ticket no.", `#${ticketIdOf(entry).slice(0, 6).toUpperCase()}`) : null;
     if (list.querySelector(":scope > .admin-detail-group")) {
         const loose = [...list.children].filter((child) => child.classList.contains("admin-detail"));
         list.append(detailGroup("Record", ...(ticketRow ? [ticketRow] : []), ...loose));
@@ -4452,20 +4595,18 @@ async function setStage(tab, entry, stage, details, actions, errorText) {
     errorText.textContent = "";
     const email = auth.currentUser ? auth.currentUser.email : null;
     try {
-        await firestore.updateDoc(firestore.doc(db, TABS[tab].collection, entry.id), {
+        await firestore.updateDoc(entryRef(tab, entry), {
             stage,
             stageUpdatedAt: firestore.serverTimestamp(),
             stageUpdatedBy: email,
         });
-        entry.stage = stage;
-        entry.stageUpdatedAt = firestore.Timestamp.now();
-        entry.stageUpdatedBy = email;
+        keepFields(entry, { stage, stageUpdatedAt: firestore.Timestamp.now(), stageUpdatedBy: email });
 
         renderStats();
         if (detailPane.contains(details)) {
             // Desktop: refresh the sidebar row's tags and the open entry.
             renderList();
-            showEntry(tab, entry.id);
+            showEntry(tab, ticketIdOf(entry));
         } else if (statusFilter.value === "all") {
             const updated = renderEntry(tab, entry);
             updated.open = true;
@@ -4529,8 +4670,10 @@ const CSV_COLUMNS = {
         ["Item ID", (i) => i.id],
     ],
     visits: [
+        // A row per install; a further install's date is when it was added.
         ["Submitted", (v) => csvDate(toDate(v.createdAt))],
         ["Name", (v) => v.name],
+        ["Install", (v) => v.installNo || 1],
         ["Phone", (v) => v.phone],
         ["Email", (v) => v.email],
         ["Address", (v) => v.address],
@@ -4551,7 +4694,7 @@ const CSV_COLUMNS = {
         ["Roof screenshots", (v) => serialList(v.roofPhotos).length],
         ["Quotations", (v) => sortedQuotes(v).map((q) => (q.approved === true ? `${q.name} (approved)` : q.name)).join("; ")],
         ["Roof pin", (v) => (hasRoofPin(v) ? `${v.roofPin.lat}, ${v.roofPin.lng}${v.roofPin.adjusted === false ? " (address, not adjusted)" : ""}` : "")],
-        ["Request ID", (v) => v.id],
+        ["Request ID", (v) => ticketIdOf(v)],
     ],
     waitlist: [
         ["Submitted", (w) => csvDate(toDate(w.createdAt))],
@@ -4643,7 +4786,10 @@ exportButton.addEventListener("click", () => {
     const columns = CSV_COLUMNS[activeTab];
     const rows = [
         columns.map(([heading]) => csvCell(heading)),
-        ...entries.map((entry) => columns.map(([, get]) => csvCell(get(entry)))),
+        // Ocular Visits: a row per install, only those at the filtered stage.
+        ...entries.flatMap((entry) => (activeTab === "visits"
+            ? jobsOf(entry).filter((job) => atStage("visits", job, statusFilter.value)) : [entry]))
+            .map((entry) => columns.map(([, get]) => csvCell(get(entry)))),
     ];
     const csv = "﻿" + rows.map((row) => row.join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -5879,7 +6025,7 @@ function waitlistHasVisit(w) {
 // True for a file that belongs to another entry (a sign-up's bill linked to
 // its Ocular Visits entry), which only that entry may delete.
 // Files of entries combined into this one (mergedIds) are its own.
-const linkedFile = (tab, entry, path) => ![entry.id, ...serialList(entry.mergedIds)].some((id) => path.startsWith(`${TABS[tab].collection}/${id}/`));
+const linkedFile = (tab, entry, path) => ![entry.id, ticketIdOf(entry), ...serialList(entry.mergedIds)].some((id) => path.startsWith(`${TABS[tab].collection}/${id}/`));
 
 function waitlistVisit(w, stage) {
     const estimate = Number.isFinite(w.estimatedTotal) && w.estimatedTotal > 0 ? ` · est. ₱${w.estimatedTotal.toLocaleString("en-PH")} (starting prices)` : "";
@@ -6155,6 +6301,7 @@ async function resizeToJpeg(blob, maxEdge, quality) {
 // admins can delete.
 function entryTools(tab, entry, errorText) {
     const tools = [];
+    if (entry.ticketId) return installTools(entry, errorText);
     if (can(tab, "delete")) tools.push(deleteButton(tab, entry, errorText));
     if (EDIT_FIELDS[tab] && can(tab, "edit")) {
         const edit = el("button", "admin-action admin-edit-btn");
@@ -6171,9 +6318,11 @@ function deleteButton(tab, entry, errorText) {
     remove.type = "button";
     remove.append(el("span", "material-symbols-rounded", "delete"), "Delete");
     remove.addEventListener("click", async () => {
-        const files = tab === "visits" || tab === "waitlist" ? serialList(entry.attachments).length + serialList(entry.roofPhotos).length + quoteList(entry).length : 0;
+        const jobs = jobsIn(tab, entry);
+        const more = jobs.length - 1;
+        const files = tab === "visits" || tab === "waitlist" ? jobs.reduce((n, job) => n + serialList(job.attachments).length + serialList(job.roofPhotos).length + quoteList(job).length, 0) : 0;
         const what = `${TABS[tab].label.toLowerCase()} from ${entry.name || entry.clientName || entry.fullName || "this client"}`;
-        if (!confirm(`Delete this ${what}?${files ? ` Its ${plural(files, ["attachment", "attachments"])} will be deleted too.` : ""} It's removed from Firebase for good and can't be undone.`)) return;
+        if (!confirm(`Delete this ${what}?${more ? ` All ${jobs.length} of their installs go with it. To delete just one, open its tab first.` : ""}${files ? ` Its ${plural(files, ["attachment", "attachments"])} will be deleted too.` : ""} It's removed from Firebase for good and can't be undone.`)) return;
         remove.disabled = true;
         errorText.textContent = "";
         try {
@@ -6201,14 +6350,24 @@ const linkedToVisit = (tab, entry, path) => tab === "waitlist"
 // uploaded files, but not files linked from another entry (linkedFile). A file
 // that's already gone is fine.
 async function deleteEntry(tab, entry) {
-    await firestore.deleteDoc(firestore.doc(db, TABS[tab].collection, entry.id));
+    // A client's further installs go with their ticket, with their files.
+    const further = tab === "visits" ? await installsOnTicket(entry.id) : [];
+    if (further.length) {
+        const batch = firestore.writeBatch(db);
+        batch.delete(firestore.doc(db, TABS[tab].collection, entry.id));
+        for (const i of further) batch.delete(firestore.doc(db, "visitInstalls", i.id));
+        await batch.commit();
+    } else {
+        await firestore.deleteDoc(firestore.doc(db, TABS[tab].collection, entry.id));
+    }
     // Copies kept for undoing a combine (Alerts) go with the client.
     if (tab === "visits") {
         await Promise.all(serialList(entry.mergedIds).map((id) => firestore.deleteDoc(firestore.doc(db, "visitMerges", id))
             .catch((err) => console.warn("Admin: couldn't delete a combined entry's copy", id, err))));
     }
     // A visit request's roof screenshots (roofPhotos) go with it too.
-    const paths = tab === "visits" || tab === "waitlist" ? [...serialList(entry.attachments), ...serialList(entry.roofPhotos), ...quoteList(entry).map((q) => q.path)].filter((path) => !linkedFile(tab, entry, path) && !linkedToVisit(tab, entry, path))
+    const paths = tab === "visits" || tab === "waitlist" ? [...serialList(entry.attachments), ...serialList(entry.roofPhotos), ...quoteList(entry).map((q) => q.path),
+        ...further.flatMap((i) => [...serialList(i.attachments), ...quoteList(i).map((q) => q.path)])].filter((path) => !linkedFile(tab, entry, path) && !linkedToVisit(tab, entry, path))
         : tab === "checklists" ? checklistPhotoPaths(entry) : [];
     if (paths.length) {
         const { storageSdk, storage } = await loadStorage();
@@ -6259,6 +6418,107 @@ for (const type of ["dragover", "drop"]) {
     });
 }
 
+// The attachments part of a form: keep or remove the saved files (`kept`, a
+// list of paths it edits), add new ones (`added`), picked or dropped.
+function filesField(kept, added, noun, showError) {
+    const savedCount = kept.length;
+    const box = el("div", "admin-field admin-install-wide admin-edit-files");
+    const list = el("ul", "admin-edit-file-list");
+    const picker = el("input");
+    picker.type = "file";
+    picker.multiple = true;
+    picker.accept = "image/*,application/pdf";
+    picker.hidden = true;
+    const add = el("button", "admin-action");
+    add.type = "button";
+    add.append(el("span", "material-symbols-rounded", "upload_file"), "Add files");
+    add.addEventListener("click", () => picker.click());
+    const note = el("span", "admin-serial-summary");
+
+    const row = (name, detail, onRemove, isNew) => {
+        const item = el("li", isNew ? "admin-edit-file is-new" : "admin-edit-file");
+        item.append(
+            el("span", "material-symbols-rounded", /\.pdf$/i.test(name) ? "picture_as_pdf" : "image"),
+            el("span", "admin-edit-file-name", name),
+            el("span", "admin-edit-file-detail", detail),
+        );
+        const x = el("button", "admin-edit-file-remove");
+        x.type = "button";
+        x.setAttribute("aria-label", `Remove ${name}`);
+        x.append(el("span", "material-symbols-rounded", "close"));
+        x.addEventListener("click", onRemove);
+        item.append(x);
+        return item;
+    };
+    const refreshFiles = () => {
+        list.replaceChildren(
+            ...kept.map((path, i) => row(path.split("/").pop(), "Saved", () => { kept.splice(i, 1); refreshFiles(); })),
+            ...added.map((file, i) => row(file.name, `New · ${formatSize(file.size)}`, () => { added.splice(i, 1); refreshFiles(); }, true)),
+        );
+        const total = kept.length + added.length;
+        const removed = savedCount - kept.length;
+        note.textContent = `${plural(total, ["file", "files"])} (up to ${MAX_ATTACHMENTS})`
+            + (added.length ? ` · ${added.length} to upload` : "")
+            + (removed ? ` · ${removed} to delete when you save` : "");
+        add.disabled = total >= MAX_ATTACHMENTS;
+    };
+    // Picked or dropped files: checked, large photos shrunk, then listed.
+    const addFiles = async (files) => {
+        showError("");
+        const room = MAX_ATTACHMENTS - kept.length - added.length;
+        if (files.length > room) showError(`Only ${room} more ${room === 1 ? "file fits" : "files fit"}; the rest were left out.`);
+        for (const file of files.slice(0, Math.max(0, room))) {
+            if (!ACCEPTED_TYPE.test(fileType(file))) { showError(`${file.name}: only images or PDF files can be added.`); continue; }
+            const prepared = await shrinkImage(file);
+            if (prepared.size > MAX_FILE_BYTES) { showError(`${file.name} is over 10 MB.`); continue; }
+            added.push(prepared);
+        }
+        refreshFiles();
+    };
+    picker.addEventListener("change", () => {
+        const files = [...picker.files];
+        picker.value = "";
+        addFiles(files);
+    });
+
+    // Drag and drop onto the attachments area.
+    const drop = el("div", "admin-edit-drop");
+    drop.append(
+        el("span", "material-symbols-rounded", "cloud_upload"),
+        el("span", "admin-edit-drop-text", "Drag images or PDFs here, or"),
+        add,
+    );
+    let depth = 0;
+    box.addEventListener("dragenter", (e) => {
+        if (![...e.dataTransfer.types].includes("Files")) return;
+        e.preventDefault();
+        depth++;
+        box.classList.add("dragging");
+    });
+    box.addEventListener("dragover", (e) => {
+        if (![...e.dataTransfer.types].includes("Files")) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = add.disabled ? "none" : "copy";
+    });
+    box.addEventListener("dragleave", () => {
+        depth = Math.max(0, depth - 1);
+        if (!depth) box.classList.remove("dragging");
+    });
+    box.addEventListener("drop", (e) => {
+        e.preventDefault();
+        depth = 0;
+        box.classList.remove("dragging");
+        if (add.disabled) {
+            showError(`This ${noun} already has ${MAX_ATTACHMENTS} files. Remove one to add another.`);
+            return;
+        }
+        addFiles([...e.dataTransfer.files]);
+    });
+    box.append(el("span", "admin-label", "Attachments (e.g. the latest electricity bill)"), list, drop, picker, note);
+    refreshFiles();
+    return box;
+}
+
 function editForm(tab, entry) {
     const form = el("form", "admin-install-form admin-edit-form");
     form.noValidate = true;
@@ -6299,102 +6559,9 @@ function editForm(tab, entry) {
     // up to MAX_ATTACHMENTS in all).
     const kept = hasAttachments(tab) ? [...serialList(entry && entry.attachments)] : null;
     const added = [];
-    let refreshFiles = () => {};
     if (kept) {
-        const box = el("div", "admin-field admin-install-wide admin-edit-files");
-        const list = el("ul", "admin-edit-file-list");
-        const picker = el("input");
-        picker.type = "file";
-        picker.multiple = true;
-        picker.accept = "image/*,application/pdf";
-        picker.hidden = true;
-        const add = el("button", "admin-action");
-        add.type = "button";
-        add.append(el("span", "material-symbols-rounded", "upload_file"), "Add files");
-        add.addEventListener("click", () => picker.click());
-        const note = el("span", "admin-serial-summary");
-
-        const row = (name, detail, onRemove, isNew) => {
-            const item = el("li", isNew ? "admin-edit-file is-new" : "admin-edit-file");
-            item.append(
-                el("span", "material-symbols-rounded", /\.pdf$/i.test(name) ? "picture_as_pdf" : "image"),
-                el("span", "admin-edit-file-name", name),
-                el("span", "admin-edit-file-detail", detail),
-            );
-            const x = el("button", "admin-edit-file-remove");
-            x.type = "button";
-            x.setAttribute("aria-label", `Remove ${name}`);
-            x.append(el("span", "material-symbols-rounded", "close"));
-            x.addEventListener("click", onRemove);
-            item.append(x);
-            return item;
-        };
-        refreshFiles = () => {
-            list.replaceChildren(
-                ...kept.map((path, i) => row(path.split("/").pop(), "Saved", () => { kept.splice(i, 1); refreshFiles(); })),
-                ...added.map((file, i) => row(file.name, `New · ${formatSize(file.size)}`, () => { added.splice(i, 1); refreshFiles(); }, true)),
-            );
-            const total = kept.length + added.length;
-            const removed = serialList(entry && entry.attachments).length - kept.length;
-            note.textContent = `${plural(total, ["file", "files"])} (up to ${MAX_ATTACHMENTS})`
-                + (added.length ? ` · ${added.length} to upload` : "")
-                + (removed ? ` · ${removed} to delete when you save` : "");
-            add.disabled = total >= MAX_ATTACHMENTS;
-        };
-        // Picked or dropped files: checked, large photos shrunk, then listed.
-        const addFiles = async (files) => {
-            error.textContent = "";
-            const room = MAX_ATTACHMENTS - kept.length - added.length;
-            if (files.length > room) error.textContent = `Only ${room} more ${room === 1 ? "file fits" : "files fit"}; the rest were left out.`;
-            for (const file of files.slice(0, Math.max(0, room))) {
-                if (!ACCEPTED_TYPE.test(fileType(file))) { error.textContent = `${file.name}: only images or PDF files can be added.`; continue; }
-                const prepared = await shrinkImage(file);
-                if (prepared.size > MAX_FILE_BYTES) { error.textContent = `${file.name} is over 10 MB.`; continue; }
-                added.push(prepared);
-            }
-            refreshFiles();
-        };
-        picker.addEventListener("change", () => {
-            const files = [...picker.files];
-            picker.value = "";
-            addFiles(files);
-        });
-
-        // Drag and drop onto the attachments area.
-        const drop = el("div", "admin-edit-drop");
-        drop.append(
-            el("span", "material-symbols-rounded", "cloud_upload"),
-            el("span", "admin-edit-drop-text", "Drag images or PDFs here, or"),
-            add,
-        );
-        let depth = 0;
-        box.addEventListener("dragenter", (e) => {
-            if (![...e.dataTransfer.types].includes("Files")) return;
-            e.preventDefault();
-            depth++;
-            box.classList.add("dragging");
-        });
-        box.addEventListener("dragover", (e) => {
-            if (![...e.dataTransfer.types].includes("Files")) return;
-            e.preventDefault();
-            e.dataTransfer.dropEffect = add.disabled ? "none" : "copy";
-        });
-        box.addEventListener("dragleave", () => {
-            depth = Math.max(0, depth - 1);
-            if (!depth) box.classList.remove("dragging");
-        });
-        box.addEventListener("drop", (e) => {
-            e.preventDefault();
-            depth = 0;
-            box.classList.remove("dragging");
-            if (add.disabled) {
-                error.textContent = `This ${tab === "visits" ? "request" : "sign-up"} already has ${MAX_ATTACHMENTS} files. Remove one to add another.`;
-                return;
-            }
-            addFiles([...e.dataTransfer.files]);
-        });
-        box.append(el("span", "admin-label", "Attachments (e.g. the latest electricity bill)"), list, drop, picker, note);
-        grid.append(box);
+        const noun = tab === "visits" ? "request" : "sign-up";
+        grid.append(filesField(kept, added, noun, (text) => { error.textContent = text; }));
     }
 
     const actions = el("div", "admin-install-form-actions");
@@ -6414,7 +6581,6 @@ function editForm(tab, entry) {
     // the SigenStor Neo). Not offered for a sign-up whose system isn't listed.
     const order = tab === "waitlist" && (!entry || WAITLIST_SYSTEMS[entry.system]) ? waitlistOrderFields(grid, entry) : null;
     form.append(grid, actions);
-    refreshFiles();
 
     form.addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -6492,6 +6658,258 @@ function editForm(tab, entry) {
         }
     });
     return form;
+}
+
+// ----- a client's further installs: add, edit, delete
+
+// "Edit install" and "Delete install", beside a further install's stage
+// buttons. The client's own details are edited on Install 1.
+function installTools(job, errorText) {
+    const tools = [];
+    if (can("visits", "delete")) {
+        const remove = el("button", "admin-action admin-action-danger");
+        remove.type = "button";
+        remove.append(el("span", "material-symbols-rounded", "delete"), "Delete install");
+        remove.addEventListener("click", async () => {
+            const files = [...serialList(job.attachments), ...quoteList(job).map((q) => q.path)];
+            if (!confirm(`Delete ${installLabel(job)} of ${job.name || "this client"}?${files.length ? ` Its ${plural(files.length, ["file", "files"])} will be deleted too.` : ""} Their other installs stay. This can't be undone.`)) return;
+            remove.disabled = true;
+            errorText.textContent = "";
+            try {
+                await firestore.deleteDoc(entryRef("visits", job));
+                await deleteInstallFiles(job, files);
+                openJob = { visitId: "", id: "" };
+                await loadSubmissions({ quiet: true });
+            } catch (err) {
+                console.error("Admin: deleting an install failed", err);
+                errorText.textContent = err.code === "permission-denied"
+                    ? "Permission denied. Publish the latest /firestore.rules in the Firebase console."
+                    : "Couldn't delete. Check your connection and try again.";
+                remove.disabled = false;
+            }
+        });
+        tools.push(remove);
+    }
+    if (can("visits", "edit")) {
+        const edit = el("button", "admin-action admin-edit-btn");
+        edit.type = "button";
+        edit.append(el("span", "material-symbols-rounded", "edit"), "Edit install");
+        edit.addEventListener("click", () => showInstallTicketForm(data.visits.find((v) => v.id === job.ticketId) || job, job));
+        tools.push(edit);
+    }
+    return tools;
+}
+
+// Files belonging to another entry (linkedFile) are left in Storage.
+async function deleteInstallFiles(job, paths) {
+    const own = paths.filter((path) => !linkedFile("visits", job, path));
+    if (!own.length) return;
+    const { storageSdk, storage } = await loadStorage();
+    await Promise.all(own.map((path) => storageSdk.deleteObject(storageSdk.ref(storage, path)).catch((err) => {
+        if (err.code !== "storage/object-not-found") console.warn("Admin: couldn't delete an install's file", path, err);
+    })));
+}
+
+// "Add install" on a client's ticket `v`, or (with `job`) "Edit install".
+function showInstallTicketForm(v, job = null) {
+    formOpen = true;
+    selected = { tab: "visits", id: v.id };
+    setBackButton();
+    detailPane.querySelector(".admin-detail-kind").textContent = job ? "Edit install" : "New install";
+    const main = el("div", "admin-entry-main");
+    main.append(
+        el("span", "admin-entry-title", `${job ? installLabel(job) : `Install ${jobsOf(v).length + 1}`} · ${v.name || "(no name)"}`),
+        el("span", "admin-entry-meta", job
+            ? "Its address, roof pin and files. The client's other details are edited on Install 1."
+            : "Another install for this client, with its own stages and quotations. It starts at New."),
+    );
+    detailPane.querySelector(".admin-detail-title").replaceChildren(main);
+    detailPane.querySelector(".admin-detail-body").replaceChildren(installTicketForm(v, job));
+    overview.hidden = true;
+    detailPane.hidden = false;
+    mainArea.scrollTop = 0;
+    detailPane.scrollTop = 0;
+    markSelected();
+}
+
+function installTicketForm(v, job) {
+    const form = el("form", "admin-install-form admin-edit-form");
+    form.noValidate = true;
+    const grid = el("div", "admin-install-grid");
+    const error = el("p", "admin-action-error admin-install-error");
+    error.setAttribute("role", "alert");
+
+    const addressWrap = el("label", "admin-field admin-install-wide");
+    const address = el("input");
+    address.type = "text";
+    address.name = "address";
+    address.maxLength = 300;
+    address.value = (job || v).address || "";
+    addressWrap.append(el("span", "admin-label", "Address *"), address);
+
+    // A new install starts on the ticket's own pin while the address is the same.
+    const roof = roofPinField(address, hasRoofPin(job || v) ? (job || v).roofPin : null, job ? null : v.addressPlace);
+    const kept = [...serialList(job && job.attachments)];
+    const added = [];
+    grid.append(addressWrap, roof.box, filesField(kept, added, "install", (text) => { error.textContent = text; }));
+
+    const actions = el("div", "admin-install-form-actions");
+    const cancel = el("button", "admin-action", "Cancel");
+    cancel.type = "button";
+    cancel.addEventListener("click", () => showEntry("visits", v.id));
+    const save = el("button", "admin-action admin-action-primary");
+    save.type = "submit";
+    const saveLabel = job ? "Save changes" : "Add install";
+    save.append(el("span", "material-symbols-rounded", "check_circle"), saveLabel);
+    actions.append(error, cancel, save);
+    form.append(grid, actions);
+
+    form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (save.disabled) return;
+        error.textContent = "";
+        const text = tidyAddress(address.value.trim());
+        if (text.length < 3) {
+            error.textContent = text ? "The address looks too short." : "Enter the address.";
+            address.focus();
+            return;
+        }
+        const pin = roof.read();
+        const email = auth.currentUser.email;
+        save.disabled = true;
+        cancel.disabled = true;
+        save.replaceChildren(el("span", "material-symbols-rounded", "hourglass_top"), added.length ? "Uploading…" : "Saving…");
+        let uploaded = [];
+        let saved = false;
+        try {
+            // Files go in the ticket's folder, as Install 1's do.
+            uploaded = await uploadEntryFiles("visits", v.id, added);
+            const ref = job ? entryRef("visits", job) : firestore.doc(firestore.collection(db, "visitInstalls"));
+            const fields = { address: text, attachments: [...kept, ...uploaded] };
+            if (job) {
+                await firestore.updateDoc(ref, {
+                    ...fields, roofPin: pin || firestore.deleteField(), editedAt: firestore.serverTimestamp(), editedBy: email,
+                });
+                saved = true;
+                await deleteInstallFiles(job, serialList(job.attachments).filter((path) => !kept.includes(path)));
+            } else {
+                await firestore.setDoc(ref, {
+                    visitId: v.id, ...fields, ...(pin ? { roofPin: pin } : {}),
+                    stage: "new", createdAt: firestore.serverTimestamp(), createdBy: email,
+                });
+            }
+            openJob = { visitId: v.id, id: ref.id };
+            formOpen = false;
+            selected = { tab: "visits", id: v.id };
+            await loadSubmissions({ quiet: true });
+        } catch (err) {
+            console.error("Admin: saving an install failed", err);
+            // Nothing points to what was just uploaded.
+            if (!saved) await deleteInstallFiles({ id: v.id }, uploaded).catch(() => {});
+            error.textContent = err.code === "permission-denied" || (err.code || "").startsWith("storage/unauthorized")
+                ? "Permission denied. Publish the latest /firestore.rules and /storage.rules in the Firebase console."
+                : "Couldn't save. Check your connection and try again.";
+            save.disabled = false;
+            cancel.disabled = false;
+            save.replaceChildren(el("span", "material-symbols-rounded", "check_circle"), saveLabel);
+        }
+    });
+    return form;
+}
+
+// Pin the roof (optional), like the Schedule a Visit form: the pin stays in the
+// middle and the map moves under it. Dragging the map, clicking a spot or "The
+// pin is on the roof" pins it; "Remove pin" clears it. Changing the address
+// moves the map there and clears the pin. read() gives { lat, lng, adjusted }
+// or null.
+function roofPinField(address, saved, place) {
+    const box = el("div", "admin-field admin-install-wide admin-roof-field");
+    const wrap = el("div", "admin-roof-map-wrap");
+    const mapEl = el("div", "admin-roof-map");
+    wrap.append(mapEl, el("span", "material-symbols-rounded admin-roof-pin", "location_on"));
+    const status = el("span", "admin-serial-summary");
+    status.setAttribute("role", "status");
+    const confirmPin = el("button", "admin-action", "The pin is on the roof");
+    confirmPin.type = "button";
+    const clear = el("button", "admin-action", "Remove pin");
+    clear.type = "button";
+    const tools = el("div", "admin-roof-tools");
+    tools.append(status, confirmPin, clear);
+    box.append(el("span", "admin-label", "Roof location"), wrap, tools);
+
+    let map = null;
+    let pin = saved ? { ...saved } : null;
+    let lookedUp = address.value.trim();
+    const opened = lookedUp;
+    let lookup = 0;
+
+    const draw = (text) => {
+        status.textContent = text || (pin ? "Roof pinned." : "No pin yet. Move the map until the pin is on the roof.");
+        confirmPin.hidden = !map || Boolean(pin);
+        clear.hidden = !pin;
+    };
+    const pinHere = () => {
+        const at = map.getCenter();
+        pin = { lat: at.lat(), lng: at.lng(), adjusted: true };
+        draw();
+    };
+    const find = async (text) => {
+        const mine = ++lookup;
+        if (!map || !text) return;
+        try {
+            const { Place } = await window.google.maps.importLibrary("places");
+            const { places } = await Place.searchByText({ textQuery: text, fields: ["location"], region: "ph", maxResultCount: 1 });
+            // They moved the map or changed the address meanwhile.
+            if (mine !== lookup || pin) return;
+            if (!places.length || !places[0].location) {
+                draw("That address wasn't found on the map. Move the map to the roof by hand.");
+                return;
+            }
+            map.setCenter(places[0].location);
+            map.setZoom(19);
+        } catch (err) {
+            console.warn("Admin: couldn't find the address on the map", err);
+        }
+    };
+
+    confirmPin.addEventListener("click", pinHere);
+    clear.addEventListener("click", () => { pin = null; draw(); });
+    address.addEventListener("change", () => {
+        const text = address.value.trim();
+        if (text === lookedUp) return;
+        lookedUp = text;
+        pin = null;
+        draw();
+        find(text);
+    });
+
+    (async () => {
+        if (!GOOGLE_MAPS_API_KEY || GOOGLE_MAPS_API_KEY.startsWith("YOUR_")) throw new Error("No Google Maps key");
+        const { Map } = await loadMaps();
+        const start = pin || (place && Number.isFinite(place.lat) && Number.isFinite(place.lng) ? place : null);
+        map = new Map(mapEl, {
+            center: start ? { lat: start.lat, lng: start.lng } : { lat: 12.6, lng: 122.2 },
+            zoom: start ? 19 : 5,
+            mapTypeId: "satellite",
+            tilt: 0,
+            disableDefaultUI: true,
+            zoomControl: true,
+            clickableIcons: false,
+            // Scrolling the form past the map doesn't zoom it.
+            gestureHandling: desktop.matches ? "cooperative" : "greedy",
+        });
+        map.addListener("dragend", pinHere);
+        map.addListener("click", (e) => { map.setCenter(e.latLng); pinHere(); });
+        draw();
+        // The address may have been changed while the map loaded.
+        if (!pin && (!start || address.value.trim() !== opened)) find(address.value.trim());
+    })().catch((err) => {
+        console.warn("Admin: the roof map couldn't load", err);
+        wrap.hidden = true;
+        draw(pin ? "Roof pinned. The map couldn't load." : "The map couldn't load, so the roof can't be pinned now.");
+    });
+    draw("Loading the map…");
+    return { box, read: () => pin };
 }
 
 // Tabs whose entries keep files in `attachments` (Storage folder named after
@@ -6690,6 +7108,8 @@ function showEntry(tab, id) {
         closeEntry();
         return;
     }
+    // Another client starts on their own first tab (shownJob()), then stays on it.
+    if (tab === "visits" && openJob.visitId !== id) openJob = { visitId: id, id: shownJob(entry).id };
     const sameEntry = selected && selected.tab === tab && selected.id === id && !formOpen;
     selected = { tab, id };
     formOpen = false;
@@ -6795,6 +7215,7 @@ function closeEntry() {
         return;
     }
     selected = null;
+    openJob = { visitId: "", id: "" };
     formOpen = false;
     itemFormOpen = false;
     detailPane.hidden = true;
@@ -7113,24 +7534,23 @@ function showQuotationPage() {
 // Adds a finished quotation to an Ocular Visits entry, as "Add quotation PDFs"
 // does there.
 async function saveQuotationFor(id, file) {
-    const v = data.visits.find((one) => one.id === id);
+    const v = jobById(id);
     if (!v) throw userError("That client isn't in Ocular Visits any more. Choose the client again.");
     if (quoteList(v).length >= MAX_QUOTES) throw userError(`${v.name || "This client"} already has ${MAX_QUOTES} quotations. Remove some in Ocular Visits first.`);
     const email = auth.currentUser.email;
     const { storageSdk, storage } = await loadStorage();
     const name = file.name.replace(/\.pdf$/i, "").trim().slice(0, 140) + ".pdf";
-    const path = `visitRequests/${id}/quote-${Date.now()}-1-${safeFileName(name)}`;
+    const path = `visitRequests/${ticketIdOf(v)}/quote-${Date.now()}-1-${safeFileName(name)}`;
     const ref = storageSdk.ref(storage, path);
     await storageSdk.uploadBytes(ref, file, { contentType: "application/pdf" });
     try {
-        v.quotes = await saveQuotes(id, (quotes) => [...quotes, { path, name, addedAt: firestore.Timestamp.now(), addedBy: email }]);
+        const quotes = await saveQuotes(v, (list) => [...list, { path, name, addedAt: firestore.Timestamp.now(), addedBy: email }]);
+        keepFields(v, { quotes, quotesUpdatedAt: firestore.Timestamp.now(), quotesUpdatedBy: email });
     } catch (err) {
         await storageSdk.deleteObject(ref).catch(() => {});
         if (err.code === "permission-denied") throw userError("Permission denied. Publish the latest /firestore.rules in the Firebase console.");
         throw err;
     }
-    v.quotesUpdatedAt = firestore.Timestamp.now();
-    v.quotesUpdatedBy = email;
     renderList();
 }
 
@@ -7139,7 +7559,8 @@ initQuotation({
     el,
     email: () => currentEmail,
     owner: () => role === "admin",
-    clients: () => (can("visits") ? data.visits : []),
+    // A client with several installs is listed once for each (`install`).
+    clients: () => (can("visits") ? visitJobs().map((v) => (installLabel(v) ? { ...v, install: installLabel(v) } : v)) : []),
     canSave: () => can("visits", "edit"),
     saveQuote: saveQuotationFor,
     canDrive: () => can("onedrive", "edit"),
@@ -7338,8 +7759,17 @@ window.tangeeRecord = (type, id) => {
     const list = details.querySelector("dl.admin-details");
     if (list) card.append(list);
     // A visit's quotation PDFs, to open (filed on its page or by Tandem).
-    const quotes = tab === "visits" ? quotesSection(entry, details, { card: true }) : null;
-    if (quotes) card.append(quotes);
+    // Someone with several installs: a line for each, then each one's quotations.
+    const jobs = tab === "visits" ? jobsOf(entry) : [];
+    if (list && jobs.length > 1) {
+        list.append(detailGroup("Installs", ...jobs.map((job) => detailRow(installLabel(job), [stageInfo("visits", stageOf("visits", job)).label, job.address].filter(Boolean).join(" · ")))));
+    }
+    for (const job of jobs) {
+        const quotes = quotesSection(job, details, { card: true });
+        if (!quotes) continue;
+        if (jobs.length > 1) quotes.querySelector(".admin-attachments-label").prepend(`${installLabel(job)} · `);
+        card.append(quotes);
+    }
     const open = el("button", "admin-tg-card-open", `Open in ${TABS[tab].label}`);
     open.type = "button";
     open.addEventListener("click", () => openFromTangee(tab, entry.id));
@@ -7534,7 +7964,9 @@ function compareVisits(a, b) {
     const stages = [stageOf("visits", a), stageOf("visits", b)];
     const oneInstalled = (stages[0] === won) !== (stages[1] === won);
     const copied = [a, b].some((v) => ["install", "waitlist", "opensolar"].includes(sourceOf(v)));
-    const sure = name && (identical || (phone && blankAddress)) && !conflict && !oneInstalled && (copied || stages[0] === stages[1]);
+    // Someone with several installs is never combined without asking.
+    const several = furtherInstalls(a.id).length > 0 || furtherInstalls(b.id).length > 0;
+    const sure = !several && name && (identical || (phone && blankAddress)) && !conflict && !oneInstalled && (copied || stages[0] === stages[1]);
     return { sure, reasons };
 }
 
@@ -7638,6 +8070,8 @@ async function combineVisits(keepId, dropId, { auto = false, reasons = [] } = {}
     const email = auth.currentUser.email;
     const now = firestore.serverTimestamp();
     const checklists = data.checklists.filter((c) => c.visitId === dropId).map((c) => c.id);
+    // Its further installs move to the entry that's kept.
+    const installs = (await installsOnTicket(dropId)).map((i) => i.id);
     await firestore.runTransaction(db, async (tx) => {
         // Read fresh: what's on screen is tidied and may be out of date.
         const [keepSnap, dropSnap] = await Promise.all([tx.get(ref(keepId)), tx.get(ref(dropId))]);
@@ -7649,6 +8083,7 @@ async function combineVisits(keepId, dropId, { auto = false, reasons = [] } = {}
         for (const f of Object.keys(after)) if (keep[f] !== undefined) before[f] = keep[f];
         tx.set(firestore.doc(db, "visitMerges", dropId), {
             keptId: keepId, keptName: keep.name || "", removed: drop, before, after, checklists,
+            ...(installs.length ? { installs } : {}),
             reasons, auto, createdAt: now, createdBy: email,
         });
         tx.update(ref(keepId), {
@@ -7657,6 +8092,7 @@ async function combineVisits(keepId, dropId, { auto = false, reasons = [] } = {}
         });
         tx.delete(ref(dropId));
         for (const id of checklists) tx.update(firestore.doc(db, "checklists", id), { visitId: keepId, updatedAt: now, updatedBy: email });
+        for (const id of installs) tx.update(firestore.doc(db, "visitInstalls", id), { visitId: keepId, editedAt: now, editedBy: email });
     });
 }
 
@@ -7670,6 +8106,7 @@ async function undoCombine(merge) {
         const keepSnap = await tx.get(ref(merge.keptId));
         const mergeSnap = await tx.get(firestore.doc(db, "visitMerges", merge.id));
         const lists = await Promise.all(serialList(merge.checklists).map((id) => tx.get(firestore.doc(db, "checklists", id))));
+        const moved = await Promise.all(serialList(merge.installs).map((id) => tx.get(firestore.doc(db, "visitInstalls", id))));
         if (!mergeSnap.exists()) throw userError("This was already undone. Refresh the page.");
         if (!keepSnap.exists()) throw userError(`${merge.keptName || "The main entry"} was combined or deleted since. Undo that first.`);
         const { removed, before, after } = mergeSnap.data();
@@ -7697,6 +8134,9 @@ async function undoCombine(merge) {
         tx.set(firestore.doc(db, "alertChoices", pairKey({ id: merge.id }, { id: merge.keptId })), { choice: "different", createdAt: now, createdBy: email });
         for (const c of lists) {
             if (c.exists() && c.data().visitId === merge.keptId) tx.update(c.ref, { visitId: merge.id, updatedAt: now, updatedBy: email });
+        }
+        for (const i of moved) {
+            if (i.exists() && i.data().visitId === merge.keptId) tx.update(i.ref, { visitId: merge.id, editedAt: now, editedBy: email });
         }
     });
 }
@@ -7732,7 +8172,7 @@ async function combineSureDuplicates() {
 
 // OpenSolar clients still waiting: not linked since, and not ignored.
 function openSolarQuestions() {
-    const linked = new Set(data.visits.flatMap((v) => serialList(v.openSolarIds)));
+    const linked = new Set([...data.visits, ...data.visitInstalls].flatMap((v) => serialList(v.openSolarIds)));
     return alertInfo.openSolar
         .map((g) => ({ ...g, ids: serialList(g.ids).filter((id) => !linked.has(id)) }))
         .filter((g) => g.ids.length && !alertInfo.choices.has(`project-${g.ids[0]}`));
@@ -7764,6 +8204,18 @@ function alertButton(text, primary) {
     const button = el("button", `admin-action${primary ? " admin-action-primary" : ""}`, text);
     button.type = "button";
     return button;
+}
+
+// A ticket's further installs, read fresh (one may have been added since the
+// page loaded). None if their rules aren't published yet.
+async function installsOnTicket(visitId) {
+    try {
+        const snap = await firestore.getDocs(firestore.query(firestore.collection(db, "visitInstalls"), firestore.where("visitId", "==", visitId)));
+        return snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    } catch (err) {
+        if (err.code === "permission-denied" && !data.visitInstalls.length) return [];
+        throw err;
+    }
 }
 
 // Runs a card's action once, then reloads; a failure shows on the card.
@@ -7844,6 +8296,20 @@ function openSolarCard(group) {
         option.value = value;
         parent.append(option);
     };
+    // Which of that client's installs the project is for.
+    const which = el("select", "admin-alert-select");
+    which.setAttribute("aria-label", "Which install is it for?");
+    const drawWhich = () => {
+        const visit = data.visits.find((v) => v.id === select.value);
+        which.replaceChildren();
+        which.hidden = !visit;
+        if (!visit) return;
+        add(which, "", "Which install?");
+        jobsOf(visit).forEach((job, n) => add(which, job.id,
+            `${serialList(job.openSolarIds).length ? "Another design for" : "It's"} Install ${n + 1} (${visitStageLabel(job)})`));
+        add(which, "new", "A new install");
+    };
+    select.addEventListener("change", drawWhich);
     const label = (v) => [v.name || "(no name)", visitStageLabel(v), v.address].filter(Boolean).join(" · ").slice(0, 90);
     add(select, "", "Choose…");
     add(select, "new", "Add as a new client");
@@ -7857,7 +8323,10 @@ function openSolarCard(group) {
     const save = alertButton("Save", true);
     const ignore = alertButton("Ignore");
     const actions = el("div", "admin-alert-actions");
-    actions.append(select, save, ignore);
+    actions.append(select, which, save, ignore);
+    // A new project for a client already here (`ticket`): only asks which install.
+    if (data.visits.some((v) => v.id === group.ticket)) select.value = group.ticket;
+    drawWhich();
     card.append(
         el("span", "admin-alert-name", group.name),
         el("span", "admin-alert-line", [group.phone, group.email, group.address !== group.name && group.address, `OpenSolar: ${group.openSolarStage}`,
@@ -7872,6 +8341,9 @@ function openSolarCard(group) {
             return;
         }
         const visit = data.visits.find((v) => v.id === select.value);
+        if (!which.value) throw userError("Choose which install it's for.");
+        if (which.value === "new") return addOpenSolarInstall(visit, group);
+        if (which.value !== visit.id) return linkOpenSolarInstall(jobsOf(visit).find((job) => job.id === which.value), group);
         // Already linked: only the projects are added, and the sync does the rest.
         const linked = serialList(visit.openSolarIds).length > 0;
         await runOpenSolarImport([linked
@@ -7880,6 +8352,35 @@ function openSolarCard(group) {
     });
     alertAction(card, ignore, () => saveAlertChoice(`project-${group.ids[0]}`, "ignore"));
     return card;
+}
+
+// A new project that's another install: added at the project's own stage, and
+// followed from there by the sync (functions/opensolar.js).
+async function addOpenSolarInstall(visit, group) {
+    const email = auth.currentUser.email;
+    const now = firestore.serverTimestamp();
+    await firestore.setDoc(firestore.doc(db, "visitInstalls", `project-${group.ids[0]}`), {
+        visitId: visit.id,
+        address: (group.address || visit.address || "").slice(0, 300),
+        attachments: [],
+        stage: group.stage, stageUpdatedAt: now, stageUpdatedBy: email,
+        createdAt: now, createdBy: email,
+        openSolarIds: group.ids.slice(0, 50), openSolarStage: group.openSolarStage, openSolarSyncedAt: now,
+    });
+}
+
+// Another design for one of a client's further installs. The first project
+// linked moves it forward at once; after that the sync follows them.
+async function linkOpenSolarInstall(job, group) {
+    const first = !serialList(job.openSolarIds).length;
+    const now = firestore.serverTimestamp();
+    const ahead = first && visitRank(group.stage) > visitRank(stageOf("visits", job));
+    await firestore.updateDoc(entryRef("visits", job), {
+        openSolarIds: [...new Set([...serialList(job.openSolarIds), ...group.ids])].slice(0, 50),
+        openSolarStage: first ? group.openSolarStage : job.openSolarStage || "",
+        openSolarSyncedAt: now,
+        ...(ahead ? { stage: group.stage, stageUpdatedAt: now, stageUpdatedBy: auth.currentUser.email } : {}),
+    });
 }
 
 function mergeRow(merge) {
@@ -8267,7 +8768,7 @@ function checklistForm(existing, header) {
 
     // The visit request this checklist is linked to, with Unlink.
     function drawLink() {
-        const visit = state.visitId ? data.visits.find((v) => v.id === state.visitId) : null;
+        const visit = state.visitId ? jobById(state.visitId) : null;
         linkNote.hidden = !state.visitId;
         if (!state.visitId) return;
         const unlink = el("button", "admin-ck-unlink");
@@ -8281,7 +8782,7 @@ function checklistForm(existing, header) {
         });
         linkNote.replaceChildren(
             el("span", "material-symbols-rounded", "link"),
-            el("span", "", visit ? `Linked to ${visit.name || "a client"}'s Ocular Visit request` : "Linked to an Ocular Visit request"),
+            el("span", "", visit ? `Linked to ${visit.name || "a client"}'s Ocular Visit request${installLabel(visit) ? ` (${installLabel(visit)})` : ""}` : "Linked to an Ocular Visit request"),
             unlink,
         );
     }
@@ -8289,7 +8790,8 @@ function checklistForm(existing, header) {
     // Suggestions from Ocular Visits as the name is typed.
     function drawSuggestions() {
         const term = nameInput.value.trim().toLowerCase();
-        const found = term.length < 2 ? [] : data.visits
+        // Each of a client's installs has its own checklist.
+        const found = term.length < 2 ? [] : visitJobs()
             .filter((v) => v.id !== state.visitId && [v.name, v.address, v.phone].join(" ").toLowerCase().includes(term))
             .slice(0, CK_SUGGESTIONS);
         suggest.hidden = !found.length;
@@ -8300,7 +8802,7 @@ function checklistForm(existing, header) {
             const button = el("button", "admin-ck-suggestion");
             button.type = "button";
             const info = el("span", "admin-ck-suggestion-info");
-            info.append(el("strong", "", v.name || "(no name)"), el("span", "", [v.address, stage && stage.label].filter(Boolean).join(" · ")));
+            info.append(el("strong", "", v.name || "(no name)"), el("span", "", [installLabel(v), v.address, stage && stage.label].filter(Boolean).join(" · ")));
             button.append(info);
             if (other) button.append(el("span", "admin-badge admin-badge-stage", "Open checklist"));
             button.addEventListener("click", () => {
@@ -8528,7 +9030,7 @@ function checklistForm(existing, header) {
 
             // "Import from Ocular Visit": links the visit request's files.
             if (item.fromVisit) {
-                const visit = state.visitId ? data.visits.find((v) => v.id === state.visitId) : null;
+                const visit = state.visitId ? jobById(state.visitId) : null;
                 const visitFiles = visit ? serialList(visit.attachments) : [];
                 if (visitFiles.length) {
                     const importButton = el("button", "admin-ck-tool");

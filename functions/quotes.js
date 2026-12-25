@@ -20,6 +20,7 @@
 // that's checked here. Files go to visitRequests/<id>/quote-<time>-<n>-<name>.pdf.
 const crypto = require("node:crypto");
 const admin = require("firebase-admin");
+const { findJob } = require("./further-installs");
 const { betaTool } = require("@anthropic-ai/sdk/helpers/beta/json-schema");
 
 const BUCKET = "hphrenewable-7c146.firebasestorage.app";
@@ -380,11 +381,11 @@ async function prepareQuotes(person, input) {
     const src = it && cleanSource(it);
     const name = safeName(it && it.name);
     if (!/^[\w-]{1,200}$/.test(visitId) || !src) { problems.push(`${name}: the file or client wasn't clear`); continue; }
-    const visit = await db().collection("visitRequests").doc(visitId).get();
-    if (!visit.exists) { problems.push(`${name}: that Ocular Visits entry wasn't found`); continue; }
-    const quotes = Array.isArray(visit.get("quotes")) ? visit.get("quotes") : [];
-    const client = visit.get("name") || "(no name)";
-    items.push({ visitId, client, ticket: visitId.slice(0, 6).toUpperCase(), name, src, already: quotes.some((q) => q && q.name === name) });
+    const visit = await findJob(db(), visitId);
+    if (!visit) { problems.push(`${name}: that Ocular Visits entry wasn't found`); continue; }
+    const quotes = Array.isArray(visit.data.quotes) ? visit.data.quotes : [];
+    const client = visit.name;
+    items.push({ visitId, client, ticket: visit.ticketId.slice(0, 6).toUpperCase(), name, src, already: quotes.some((q) => q && q.name === name) });
   }
   if (!items.length) return { error: `I couldn't get those quotations ready: ${problems.join("; ")}.` };
   const one = items.length === 1;
@@ -416,11 +417,14 @@ async function fileOne(person, item, n) {
   const file = await fetchSource(item.src, person.email);
   if (!file.data || file.data.subarray(0, 5).toString() !== "%PDF-") throw new Error("not a pdf");
   if (file.data.length > MAX_FILE) throw new Error("too big");
-  const path = `visitRequests/${item.visitId}/quote-${Date.now()}-${n}-${item.name.replace(/\s+/g, "_")}`;
+  // The entry, or one of the client's further installs (its files go in the entry's folder).
+  const job = await findJob(db(), item.visitId);
+  if (!job) throw new Error("gone");
+  const path = `visitRequests/${job.ticketId}/quote-${Date.now()}-${n}-${item.name.replace(/\s+/g, "_")}`;
   const stored = admin.storage().bucket(BUCKET).file(path);
   // A download token, so the admin page can open it (getDownloadURL).
   await stored.save(file.data, { contentType: "application/pdf", resumable: false, metadata: { metadata: { firebaseStorageDownloadTokens: crypto.randomUUID() } } });
-  const ref = db().collection("visitRequests").doc(item.visitId);
+  const ref = job.ref;
   try {
     await db().runTransaction(async (tx) => {
       const doc = await tx.get(ref);
@@ -540,7 +544,7 @@ function linkTools(person, state) {
             items: {
               type: "object",
               properties: {
-                visitId: { type: "string", description: "The Ocular Visits entry's full id (\"id\" from list_visit_requests)." },
+                visitId: { type: "string", description: "The Ocular Visits entry's full id (\"id\" from list_visit_requests), which is Install 1. For a client with furtherInstalls, use that install's installId when the quotation is for Install 2 or later." },
                 ref: { type: "string", description: "The file's ref from open_link / a listing, or the shared link of a single file." },
                 attachmentId: { type: "string", description: "Instead of ref: the file id of a PDF attached in this chat." },
                 name: { type: "string", description: "The file's name, e.g. \"Quotation - Maria Santos.pdf\"." },

@@ -1173,14 +1173,18 @@ function drawSlots() {
     }));
 }
 
+// A client with several installs is listed once for each: "Maria Santos ·
+// Install 2". The letter itself only gets the name.
+const clientName = (v) => [v.name, v.install].filter(Boolean).join(" · ");
+
 function drawClients() {
     const text = ui.client.value.trim().toLowerCase();
     const all = ctx.clients();
-    const found = all.filter((v) => !text || `${v.name || ""} ${v.address || ""}`.toLowerCase().includes(text)).slice(0, 8);
+    const found = all.filter((v) => !text || `${clientName(v)} ${v.address || ""}`.toLowerCase().includes(text)).slice(0, 8);
     ui.clientList.replaceChildren(...found.map((v) => {
         const row = ctx.el("button", "qt-client-item");
         row.type = "button";
-        row.append(ctx.el("span", "", v.name || "No name"), ctx.el("span", "qt-client-note", v.address || ""));
+        row.append(ctx.el("span", "", clientName(v) || "No name"), ctx.el("span", "qt-client-note", v.address || ""));
         row.addEventListener("pointerdown", (e) => e.preventDefault());
         row.addEventListener("click", () => pickClient(v));
         return row;
@@ -1190,8 +1194,8 @@ function drawClients() {
 
 function pickClient(v) {
     remember();
-    draft.client = { id: v.id, name: v.name || "this client" };
-    ui.client.value = v.name || "";
+    draft.client = { id: v.id, name: clientName(v) || "this client" };
+    ui.client.value = clientName(v);
     ui.clientList.hidden = true;
     const added = fill({ attention: tidyName(v.name || ""), residence: residence(v.name || ""), address: v.address || "" });
     drawAll();

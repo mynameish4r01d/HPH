@@ -43,6 +43,22 @@ service cloud.firestore {
       allow delete: if can('visits', 3);
     }
 
+    // A client's further installs (Install 2, 3… on their Ocular Visits entry,
+    // "Add install" on the admin page). Each has its own stage, quotations,
+    // address, roof pin and files, and points to its entry (visitId). Install 1
+    // is the entry itself.
+    match /visitInstalls/{installId} {
+      allow read: if can('visits', 1) || canChecklists(2);
+      allow create: if (can('visits', 2) && isValidAddedInstall(request.resource.data))
+        || (isOwner() && isValidOpenSolarInstall(installId, request.resource.data));
+      allow update: if (can('visits', 2)
+            && (isValidStageChange(['new', 'contacted', 'scheduled', 'visited', 'quoted', 'installing', 'installed'])
+                || isValidAddedInstallEdit()
+                || isValidQuoteChange()))
+        || (isOwner() && (isAddedInstallMove() || isAddedInstallLink()));
+      allow delete: if can('visits', 3);
+    }
+
     // Alerts page (owners). visitMerges/{removed visit's ID}: a full copy of an
     // entry that was combined into another, for Undo. alertChoices: "Not the
     // same" and "Ignore" answers. syncState/opensolarReview: OpenSolar clients
@@ -50,7 +66,7 @@ service cloud.firestore {
     match /visitMerges/{visitId} {
       allow read: if isOwner();
       allow create, update: if isOwner()
-        && request.resource.data.keys().hasOnly(['keptId', 'keptName', 'removed', 'before', 'after', 'checklists',
+        && request.resource.data.keys().hasOnly(['keptId', 'keptName', 'removed', 'before', 'after', 'checklists', 'installs',
                                                  'reasons', 'auto', 'createdAt', 'createdBy'])
         && isText(request.resource.data.keptId, 1, 200)
         && request.resource.data.keptId != visitId
@@ -794,6 +810,87 @@ service cloud.firestore {
         && data.quotes.size() <= 20
         && data.quotesUpdatedAt == request.time
         && data.quotesUpdatedBy == request.auth.token.email;
+    }
+
+    // ---- further installs (visitInstalls)
+    function installTicketExists(data) {
+      return isText(data.visitId, 1, 200)
+        && existsAfter(/databases/$(database)/documents/visitRequests/$(data.visitId));
+    }
+
+    // "Add install": always starts at New.
+    function isValidAddedInstall(data) {
+      let fields = ['visitId', 'address', 'attachments', 'stage', 'createdAt', 'createdBy'];
+      return data.keys().hasOnly(fields.concat(['roofPin']))
+        && data.keys().hasAll(fields)
+        && installTicketExists(data)
+        && isText(data.address, 3, 300)
+        && data.attachments is list
+        && data.attachments.size() <= 10
+        && (!('roofPin' in data) || isRoofPin(data.roofPin))
+        && data.stage == 'new'
+        && data.createdAt == request.time
+        && data.createdBy == request.auth.token.email;
+    }
+
+    // From the Alerts page: a new OpenSolar project that is another install.
+    // It starts at the project's own stage.
+    function isValidOpenSolarInstall(installId, data) {
+      let fields = ['visitId', 'address', 'attachments', 'stage', 'stageUpdatedAt', 'stageUpdatedBy',
+                    'createdAt', 'createdBy', 'openSolarIds', 'openSolarStage', 'openSolarSyncedAt'];
+      return data.keys().hasOnly(fields)
+        && data.keys().hasAll(fields)
+        && installTicketExists(data)
+        && isText(data.address, 0, 300)
+        && data.attachments is list
+        && data.attachments.size() == 0
+        && data.stage in ['new', 'contacted', 'scheduled', 'visited', 'quoted', 'installing', 'installed']
+        && data.stageUpdatedAt == request.time
+        && data.stageUpdatedBy == request.auth.token.email
+        && data.createdAt == request.time
+        && data.createdBy == request.auth.token.email
+        && data.openSolarIds is list
+        && data.openSolarIds.size() >= 1 && data.openSolarIds.size() <= 50
+        && installId == 'project-' + data.openSolarIds[0]
+        && isText(data.openSolarStage, 0, 30)
+        && data.openSolarSyncedAt == request.time;
+    }
+
+    function isValidAddedInstallEdit() {
+      let data = request.resource.data;
+      return data.diff(resource.data).affectedKeys()
+               .hasOnly(['address', 'attachments', 'roofPin', 'editedAt', 'editedBy'])
+        && isText(data.address, 3, 300)
+        && data.attachments is list
+        && data.attachments.size() <= 10
+        && (!('roofPin' in data) || isRoofPin(data.roofPin))
+        && data.editedAt == request.time
+        && data.editedBy == request.auth.token.email;
+    }
+
+    // Combining two entries (or undoing it) moves their further installs.
+    function isAddedInstallMove() {
+      let data = request.resource.data;
+      return data.diff(resource.data).affectedKeys().hasOnly(['visitId', 'editedAt', 'editedBy'])
+        && installTicketExists(data)
+        && data.editedAt == request.time
+        && data.editedBy == request.auth.token.email;
+    }
+
+    // Alerts page: an OpenSolar project that is another design for this install.
+    function isAddedInstallLink() {
+      let data = request.resource.data;
+      return data.diff(resource.data).affectedKeys()
+               .hasOnly(['openSolarIds', 'openSolarStage', 'openSolarSyncedAt',
+                         'stage', 'stageUpdatedAt', 'stageUpdatedBy'])
+        && data.openSolarIds is list
+        && data.openSolarIds.size() >= 1 && data.openSolarIds.size() <= 50
+        && isText(data.openSolarStage, 0, 30)
+        && data.openSolarSyncedAt == request.time
+        && (data.stage == resource.data.stage
+            || (data.stage in ['new', 'contacted', 'scheduled', 'visited', 'quoted', 'installing', 'installed']
+                && data.stageUpdatedAt == request.time
+                && data.stageUpdatedBy == request.auth.token.email));
     }
 
     // Alerts page: undoing a combine puts the removed entry back exactly as it

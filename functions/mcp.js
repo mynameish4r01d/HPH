@@ -33,6 +33,7 @@ const { z } = require("zod");
 const { previewStock, changeStock, STOCK_LIMITS } = require("./stock");
 const { findEvents, KIND_NAMES } = require("./planner");
 const { makeStages, MAX_STAGE_CHANGES } = require("./stages");
+const { byTicket, onTicket, findJob } = require("./further-installs");
 const { previewCalendar, changeCalendar, versionOf, MAX_EVENT_CHANGES } = require("./calendar");
 const onedrive = require("./onedrive-connector");
 
@@ -160,6 +161,28 @@ const newerThan = (d, field, ms) => !ms || ((toDate(d[field]) || new Date(0)).ge
 const byCreatedDesc = (a, b) => (toDate(b.createdAt)?.getTime() || 0) - (toDate(a.createdAt)?.getTime() || 0);
 const ticket = (id) => `#${id.slice(0, 6).toUpperCase()}`;
 
+// Visit requests, each with the client's further installs (`further`: Install 2, 3…, each
+// with its own stage, address, quotations and files). The visit itself is Install 1.
+async function readVisits() {
+    const [visits, installs] = await Promise.all([readAll("visitRequests"), readAll("visitInstalls")]);
+    const further = byTicket(installs);
+    return visits.map((v) => ({ ...v, further: further.get(v.id) || [] }));
+}
+// Every install of a visit, as entries with a stage.
+const jobs = (v) => [v, ...(v.further || []).map((i) => ({ ...i, name: `${v.name || "(no name)"} (Install ${i.installNo})`, phone: v.phone, ticketId: v.id }))];
+const quoteNames = (quotes) => (Array.isArray(quotes) ? quotes : []).map((q) => `${(q && q.name) || "Quotation"}${q && q.approved === true ? " (approved)" : ""}`).join("; ") || undefined;
+function furtherOut(i) {
+    const h = hoursWaiting("visits", i);
+    return compact({
+        installId: i.id, install: `Install ${i.installNo}`, stage: stageLabel("visits", stageOf("visits", i)), address: i.address,
+        noContactHours: h !== null && h >= STALE_WARN_HOURS ? Math.floor(h) : undefined,
+        roofPin: i.roofPin && Number.isFinite(i.roofPin.lat) ? `https://www.google.com/maps?q=${i.roofPin.lat},${i.roofPin.lng}` : undefined,
+        attachments: list(i.attachments).length || undefined, quotations: quoteNames(i.quotes),
+        openSolarStage: i.openSolarStage, addedAt: manila(i.createdAt), addedBy: i.createdBy,
+        stageUpdatedAt: manila(i.stageUpdatedAt), stageUpdatedBy: i.stageUpdatedBy,
+    });
+}
+
 // ---- shapes -----------------------------------------------------------------
 function visitOut(d) {
     const stage = stageOf("visits", d);
@@ -176,7 +199,9 @@ function visitOut(d) {
             ? `https://www.google.com/maps?q=${d.roofPin.lat},${d.roofPin.lng}${d.roofPin.adjusted ? "" : " (address only, not adjusted by the client)"}` : undefined,
         attachments: list(d.attachments).length + list(d.roofPhotos).length || undefined,
         // Quotation PDFs filed on the admin page (or by Tandem): their names.
-        quotations: (Array.isArray(d.quotes) ? d.quotes : []).map((q) => `${(q && q.name) || "Quotation"}${q && q.approved === true ? " (approved)" : ""}`).join("; ") || undefined,
+        quotations: quoteNames(d.quotes),
+        // The fields above are Install 1's; the client's others:
+        furtherInstalls: (d.further || []).map(furtherOut),
         openSolarStage: d.openSolarStage,
         createdAt: manila(d.createdAt), stageUpdatedAt: manila(d.stageUpdatedAt), stageUpdatedBy: d.stageUpdatedBy,
         editedAt: manila(d.editedAt),
@@ -334,11 +359,13 @@ function buildServer({ connector = false, stock = false } = {}) {
         annotations: { title: "Business summary", ...RO },
     }, async ({ days }) => {
         const [visits, waitlist, installs, inventory, wishlist, checklists, feedback] = await Promise.all(
-            ["visitRequests", "waitlist", "installs", "inventory", "wishlist", "checklists", "feedback"].map((c) => readAll(c)));
+            ["visitRequests", "waitlist", "installs", "inventory", "wishlist", "checklists", "feedback"].map((c) => (c === "visitRequests" ? readVisits() : readAll(c))));
+        // Stages count every install; the totals and "new" count clients.
+        const visitJobs = visits.flatMap(jobs);
         const since = sinceMs(days);
         const perStage = (tab, docs) => Object.fromEntries(PIPELINES[tab].stages.map(([k, label]) =>
             [label, docs.filter((d) => stageOf(tab, d) === k).length]));
-        const brief = (tab) => (d) => ({ ticket: ticket(d.id), name: d.name, phone: d.phone,
+        const brief = (tab) => (d) => ({ ticket: ticket(d.ticketId || d.id), name: d.name, phone: d.phone,
             hoursWaiting: Math.floor(hoursWaiting(tab, d)), createdAt: manila(d.createdAt) });
         const restock = inventory.filter((d) => stockState(d) !== "In stock")
             .map((d) => ({ name: d.name, qty: d.qty, unit: d.unit, restockAt: d.lowAt, state: stockState(d) }));
@@ -353,9 +380,10 @@ function buildServer({ connector = false, stock = false } = {}) {
         return json({
             now: manila(new Date()),
             visitRequests: {
-                total: visits.length, byStage: perStage("visits", visits),
+                total: visits.length, byStage: perStage("visits", visitJobs),
+                furtherInstalls: visitJobs.length - visits.length,
                 [`newInLast${days}Days`]: visits.filter((d) => newerThan(d, "createdAt", since)).length,
-                noContact48h: visits.filter((d) => noContact("visits", d)).sort(byCreatedDesc).map(brief("visits")),
+                noContact48h: visitJobs.filter((d) => noContact("visits", d)).sort(byCreatedDesc).map(brief("visits")),
             },
             waitlist: {
                 total: waitlist.length, byStage: perStage("waitlist", waitlist),
@@ -376,7 +404,9 @@ function buildServer({ connector = false, stock = false } = {}) {
             "Stages: new, contacted, scheduled (Visit scheduled), visited, quoted (Quote sent), installing, installed. " +
             "Source: website (public form), admin (added by staff), install (made from an installation), waitlist (copied from a waitlist sign-up), opensolar (imported). " +
             "Search matches name, phone (any format, e.g. 0917… finds +63917…), email, address, message and referral code. " +
-            "noContactOnly returns requests still at New 48+ hours after they came in.",
+            "noContactOnly returns requests still at New 48+ hours after they came in. " +
+            "A client can have more than one install: the request itself is Install 1, and furtherInstalls lists Install 2, 3… " +
+            "each with its own installId, stage, address and quotations. The stage and noContactOnly filters match any of them.",
         inputSchema: {
             stage: z.enum(VISIT_STAGES).optional().describe("Only this pipeline stage."),
             sinceDays: z.number().int().min(1).max(3650).optional().describe("Only requests created in the last N days."),
@@ -388,12 +418,12 @@ function buildServer({ connector = false, stock = false } = {}) {
         annotations: { title: "List Ocular visit requests", ...RO },
     }, async ({ stage, sinceDays, source, noContactOnly, search, limit }) => {
         const since = sinceMs(sinceDays);
-        const rows = (await readAll("visitRequests"))
-            .filter((d) => !stage || stageOf("visits", d) === stage)
+        const rows = (await readVisits())
+            .filter((d) => !stage || jobs(d).some((j) => stageOf("visits", j) === stage))
             .filter((d) => !source || (d.source || "website") === source)
             .filter((d) => newerThan(d, "createdAt", since))
-            .filter((d) => !noContactOnly || noContact("visits", d))
-            .filter((d) => matches(d, search, ["name", "email", "address", "message", "referralCode"]))
+            .filter((d) => !noContactOnly || jobs(d).some((j) => noContact("visits", j)))
+            .filter((d) => matches(d, search, ["name", "email", "address", "message", "referralCode"]) || d.further.some((i) => matches(i, search, ["address"], [])))
             .sort(byCreatedDesc);
         return json({ matching: rows.length, shown: Math.min(limit, rows.length), requests: rows.slice(0, limit).map((d) => linked("visit", visitOut(d))) });
     });
@@ -654,6 +684,12 @@ function buildServer({ connector = false, stock = false } = {}) {
             const doc = await db().collection(collection).doc(raw.replace(/^#/, "")).get();
             if (doc.exists) found = [{ id: doc.id, ...doc.data() }];
         }
+        // A further install's id finds its client's visit request.
+        if (!found.length && type === "visit" && !raw.includes("/")) {
+            const job = await findJob(db(), raw);
+            const doc = job && await db().collection(collection).doc(job.ticketId).get();
+            if (doc && doc.exists) found = [{ id: doc.id, ...doc.data() }];
+        }
         const prefix = raw.replace(/^#/, "").toLowerCase();
         if (!found.length && (type === "visit" || type === "waitlist") && /^[a-z0-9-]{4,}$/i.test(prefix)) {
             found = (await readAll(collection)).filter((d) => d.id.toLowerCase().startsWith(prefix));
@@ -664,7 +700,8 @@ function buildServer({ connector = false, stock = false } = {}) {
                 candidates: found.slice(0, 10).map((d) => linked(type, { id: d.id, name: d.name, createdAt: manila(d.createdAt) })) });
         }
         const d = found[0];
-        const extra = type === "visit" ? { ticket: ticket(d.id), stage: stageLabel("visits", stageOf("visits", d)), source: d.source || "website" }
+        const extra = type === "visit" ? { ticket: ticket(d.id), stage: stageLabel("visits", stageOf("visits", d)), source: d.source || "website",
+            ...((f) => (f.length ? { furtherInstalls: f.map(furtherOut) } : {}))(await onTicket(db(), d.id)) }
             : type === "waitlist" ? { ticket: ticket(d.id), stage: stageLabel("waitlist", stageOf("waitlist", d)), estimate: peso(d.estimatedTotal) }
             : type === "inventory" ? { state: stockState(d) }
             : type === "install" ? installCounts(d) : {};
@@ -736,7 +773,7 @@ function buildServer({ connector = false, stock = false } = {}) {
         const stageList = (tab) => PIPELINES[tab].stages.map(([k, l]) => `${k} (${l})`).join(", ");
         const stageChange = {
             type: z.enum(["visit", "waitlist"]).describe("visit = an Ocular Visits entry, waitlist = a Waitlist sign-up."),
-            id: z.string().min(1).max(200).regex(/^[^/]+$/).describe("The entry's full id from a list tool or get_record (not the ticket number)."),
+            id: z.string().min(1).max(200).regex(/^[^/]+$/).describe("The entry's full id from a list tool or get_record (not the ticket number). For a client's second or later install, its installId from furtherInstalls, with type visit."),
             stage: z.string().min(1).max(40).describe(`The new stage, key or name. Visits: ${stageList("visits")}. Waitlist: ${stageList("waitlist")}.`),
         };
         const stageChanges = (shape) => z.array(z.object(shape).strict()).min(1).max(MAX_STAGE_CHANGES).describe(`Every change, up to ${MAX_STAGE_CHANGES}.`);

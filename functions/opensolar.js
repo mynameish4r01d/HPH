@@ -13,6 +13,10 @@
 // New clients (planImport): same grouping and scoring as the CSV import in
 // admin.js. Clearly new -> added. Clearly one existing unlinked entry -> linked.
 // Anything in between goes to the admin page's Alerts page, where a person chooses.
+// A client can have further installs (visitInstalls, "Add install" on the admin
+// page), each following its own projects. A new project for a client already
+// linked isn't added by itself: the Alerts page asks whether it's another design
+// or a new install (`ticket` on the review item).
 // Projects marked Lost or Other aren't added. An entry deleted on the admin page
 // isn't added again (`seen` in syncState/opensolar).
 //
@@ -188,11 +192,16 @@ function groupProjects(projects) {
 
 // What to do with projects not on the admin page yet. `entries` are
 // { id, visit, ids }; linking adds to an entry's ids (and marks it `first` when
-// it had none).
+// it had none). A further install also has `ticket`, its client's entry.
 function planImport(projects, entries, seen) {
     const owner = new Map();
     for (const e of entries) for (const id of e.ids) owner.set(id, e);
-    const pool = [...entries];
+    const pool = entries.filter((e) => !e.ticket);
+    const several = new Set(entries.map((e) => e.ticket).filter(Boolean));
+    const ask = (fresh, last, stage, extra) => review.push({
+        ids: fresh.map((p) => p.id).slice(0, 50), name: (last.name || last.address).slice(0, 100), phone: last.phone, email: last.email, address: last.address,
+        last, residential: fresh.every((p) => p.residential), stage: stage.key, openSolarStage: stage.title.slice(0, 30), ...extra,
+    });
     const add = [];
     const link = [];
     const review = [];
@@ -203,14 +212,16 @@ function planImport(projects, entries, seen) {
         const existing = group.map((p) => owner.get(p.id)).find(Boolean);
         const { last, stage } = clientDetails(fresh);
         if (existing) {
-            existing.ids = [...existing.ids, ...ids].slice(0, 50);
-            link.push({ entry: existing.id, name: existing.visit.name || "", projects: ids, why: "another project" });
+            const ticket = existing.ticket || existing.id;
+            if (last.name || last.address) ask(fresh, last, stage, { like: [ticket], ticket });
             continue;
         }
         if (group.some((p) => seen.has(p.id))) continue; // deleted on the admin page
         const scored = pool.map((e) => ({ e, score: clientScore(last, e.visit) })).filter((c) => c.score >= 2).sort((a, b) => b.score - a.score);
         const strong = scored.filter((c) => c.score >= 3);
-        if (strong.length === 1 && strong[0].score >= 4 && !strong[0].e.ids.length) {
+        if (strong.length === 1 && strong[0].score >= 4 && !strong[0].e.ids.length
+            // Their install is finished, or there are several: it may be a new one.
+            && strong[0].e.visit.stage !== "installed" && !several.has(strong[0].e.id)) {
             const { e } = strong[0];
             e.ids = ids.slice(0, 50);
             e.first = true;
@@ -218,11 +229,7 @@ function planImport(projects, entries, seen) {
         } else if (scored.length || !(last.name || last.address)) {
             // For the Alerts page; nothing to go on without a name or address.
             if (last.name || last.address) {
-                review.push({
-                    ids: ids.slice(0, 50), name: (last.name || last.address).slice(0, 100), phone: last.phone, email: last.email, address: last.address,
-                    last, residential: fresh.every((p) => p.residential), stage: stage.key, openSolarStage: stage.title.slice(0, 30),
-                    like: scored.slice(0, 5).map((c) => c.e.id),
-                });
+                ask(fresh, last, stage, { like: scored.slice(0, 5).map((c) => c.e.id) });
             }
         } else {
             const visit = { ...last, name: (last.name || last.address).slice(0, 100) };
@@ -278,7 +285,7 @@ function decide(visit, projects, complete, stages, first) {
 async function runSync({ db, token, orgId, live, gap = DETAIL_GAP_MS }) {
     const stages = await loadStages(orgId, token);
     const listed = await listAll(`/api/orgs/${orgId}/projects/`, token);
-    const snap = await db.collection("visitRequests").get();
+    const [snap, further] = await Promise.all([db.collection("visitRequests").get(), db.collection("visitInstalls").get()]);
 
     // The project list may leave out the "installed" tick or the contact. Then
     // the project itself is read, only when it changed since the last read.
@@ -310,7 +317,9 @@ async function runSync({ db, token, orgId, live, gap = DETAIL_GAP_MS }) {
         projects.set(id, { ...info, id, stage: projectStage(p, info.installed, stages) });
     }
 
-    const entries = snap.docs.map((doc) => ({
+    const tickets = new Map(snap.docs.map((doc) => [doc.id, doc]));
+    const entries = [...snap.docs, ...further.docs.filter((doc) => tickets.has(doc.get("visitId")))].map((doc) => ({
+        ticket: doc.ref.parent.id === "visitInstalls" ? doc.get("visitId") : "",
         id: doc.id, doc, visit: doc.data(), ids: Array.isArray(doc.get("openSolarIds")) ? doc.get("openSolarIds").map(String) : [],
     }));
     const linked = entries.filter((e) => e.ids.length).length;
@@ -322,7 +331,7 @@ async function runSync({ db, token, orgId, live, gap = DETAIL_GAP_MS }) {
     const now = admin.firestore.FieldValue.serverTimestamp();
     const changes = [];
     const details = [];
-    for (const { id, doc, visit, ids, had, first } of entries) {
+    for (const { id, doc, visit, ids, had, first, ticket } of entries) {
         const found = ids.map((x) => projects.get(x)).filter(Boolean);
         if (!found.length) continue;
         const complete = found.length === ids.length;
@@ -334,10 +343,11 @@ async function runSync({ db, token, orgId, live, gap = DETAIL_GAP_MS }) {
             update.openSolarStage = result.title;
             if (result.to) {
                 Object.assign(update, { stage: result.to, stageUpdatedAt: now, stageUpdatedBy: "OpenSolar" });
-                changes.push({ id, name: visit.name || "", from: result.from, to: result.to, openSolar: `${visit.openSolarStage || "-"} -> ${result.title}` });
+                changes.push({ id, name: (ticket ? tickets.get(ticket).get("name") : visit.name) || "", from: result.from, to: result.to, openSolar: `${visit.openSolarStage || "-"} -> ${result.title}` });
             }
         }
-        if (complete) {
+        // A further install has no contact details of its own; its address is set by hand.
+        if (complete && !ticket) {
             const d = detailChanges(visit, clientDetails(found).last, first);
             for (const f of Object.keys(d.update)) details.push({ id, name: visit.name || "", field: f, from: visit[f] || "", to: d.update[f] });
             Object.assign(update, d.update);
@@ -379,7 +389,7 @@ async function runSync({ db, token, orgId, live, gap = DETAIL_GAP_MS }) {
     if (!waiting) {
         const reviewRef = db.doc("syncState/opensolarReview");
         const old = (await reviewRef.get()).data();
-        const key = (items) => JSON.stringify((items || []).map((g) => [g.ids, g.name, g.phone, g.email, g.address, g.openSolarStage, g.like]));
+        const key = (items) => JSON.stringify((items || []).map((g) => [g.ids, g.name, g.phone, g.email, g.address, g.openSolarStage, g.like, g.ticket || ""]));
         if (live && (!old || key(old.items) !== key(plan.review))) await reviewRef.set({ items: plan.review, updatedAt: now });
     }
     if (reads || seen.size !== (state.seen || []).length) await stateRef.set({ projects: cache, seen: [...seen] });
