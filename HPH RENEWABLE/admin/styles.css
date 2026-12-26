@@ -404,17 +404,17 @@ a.admin-button{
     }
 }
 
-/* Waitlist products: a button that looks like the dropdowns above it, and the
-   chips it unfolds. */
-.admin-product-filter{
-    flex: 1 1 100%;
-    min-width: 0;
+/* Waitlist products: a button that looks like the dropdown beside it, and the
+   chips it unfolds under both. */
+.admin-product-filter:not([hidden]){
+    display: contents;
 }
 
 .admin-product-toggle{
+    flex: 1 1 0;
+    min-width: 0;
     display: flex;
     align-items: center;
-    width: 100%;
     height: 40px;
     padding: 0 36px 0 12px;
     border: 1px solid var(--admin-border);
@@ -430,11 +430,12 @@ a.admin-button{
     cursor: pointer;
 }
 
-.admin-product-chips{
+.admin-product-chips:not([hidden]){
+    order: 1;
+    flex: 1 1 100%;
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    margin-top: 8px;
 }
 
 .admin-product-chip{
@@ -582,6 +583,9 @@ a.admin-button{
     list-style: none;
 }
 
+/* A list row, the same on every page: the name, a tag only for an exception,
+   the date on the right, then one line of details. Always two 20px lines, so
+   rows are the same height with or without a tag. The whole row opens it. */
 .admin-entry{
     border-bottom: 1px solid var(--admin-border);
 
@@ -589,7 +593,7 @@ a.admin-button{
         display: flex;
         align-items: center;
         gap: 16px;
-        padding: 16px 0;
+        padding: 12px 0;
         cursor: pointer;
         list-style: none;
 
@@ -603,7 +607,7 @@ a.admin-button{
         min-width: 0;
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: 2px;
     }
 
     .admin-entry-heading{
@@ -611,11 +615,13 @@ a.admin-button{
         align-items: center;
         gap: 8px;
         min-width: 0;
+        min-height: 20px;
     }
 
     .admin-entry-title{
         min-width: 0;
         font-size: 15px;
+        line-height: 20px;
         font-weight: 500;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -623,7 +629,9 @@ a.admin-button{
     }
 
     .admin-entry-meta{
+        height: 20px;
         font-size: 13px;
+        line-height: 20px;
         color: var(--admin-muted);
         overflow: hidden;
         text-overflow: ellipsis;
@@ -632,25 +640,10 @@ a.admin-button{
 
     .admin-entry-date{
         flex-shrink: 0;
-        font-size: 13px;
+        margin-left: auto;
+        font-size: 12px;
         color: var(--admin-subtle);
         font-variant-numeric: tabular-nums;
-    }
-
-    .admin-chevron{
-        flex-shrink: 0;
-        color: var(--admin-subtle);
-        transition: transform 0.2s ease;
-    }
-
-    &[open] .admin-chevron{
-        transform: rotate(180deg);
-    }
-
-    /* Phones: an entry on its way shut (animateEntry() in admin.js) turns its
-       chevron back straight away. */
-    &[open].admin-entry-closing .admin-chevron{
-        transform: none;
     }
 
     /* Completed visits are dimmed so the ones still to do stand out. */
@@ -658,6 +651,11 @@ a.admin-button{
     &.admin-entry-done .admin-entry-meta{
         opacity: 0.55;
     }
+}
+
+/* Entries open in the pane, never in the list. */
+.admin-list .admin-entry > :not(summary){
+    display: none;
 }
 
 .admin-badge{
@@ -673,12 +671,6 @@ a.admin-button{
     font-weight: 600;
 }
 
-/* Visit requests not yet marked done. */
-.admin-badge-active{
-    background-color: var(--admin-active-bg);
-    color: var(--admin-active-text);
-}
-
 /* No contact after 48 h (amber), stale after 72 h (red). */
 .admin-badge-warn{
     background-color: var(--admin-warn-bg);
@@ -690,13 +682,7 @@ a.admin-button{
     color: var(--admin-stale-text);
 }
 
-/* Pipeline stages between New and the won stage (grey, black and white like
-   the newer pages since 2026-12-09), and Cancelled (outlined). */
-.admin-badge-stage{
-    background-color: var(--admin-surface);
-    color: var(--admin-text);
-}
-
+/* Cancelled and No access (outlined). */
 .admin-badge-off{
     background: none;
     box-shadow: inset 0 0 0 1px var(--admin-border);
@@ -832,20 +818,6 @@ a.admin-button{
    showing a save error from the stepper. */
 .admin-stage-buttons:not(:has(button, .admin-action-error:not(:empty))){
     display: none;
-}
-
-/* Above the list: "12 of 40 shown". */
-.admin-list-bar{
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    margin-top: 12px;
-
-    .admin-list-count{
-        font-size: 12px;
-        color: var(--admin-subtle);
-    }
 }
 
 /* Export CSV: a button in the bar under the list, on every list tab
@@ -1055,8 +1027,7 @@ a.admin-button{
     }
 }
 
-/* Click an entry's name to copy it (admin.js): in the pane's pinned header
-   and, on phones, in an entry opened in place. */
+/* Click the open entry's name to copy it (admin.js). */
 .admin-detail-title .admin-entry-title[data-copy]{
     margin: -2px -6px;
     padding: 2px 6px;
@@ -1192,20 +1163,6 @@ a.admin-button{
 
     &:hover, &:focus-visible{
         border-color: var(--admin-accent);
-    }
-}
-
-/* Paperclip + count next to a visit request's name. */
-.admin-entry-files{
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    font-size: 12px;
-    color: var(--admin-subtle);
-
-    .material-symbols-rounded{
-        font-size: 16px;
     }
 }
 
@@ -1600,21 +1557,30 @@ a.admin-button{
         padding-bottom: 14px;
     }
 
+    /* Search on top, then the dropdowns side by side. */
     .admin-sidebar .admin-filters{
-        flex-direction: column-reverse;
+        flex-wrap: wrap;
+
+        .admin-status-filter,
+        .admin-source-filter{
+            flex: 1 1 0;
+            min-width: 0;
+            text-overflow: ellipsis;
+        }
+
+        .admin-inv-filters{
+            flex: 1 1 100%;
+        }
     }
 
     .admin-sidebar .admin-search{
+        order: -1;
         max-width: none;
-        flex: none;
+        flex: 1 1 100%;
     }
 
     .admin-sidebar .admin-load-error{
         margin-top: 12px;
-    }
-
-    .admin-sidebar .admin-product-filter{
-        flex: none;
     }
 
     /* Many products on a short screen: the chips scroll. */
@@ -1641,17 +1607,13 @@ a.admin-button{
         padding: 24px 8px;
     }
 
-    /* Sidebar rows: name and tags, details line, then the date. */
     /* Row highlights use the navigation's 4px corners everywhere on the page. */
     .admin-sidebar .admin-entry{
         border-bottom: none;
         border-radius: var(--admin-radius-xs);
 
         summary{
-            flex-direction: column;
-            align-items: stretch;
-            gap: 4px;
-            padding: 12px;
+            padding: 10px 12px;
             border-radius: var(--admin-radius-xs);
         }
 
@@ -1674,15 +1636,6 @@ a.admin-button{
 
         .admin-entry-date{
             font-size: 11px;
-        }
-
-        .admin-chevron{
-            display: none;
-        }
-
-        /* Entries open in the pane, never in the sidebar. */
-        > :not(summary){
-            display: none;
         }
     }
 
@@ -1749,6 +1702,7 @@ a.admin-button{
 
         .admin-entry-title{
             font-size: 28px;
+            line-height: 1.2;
             font-weight: 600;
             letter-spacing: -0.02em;
             white-space: normal;
@@ -1760,17 +1714,9 @@ a.admin-button{
         }
 
         .admin-entry-meta{
+            height: auto;
             font-size: 14px;
             white-space: normal;
-        }
-
-        .admin-entry-date{
-            align-self: flex-start;
-            margin-top: 10px;
-        }
-
-        .admin-chevron{
-            display: none;
         }
 
         /* Completed entries stay readable here; only the list dims them. */
@@ -1863,7 +1809,7 @@ body[data-role="user"] .admin-overview{
         }
     }
 
-    /* Inventory has two more buttons, which share the row below. */
+    /* Inventory: System presets and Export CSV share the row below. */
     .admin-add-item{
         flex-basis: 100%;
     }
@@ -1955,8 +1901,15 @@ body:not([data-role="admin"]){
 }
 
 /* Wishlist: what the open items add up to, under "Add to wishlist". */
+/* The form's running total keeps its line, so nothing moves while typing. */
+.admin-wish-sum{
+    min-height: 1.5em;
+    margin: 0;
+}
+
 .admin-wish-total{
     flex-basis: 100%;
+    min-height: 1.5em;
     margin: 2px 0 0;
     font-size: 12px;
     line-height: 1.5;
@@ -2162,6 +2115,7 @@ body:not([data-role="admin"]){
 
         .admin-entry-title{
             font-size: 24px;
+            line-height: 1.25;
             font-weight: 600;
             letter-spacing: -0.02em;
             white-space: normal;
@@ -2173,10 +2127,6 @@ body:not([data-role="admin"]){
 
         .admin-entry-meta{
             white-space: normal;
-        }
-
-        .admin-chevron{
-            display: none;
         }
     }
 
@@ -2620,10 +2570,6 @@ body:not([data-role="admin"]){
         display: none;
     }
 
-    .admin-entry .admin-entry-date{
-        display: none;
-    }
-
     .admin-details{
         --detail-label-w: 112px;
     }
@@ -2664,17 +2610,6 @@ body:not([data-role="admin"]){
 }
 
 /* Shared with the Inventory tab. */
-.admin-ck-intro{
-    margin: 14px 0 0;
-    padding: 10px 14px;
-    border-left: 3px solid var(--admin-mark);
-    border-radius: 0 var(--admin-radius-sm) var(--admin-radius-sm) 0;
-    background-color: var(--admin-surface);
-    font-size: 13px;
-    line-height: 1.5;
-    color: var(--admin-muted);
-}
-
 .admin-ck-section-title{
     display: flex;
     align-items: center;
@@ -2856,36 +2791,60 @@ body:not([data-role="admin"]){
 
 
 /* ===== Inventory =====
-   The Inventory tab (installer and admins; the "inventory" section of
-   admin.js): the stock panel on each item (count, Use / Add stock / Set count,
-   a −/+ stepper and a preview of the new count), its photos and history, the
-   add / edit form, the installer's "Stock on hand" home, and the sidebar's
-   "Restock needed" filter. */
+   The Inventory tab (the "inventory" and "system presets" sections of
+   admin.js; restyled 2026-12-26, at the owner's request): black and white,
+   no boxes, one row shape everywhere (list, Restock, history, presets,
+   loading). Colour only on the Low / Out of stock tags and on errors. Space
+   is kept for anything that comes and goes, so nothing on the page moves. */
 
-/* Sidebar: "Restock needed (n)" turns amber when something needs restocking,
-   and solid while it's filtering the list. */
-.admin-action.admin-low-filter{
-    &.admin-low-filter-alert{
-        border-color: color-mix(in srgb, var(--admin-warn-text) 45%, transparent);
-        color: var(--admin-warn-text);
-    }
+/* Category dropdown and the Restock filter, side by side. */
+.admin-inv-filters{
+    display: flex;
+    gap: 8px;
+    min-width: 0;
 
-    &[aria-pressed="true"]{
-        border-color: var(--admin-warn-text);
-        background-color: var(--admin-warn-bg);
-        color: var(--admin-warn-text);
+    .admin-category-filter{
+        flex: 1 1 0;
+        min-width: 0;
+        text-overflow: ellipsis;
     }
 }
 
-/* Inventory list grouped by category: a heading per category with its item
-   count and how many need restocking. On desktop it stays pinned at the top
-   of the sidebar list while that category scrolls past. */
+.admin-low-filter{
+    flex: 0 0 auto;
+    min-width: 92px;
+    height: 40px;
+    padding: 0 12px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    background: none;
+    color: var(--admin-text);
+    font-family: inherit;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+
+    &[aria-pressed="true"]{
+        border-color: var(--admin-accent);
+        background-color: var(--admin-accent);
+        color: var(--admin-on-accent);
+    }
+
+    &:disabled{
+        color: var(--admin-subtle);
+        cursor: default;
+    }
+
+    &:focus-visible{
+        outline: 2px solid var(--admin-mark);
+        outline-offset: 2px;
+    }
+}
+
+/* The list, by category. On desktop the name stays pinned while its items
+   scroll past. */
 .admin-inv-group{
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 18px 0 8px;
-    border-bottom: 1px solid var(--admin-border);
+    padding: 20px 0 8px;
     font-size: 13px;
     font-weight: 600;
     color: var(--admin-subtle);
@@ -2895,57 +2854,250 @@ body:not([data-role="admin"]){
     }
 }
 
-.admin-inv-group-count{
-    font-weight: 500;
-    font-variant-numeric: tabular-nums;
+.admin-entry.admin-inv-entry summary{
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
 }
 
-.admin-inv-group-low{
-    margin-left: auto;
-    font-weight: 600;
-    color: var(--admin-warn-text);
+/* The unit, then a tag if it's low: always one 20px line, so rows are the
+   same height with or without a tag. */
+.admin-inv-line{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 20px;
 }
 
-@media only screen and (min-width:751px){
-    .admin-sidebar .admin-inv-group{
-        position: sticky;
-        top: 0;
-        z-index: 1;
-        margin: 0 -4px;
-        padding-left: 4px;
-        padding-right: 4px;
-        border-bottom: none;
-        background-color: var(--admin-bg);
+.admin-inv-thumb{
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--admin-radius-xs);
+    background-color: var(--admin-surface);
+    overflow: hidden;
+
+    img{
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    .material-symbols-rounded{
+        font-size: 20px;
+        font-weight: 380;
+        font-variation-settings: "FILL" 0;
+        color: var(--admin-subtle);
+    }
+
+    &.admin-inv-thumb-broken img, img:not([src]){
+        visibility: hidden;
     }
 }
 
+/* − count + on each row. Only the two buttons change the count; the rest of
+   the row, the number included, opens the item. */
+.admin-inv-quick{
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    height: 44px;
+}
+
+.admin-inv-quick-btn{
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 44px;
+    padding: 0;
+    border: none;
+    border-radius: var(--admin-radius-sm);
+    background: none;
+    color: var(--admin-muted);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.15s ease, color 0.15s ease;
+
+    .material-symbols-rounded{
+        font-size: 20px;
+        font-weight: 380;
+        font-variation-settings: "FILL" 0;
+    }
+
+    &:hover, &:active{
+        background-color: color-mix(in srgb, var(--admin-text) 8%, transparent);
+        color: var(--admin-text);
+    }
+
+    &:disabled{
+        opacity: 0.35;
+        background: none;
+        cursor: default;
+    }
+
+    &:focus-visible{
+        outline: 2px solid var(--admin-mark);
+        outline-offset: -2px;
+    }
+}
+
+.admin-inv-quick-count{
+    justify-content: center;
+    min-width: 44px;
+    font-size: 14px;
+    font-weight: 600;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Tapped, not saved yet. */
+.admin-inv-quick.pending .admin-inv-quick-count{
+    color: var(--admin-mark);
+}
+
+/* Loading: grey rows the shape of a list row. */
+.admin-inv-skeleton-row{
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 68px;
+
+    span{
+        height: 12px;
+        border-radius: var(--admin-radius-xs);
+        background-color: var(--admin-surface);
+    }
+
+    span:first-child{
+        width: 44px;
+        height: 44px;
+    }
+
+    span:nth-child(2){
+        width: 40%;
+    }
+
+    span:last-child{
+        width: 48px;
+        margin-left: auto;
+    }
+}
+
+/* The other pages' rows have no photo and two lines of text. */
+.admin-inv-skeleton-plain .admin-inv-skeleton-row{
+    height: 62px;
+
+    span:first-child{
+        display: none;
+    }
+}
+
+/* ---- An open item */
 .admin-inv{
     display: grid;
-    gap: 20px;
-    padding-bottom: 8px;
+    gap: 32px;
+
+    .admin-details{
+        margin: 0;
+    }
+}
+
+.admin-inv-profile{
+    display: flex;
+    align-items: center;
+    gap: 16px;
+
+    .admin-action{
+        flex-shrink: 0;
+        margin-left: auto;
+    }
+}
+
+.admin-inv-avatar{
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 72px;
+    height: 72px;
+    padding: 0;
+    border: none;
+    border-radius: var(--admin-radius-sm);
+    background-color: var(--admin-surface);
+    color: var(--admin-subtle);
+    overflow: hidden;
+
+    img{
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    &.loading img:not([src]), &.broken img{
+        visibility: hidden;
+    }
+
+    .material-symbols-rounded{
+        font-size: 24px;
+        font-weight: 380;
+        font-variation-settings: "FILL" 0;
+    }
+
+    &:focus-visible{
+        outline: 2px solid var(--admin-mark);
+        outline-offset: 3px;
+    }
+}
+
+button.admin-inv-avatar{
+    cursor: zoom-in;
+
+    &.admin-inv-avatar-empty{
+        cursor: pointer;
+
+        &:hover{
+            color: var(--admin-text);
+        }
+    }
+}
+
+.admin-inv-profile-info{
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+}
+
+.admin-inv-profile-name{
+    margin: 0;
+    font-size: 22px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+}
+
+.admin-inv-profile-sub{
+    font-size: 14px;
+    color: var(--admin-muted);
 }
 
 .admin-inv-stock{
     display: grid;
-    gap: 14px;
-    padding: 18px;
-    border: 1px solid var(--admin-border);
-    border-radius: var(--admin-radius-sm);
-    background-color: var(--admin-bg);
-}
-
-.admin-inv-top{
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 6px 16px;
+    gap: 16px;
 }
 
 .admin-inv-count{
     display: flex;
     align-items: baseline;
     gap: 8px;
+
+    .admin-badge{
+        align-self: center;
+        margin-left: 4px;
+    }
 }
 
 .admin-inv-qty{
@@ -2961,31 +3113,8 @@ body:not([data-role="admin"]){
     color: var(--admin-muted);
 }
 
-.admin-inv-state{
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--admin-active-text);
-
-    .admin-inv-state-dot{
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        background-color: currentColor;
-    }
-}
-
-.admin-inv-stock-low .admin-inv-state{
-    color: var(--admin-warn-text);
-}
-
-.admin-inv-stock-out .admin-inv-state{
-    color: var(--admin-stale-text);
-}
-
-/* Use / Add stock / Set count: a segmented control, like the checklist answers. */
+/* Use / Add / Set count. The weight stays the same when chosen, so the words
+   don't shift. */
 .admin-inv-modes{
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -2995,27 +3124,18 @@ body:not([data-role="admin"]){
 }
 
 .admin-inv-mode{
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    height: 36px;
+    height: 38px;
     padding: 0 8px;
     border: none;
     border-radius: var(--admin-radius-xs);
     background: none;
     color: var(--admin-muted);
     font-family: inherit;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-    transition: background-color 0.15s ease, color 0.15s ease;
-
-    .material-symbols-rounded{
-        font-size: 18px;
-    }
 
     &:hover{
         color: var(--admin-text);
@@ -3024,8 +3144,7 @@ body:not([data-role="admin"]){
     &[aria-pressed="true"]{
         background-color: var(--admin-bg);
         color: var(--admin-text);
-        font-weight: 600;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
     }
 
     &:focus-visible{
@@ -3036,13 +3155,12 @@ body:not([data-role="admin"]){
 
 .admin-inv-steprow{
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 10px 16px;
+    gap: 16px;
 }
 
-/* − [n] +, iOS-style capsule. */
 .admin-inv-stepper{
+    flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
     height: 48px;
@@ -3065,11 +3183,12 @@ body:not([data-role="admin"]){
 
     .material-symbols-rounded{
         font-size: 22px;
+        font-weight: 380;
+        font-variation-settings: "FILL" 0;
     }
 
     &:disabled{
-        color: var(--admin-subtle);
-        opacity: 0.5;
+        opacity: 0.35;
         cursor: default;
     }
 
@@ -3106,81 +3225,34 @@ body:not([data-role="admin"]){
     }
 }
 
-.admin-inv-preview{
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
+/* Beside the stepper and as tall: "12 → 8 pcs", then "Saving… Cancel". Both
+   lines keep their height while empty. */
+.admin-inv-result{
+    flex: 1;
+    display: grid;
+    grid-template-rows: minmax(22px, auto) minmax(22px, auto);
+    align-content: center;
+    min-width: 0;
+    min-height: 48px;
     font-size: 14px;
+    line-height: 22px;
     color: var(--admin-muted);
     font-variant-numeric: tabular-nums;
 
-    .material-symbols-rounded{
-        font-size: 18px;
-    }
-
     strong{
-        color: var(--admin-text);
         font-weight: 600;
-    }
-
-    .admin-inv-preview-bad{
-        color: var(--admin-error);
+        color: var(--admin-text);
     }
 }
 
-.admin-inv-field{
-    &[hidden]{
-        display: none;
-    }
-
-    input{
-        border-radius: var(--admin-radius-sm);
-        font-size: 15px;
-    }
+.admin-inv-preview-bad{
+    color: var(--admin-error);
 }
 
-/* Instead of a save button: "Saving in a moment… Cancel", "Saving…",
-   "Saved" or an error, under the controls. Hidden while there's nothing to
-   say (say() in stockPanel()), so it adds no space under the Note box. */
 .admin-inv-autosave{
     display: flex;
-    align-items: center;
     gap: 10px;
-    min-height: 20px;
     margin: 0;
-    font-size: 13px;
-    color: var(--admin-muted);
-
-    &[data-tone="wait"], &[data-tone="busy"]{
-        color: var(--admin-mark);
-    }
-
-    &[data-tone="busy"] .admin-inv-autosave-text::before,
-    &[data-tone="wait"] .admin-inv-autosave-text::before{
-        content: "";
-        display: inline-block;
-        width: 7px;
-        height: 7px;
-        margin-right: 8px;
-        border-radius: 50%;
-        background-color: currentColor;
-        vertical-align: 1px;
-        animation: admin-inv-pulse 1s ease-in-out infinite;
-    }
-
-    &[data-tone="ok"]{
-        color: var(--admin-active-text);
-    }
-
-    &[data-tone="ok"] .admin-inv-autosave-text::before{
-        content: "check_circle";
-        margin-right: 6px;
-        font-family: "Material Symbols Rounded";
-        font-variation-settings: "FILL" 1;
-        font-size: 17px;
-        vertical-align: -3px;
-    }
 
     &[data-tone="error"]{
         color: var(--admin-error);
@@ -3192,421 +3264,109 @@ body:not([data-role="admin"]){
     border: none;
     background: none;
     color: var(--admin-text);
-    font-family: inherit;
-    font-size: 13px;
-    font-weight: 600;
+    font: inherit;
     text-decoration: underline;
+    text-underline-offset: 3px;
     cursor: pointer;
-
-    &[hidden]{
-        display: none;
-    }
 }
 
-@keyframes admin-inv-pulse{
-    50%{
-        opacity: 0.3;
-    }
-}
-
-@media (prefers-reduced-motion: reduce){
-    .admin-inv-autosave .admin-inv-autosave-text::before{
-        animation: none !important;
-    }
-}
-
-.admin-inv-stock .admin-ck-error{
-    margin: 0;
-}
-
-/* The photo beside an item's name: in the list, the phone list and the open
-   item's header. A box icon when there's no photo. */
-.admin-inv-thumb{
-    flex: 0 0 auto;
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    border-radius: 0;
-    background-color: var(--admin-surface);
-    overflow: hidden;
-
-    img{
-        display: block;
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-    }
-
-    .material-symbols-rounded{
-        font-size: 22px;
-        color: var(--admin-subtle);
-    }
-
-    &.admin-inv-thumb-broken img{
-        display: none;
-    }
-}
-
-/* The desktop sidebar stacks a row's name over its date; inventory rows put
-   the photo on the left of the name and count instead. */
-.admin-sidebar .admin-entry.admin-inv-entry summary{
-    flex-direction: row;
-    align-items: center;
+/* Client or job (Use only) beside Note, which takes the whole row otherwise. */
+.admin-inv-fields{
+    display: flex;
     gap: 12px;
-
-    .admin-entry-date{
-        display: none;
-    }
 }
 
-/* Quick − count + on each list row (quickStepper() in admin.js). The count
-   turns blue while taps are waiting to be saved. */
-.admin-inv-quick{
-    flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    height: 36px;
-    border-radius: var(--admin-radius-sm);
-    background-color: var(--admin-surface);
-    cursor: default;
-}
-
-.admin-inv-quick-btn{
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    padding: 0;
-    border: none;
-    border-radius: var(--admin-radius-sm);
-    background: none;
-    color: var(--admin-text);
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-    transition: background-color 0.15s ease, transform 0.1s ease;
-
-    .material-symbols-rounded{
-        font-size: 20px;
-    }
-
-    &:hover{
-        background-color: color-mix(in srgb, var(--admin-text) 8%, transparent);
-    }
-
-    &:active{
-        transform: scale(0.9);
-    }
-
-    &:disabled{
-        color: var(--admin-subtle);
-        opacity: 0.45;
-        cursor: default;
-
-        &:hover{
-            background: none;
-        }
-    }
-
-    &:focus-visible{
-        outline: 2px solid var(--admin-mark);
-        outline-offset: -2px;
-    }
-}
-
-.admin-inv-quick-count{
-    min-width: 30px;
-    padding: 0 2px;
-    font-size: 14px;
-    font-weight: 600;
-    text-align: center;
-    font-variant-numeric: tabular-nums;
-    transition: color 0.15s ease;
-}
-
-.admin-inv-quick.pending .admin-inv-quick-count{
-    color: var(--admin-mark);
-}
-
-/* An item's Restock / Out of stock tag, on its own line under the count. */
-.admin-inv-tagline{
-    display: flex;
-    margin-top: 2px;
-}
-
-/* The open item's header: a bigger photo. */
-.admin-detail-title .admin-inv-thumb{
-    width: 56px;
-    height: 56px;
-    border-radius: var(--admin-radius-xs);
-}
-
-/* The open item's photo, like a social media profile picture: a square photo
-   with slightly rounded corners and a ring, beside the name and category (the stock panel below shows the
-   status). */
-.admin-inv-profile{
-    display: flex;
-    align-items: center;
-    gap: 18px;
-    margin: 0;
-}
-
-.admin-inv-avatar{
-    position: relative;
-    flex: 0 0 auto;
-    display: grid;
-    place-items: center;
-    width: 112px;
-    height: 112px;
-    padding: 0;
-    border: 4px solid var(--admin-bg);
-    border-radius: var(--admin-radius-sm);
-    background-color: var(--admin-surface);
-    box-shadow: 0 0 0 1px var(--admin-border), 0 4px 14px rgba(0, 0, 0, 0.12);
-    overflow: hidden;
-    cursor: zoom-in;
-    -webkit-tap-highlight-color: transparent;
-    transition: transform 0.2s ease;
-
-    img{
-        display: block;
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-    }
-
-    &:hover{
-        transform: scale(1.03);
-    }
-
-    &:focus-visible{
-        outline: 2px solid var(--admin-mark);
-        outline-offset: 3px;
-    }
-
-    &.loading img:not([src]), &.broken img{
-        visibility: hidden;
-    }
-
-    &.broken::after{
-        content: "image_not_supported";
-        position: absolute;
-        font-family: "Material Symbols Rounded";
-        font-variation-settings: "FILL" 1;
-        font-size: 28px;
-        color: var(--admin-subtle);
-    }
-
-    /* No photo yet: a dashed box that opens the edit form. */
-    &.admin-inv-avatar-empty{
-        border: 1.5px dashed var(--admin-subtle);
-        background: none;
-        box-shadow: none;
-        color: var(--admin-subtle);
-        cursor: pointer;
-
-        .material-symbols-rounded{
-            font-size: 32px;
-        }
-
-        &:hover{
-            color: var(--admin-text);
-            border-color: var(--admin-text);
-        }
-    }
-}
-
-.admin-inv-profile-info{
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
+.admin-inv-field{
+    flex: 1 1 0;
     min-width: 0;
+
+    input{
+        width: 100%;
+        box-sizing: border-box;
+        font-size: 16px;
+    }
 }
 
-.admin-inv-profile-name{
-    max-width: 100%;
-    font-size: 22px;
+.admin-inv-heading{
+    margin: 0;
+    padding-bottom: 12px;
+    font-size: 15px;
     font-weight: 600;
-    line-height: 1.2;
-    letter-spacing: -0.02em;
-    overflow-wrap: anywhere;
 }
 
-.admin-inv-profile-sub{
-    font-size: 14px;
-    color: var(--admin-muted);
-}
-
-.admin-inv-profile-hint{
-    font-size: 12px;
-    color: var(--admin-subtle);
-}
-
-.admin-inv-profile-photos{
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 4px;
-    padding: 0;
-    border: none;
-    background: none;
-    color: var(--admin-mark);
-    font-family: inherit;
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-
-    .material-symbols-rounded{
-        font-size: 18px;
-    }
-
-    &:hover{
-        text-decoration: underline;
-    }
-}
-
-@media only screen and (max-width:750px){
-    .admin-inv-thumb{
-        width: 48px;
-        height: 48px;
-    }
-
-    /* Bigger targets for thumbs. */
-    .admin-inv-quick{
-        height: 40px;
-        border-radius: var(--admin-radius-sm);
-    }
-
-    .admin-inv-quick-btn{
-        width: 40px;
-        height: 40px;
-        border-radius: var(--admin-radius-sm);
-    }
-
-    .admin-inv-avatar{
-        width: 96px;
-        height: 96px;
-    }
-
-    .admin-inv-profile-name{
-        font-size: 20px;
-    }
-}
-
-.admin-inv-photos{
-    margin: 0;
-    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-
-    .admin-thumb{
-        aspect-ratio: 1 / 1;
-        border-radius: var(--admin-radius-sm);
-        overflow: hidden;
-    }
-}
-
-.admin-inv .admin-details{
-    margin: 0;
-}
-
-/* History: newest first, with the change on the right. */
 .admin-inv-log{
-    display: grid;
-    gap: 0;
-    margin: 4px 0 0;
-    padding: 0;
-    list-style: none;
+    border-top: 1px solid var(--admin-border);
+
+    ol{
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    > .admin-muted{
+        margin: 0;
+        padding: 14px 0;
+        font-size: 14px;
+    }
 }
 
 .admin-inv-log-row{
-    display: grid;
-    grid-template-columns: 24px minmax(0, 1fr) auto;
-    align-items: start;
-    gap: 10px;
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
     padding: 12px 0;
     border-bottom: 1px solid var(--admin-border);
-
-    &:last-child{
-        border-bottom: none;
-    }
 }
 
-.admin-inv-log-icon{
-    font-size: 20px;
-    color: var(--admin-active-text);
+.admin-inv-log-main, .admin-inv-log-change{
+    display: grid;
+    gap: 2px;
+    align-content: start;
+    min-width: 0;
 }
 
-.admin-inv-log-down .admin-inv-log-icon{
-    color: var(--admin-warn-text);
+.admin-inv-log-change{
+    flex-shrink: 0;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
 }
 
 .admin-inv-log-line{
     font-size: 14px;
-    line-height: 1.4;
-
-    strong{
-        font-weight: 600;
-    }
+    line-height: 20px;
+    overflow-wrap: anywhere;
 }
 
-.admin-inv-log-meta{
-    margin-top: 2px;
-    overflow: hidden;
+.admin-inv-log-meta, .admin-inv-log-note{
     font-size: 12px;
+    line-height: 18px;
     color: var(--admin-muted);
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
 }
 
-.admin-inv-log-note{
-    margin-top: 6px;
-    padding: 6px 10px;
-    border-radius: var(--admin-radius-sm);
-    background-color: var(--admin-surface);
-    font-size: 13px;
-    line-height: 1.45;
-    white-space: pre-wrap;
-}
-
-.admin-inv-log-change{
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 2px;
-    font-variant-numeric: tabular-nums;
-
-    strong{
-        font-size: 15px;
-        font-weight: 600;
-        color: var(--admin-active-text);
-    }
-
-    span{
-        font-size: 12px;
-        color: var(--admin-muted);
-        white-space: nowrap;
-    }
-}
-
-.admin-inv-log-down .admin-inv-log-change strong{
-    color: var(--admin-warn-text);
-}
-
-/* Add / edit form. */
+/* ---- Add / edit form */
 .admin-inv-form{
     .admin-install-grid textarea{
         font-family: inherit;
         font-size: 15px;
     }
 
-    /* "Add photo": a standard outlined button, under the thumbnails. */
     .admin-inv-add-photo{
         align-self: flex-start;
     }
+
+    .admin-inv-delete{
+        justify-self: start;
+        align-self: flex-start;
+        margin-top: 24px;
+        padding-left: 0;
+        padding-right: 0;
+    }
 }
 
-/* Add item / Save changes on the left, Cancel on the right, the same width;
-   any error sits on its own line above them. */
+/* Add item / Save on the left, Cancel on the right, the same width; any error
+   sits on its own line above them. (Shared with the supplier, wishlist and
+   account forms.) */
 .admin-install-form-actions.admin-inv-form-actions{
     display: flex;
     flex-wrap: wrap;
@@ -3634,355 +3394,20 @@ body:not([data-role="admin"]){
     display: none;
 }
 
-/* The "Stock on hand" home (restyled 2026-12-10 to match the overview's
-   Needs attention and the list pages): black and white, three flat stats with
-   hairlines between and no boxes, then the restock list as hairline rows.
-   Status colour only on the small icons, always beside a label. */
-.admin-inv-home{
-    display: grid;
-    gap: 40px;
-    padding-top: 8px;
-
-    .admin-ck-intro{
-        margin: 0;
-    }
+/* ---- Restock (the pane when no item is open) */
+.admin-detail-pane .admin-detail-head:has(.admin-back[hidden]):has(.admin-detail-kind:empty){
+    display: none;
 }
 
-.admin-inv-stats{
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
+.admin-inv-home .admin-muted{
+    margin: 0;
+    font-size: 14px;
+}
+
+.admin-inv-restock{
     margin: 0;
     padding: 0;
-    list-style: none;
-
-    li{
-        min-width: 0;
-        padding: 0 20px;
-        border-left: 1px solid var(--admin-border);
-    }
-
-    li:first-child{
-        padding-left: 0;
-        border-left: none;
-    }
-
-    li:last-child{
-        padding-right: 0;
-    }
-}
-
-.admin-inv-stat{
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
-    width: 100%;
-    padding: 0;
-    border: none;
-    background: none;
-    color: var(--admin-text);
-    font-family: inherit;
-    text-align: left;
-    -webkit-tap-highlight-color: transparent;
-}
-
-button.admin-inv-stat{
-    cursor: pointer;
-
-    &:hover{
-        .admin-inv-stat-label{
-            color: var(--admin-text);
-        }
-
-        .admin-inv-stat-go{
-            opacity: 1;
-            transform: translateX(0);
-        }
-    }
-
-    &:focus-visible{
-        outline: 2px solid var(--admin-text);
-        outline-offset: 4px;
-        border-radius: var(--admin-radius-xs);
-    }
-}
-
-.admin-inv-stat-label{
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    width: 100%;
-    min-width: 0;
-    font-size: 13px;
-    line-height: 18px;
-    color: var(--admin-muted);
-    transition: color 0.15s ease;
-
-    > span:nth-child(2){
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-}
-
-.admin-inv-stats .admin-inv-stat-icon, .admin-inv-stats .admin-inv-stat-go,
-.admin-inv-restock .admin-inv-restock-icon{
-    flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    font-size: 18px;
-    line-height: 1;
-    font-weight: 380;
-    font-variation-settings: "FILL" 0;
-}
-
-.admin-inv-stat-low .admin-inv-stat-icon, .admin-inv-restock-low .admin-inv-restock-icon{
-    color: var(--admin-warn-text);
-}
-
-.admin-inv-stat-out .admin-inv-stat-icon, .admin-inv-restock-out .admin-inv-restock-icon{
-    color: var(--admin-stale-text);
-}
-
-.admin-inv-stats .admin-inv-stat-go{
-    margin-left: auto;
-    color: var(--admin-text);
-    opacity: 0;
-    transform: translateX(-4px);
-    transition: opacity 0.15s ease, transform 0.15s ease;
-}
-
-.admin-inv-stat-count{
-    font-size: 30px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
-    line-height: 1.1;
-    font-variant-numeric: tabular-nums;
-}
-
-.admin-inv-stat-note{
-    max-width: 100%;
-    font-size: 12px;
-    color: var(--admin-subtle);
-}
-
-@media (prefers-reduced-motion: reduce){
-    .admin-inv-stats .admin-inv-stat-go{
-        transition: none;
-    }
-}
-
-/* Inventory "System presets" pane: a card per system with its Use button and
-   its parts (each linked to an inventory item), and what was just used, with
-   Undo. Colours come from the admin tokens, so dark mode follows. */
-.admin-presets-pane{
-    display: grid;
-    gap: 14px;
-    padding-top: 6px;
-
-    .admin-preset-status:empty{
-        display: none;
-    }
-}
-
-.admin-preset, .admin-preset-use{
-    border: 1px solid var(--admin-border);
-    background-color: var(--admin-bg);
-}
-
-.admin-preset.has-problem{
-    border-color: var(--admin-warn-text);
-}
-
-.admin-preset-head, .admin-preset-use-head{
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px 14px;
-    padding: 14px;
-}
-
-/* A system's header is the summary of its fold-up card. */
-.admin-preset-head{
-    list-style: none;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-
-    &::-webkit-details-marker{
-        display: none;
-    }
-
-    .admin-preset-title{
-        flex: 1;
-    }
-
-    .admin-preset-chevron{
-        color: var(--admin-muted);
-        transition: transform 0.2s ease;
-    }
-}
-
-.admin-preset[open] .admin-preset-chevron{
-    transform: rotate(180deg);
-}
-
-.admin-preset-title, .admin-preset-use-title{
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-
-    strong{
-        font-size: 16px;
-        font-weight: 600;
-    }
-
-    span{
-        font-size: 13px;
-        color: var(--admin-muted);
-    }
-
-    .admin-preset-ok{
-        color: var(--admin-active-text);
-    }
-
-    .admin-preset-warn{
-        color: var(--admin-warn-text);
-    }
-}
-
-.admin-preset-parts{
     border-top: 1px solid var(--admin-border);
-
-    .admin-preset-parts-title{
-        margin: 0;
-        padding: 10px 14px 0;
-        font-size: 13px;
-        font-weight: 500;
-        color: var(--admin-muted);
-    }
-}
-
-.admin-preset-lines{
-    display: grid;
-    margin: 0;
-    padding: 0 14px 14px;
-    list-style: none;
-}
-
-.admin-preset-line{
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 240px);
-    align-items: center;
-    gap: 8px 14px;
-    padding: 10px 0;
-    border-top: 1px solid var(--admin-border);
-
-    &:first-child{
-        border-top: none;
-    }
-
-    .admin-preset-line-what{
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-        min-width: 0;
-
-        strong{
-            font-size: 14px;
-            font-weight: 500;
-        }
-
-        span{
-            font-size: 12px;
-            color: var(--admin-muted);
-        }
-    }
-
-    &.is-short .admin-preset-line-what span{
-        color: var(--admin-stale-text);
-    }
-
-    &.is-unlinked .admin-preset-line-what span{
-        color: var(--admin-warn-text);
-    }
-
-    .admin-preset-pick{
-        min-height: 36px;
-        font-size: 14px;
-    }
-}
-
-.admin-preset-use.is-undone{
-    opacity: 0.6;
-}
-
-.admin-preset-use-list{
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin: 0;
-    padding: 0 14px 14px;
-    list-style: none;
-
-    li{
-        padding: 3px 8px;
-        border-radius: var(--admin-radius-sm);
-        background-color: var(--admin-surface);
-        font-size: 12px;
-    }
-}
-
-@media (max-width: 750px){
-    .admin-preset-line{
-        grid-template-columns: 1fr;
-    }
-
-    /* Phones: name and chevron on the first row, the Use button below. */
-    .admin-preset-head{
-        .admin-preset-title{
-            flex: 1 1 0;
-        }
-
-        .admin-action{
-            order: 2;
-            width: 100%;
-            justify-content: center;
-        }
-    }
-}
-
-.admin-inv-restock-head{
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
-    padding-bottom: 12px;
-    border-bottom: 1px solid var(--admin-border);
-}
-
-.admin-inv-restock-title{
-    margin: 0;
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--admin-text);
-}
-
-.admin-inv-restock-count{
-    font-size: 12px;
-    color: var(--admin-subtle);
-    font-variant-numeric: tabular-nums;
-}
-
-.admin-inv-restock-list{
-    margin: 0;
-    padding: 0;
     list-style: none;
 
     li{
@@ -3993,128 +3418,206 @@ button.admin-inv-stat{
 .admin-inv-restock-row{
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 12px;
     width: 100%;
-    padding: 12px 8px;
-    margin: 0;
+    min-height: 68px;
+    padding: 12px 0;
     border: none;
-    border-radius: var(--admin-radius-xs);
     background: none;
     color: var(--admin-text);
     font-family: inherit;
+    font-size: 14px;
     text-align: left;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-    transition: background-color 0.15s ease;
-
-    .admin-inv-thumb{
-        width: 40px;
-        height: 40px;
-        border-radius: var(--admin-radius-xs);
-
-        .material-symbols-rounded{
-            font-size: 20px;
-            font-weight: 380;
-            font-variation-settings: "FILL" 0;
-        }
-    }
 
     &:hover{
-        background-color: var(--admin-surface);
-
-        .admin-inv-restock-go{
-            color: var(--admin-text);
-        }
+        background-color: color-mix(in srgb, var(--admin-surface) 55%, transparent);
     }
 
     &:focus-visible{
-        outline: 2px solid var(--admin-text);
+        outline: 2px solid var(--admin-mark);
         outline-offset: -2px;
     }
 }
 
-.admin-inv-restock-info{
+.admin-inv-restock-main{
     flex: 1;
-    display: flex;
-    flex-direction: column;
+    display: grid;
     gap: 2px;
     min-width: 0;
-
-    > span{
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
 }
 
 .admin-inv-restock-name{
-    font-size: 14px;
-    color: var(--admin-text);
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .admin-inv-restock-note{
     font-size: 12px;
-    color: var(--admin-subtle);
+    color: var(--admin-muted);
 }
 
 .admin-inv-restock-qty{
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 14px;
-    color: var(--admin-text);
-    white-space: nowrap;
+    flex-shrink: 0;
     font-variant-numeric: tabular-nums;
 }
 
-.admin-inv-restock .admin-inv-restock-go{
-    font-size: 20px;
-    font-weight: 380;
-    font-variation-settings: "FILL" 0;
-    color: var(--admin-subtle);
-    transition: color 0.15s ease;
+/* ---- System presets: a row per system that folds open to its parts. */
+
+/* Progress and errors; the line is always there. */
+.admin-preset-status{
+    min-height: 20px;
+    margin: 0 0 8px;
+    font-size: 13px;
+    line-height: 20px;
 }
 
-@media only screen and (max-width:750px){
-    .admin-inv-stock{
-        padding: 16px 14px;
-    }
+.admin-preset, .admin-preset-use{
+    border-top: 1px solid var(--admin-border);
+}
 
-    .admin-inv-mode{
-        height: 40px;
-        border-radius: var(--admin-radius-xs);
-    }
+.admin-preset:last-of-type, .admin-preset-use:last-child{
+    border-bottom: 1px solid var(--admin-border);
+}
 
-    .admin-inv-modes{
-        border-radius: var(--admin-radius-sm);
-    }
+.admin-preset-head, .admin-preset-use{
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 68px;
+    box-sizing: border-box;
+}
 
+.admin-preset-head{
+    list-style: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
 
-    .admin-inv-home{
-        gap: 28px;
-    }
-
-    /* Phones: the three stats stay side by side, a little smaller. */
-    .admin-inv-stats{
-        li{
-            padding: 0 12px;
-        }
-
-        .admin-inv-stat-go{
-            display: none;
-        }
-    }
-
-    .admin-inv-stat-count{
-        font-size: 26px;
-    }
-
-    .admin-inv-stat-note{
+    &::-webkit-details-marker{
         display: none;
     }
 
-    .admin-inv-restock-row{
+    &:hover{
+        background-color: color-mix(in srgb, var(--admin-surface) 55%, transparent);
+    }
+
+    .admin-preset-chevron{
+        color: var(--admin-subtle);
+        transition: transform 0.2s ease;
+    }
+}
+
+.admin-preset[open] .admin-preset-chevron{
+    transform: rotate(180deg);
+}
+
+.admin-preset-title, .admin-preset-line-what{
+    flex: 1;
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+
+.admin-preset-name{
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.admin-preset-note{
+    font-size: 12px;
+    color: var(--admin-muted);
+}
+
+.admin-preset-lines{
+    margin: 0;
+    padding: 0 0 16px;
+    list-style: none;
+}
+
+.admin-preset-line{
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 240px);
+    align-items: center;
+    gap: 8px 16px;
+    padding: 6px 0;
+
+    .admin-preset-name{
+        font-weight: 400;
+    }
+
+    .admin-preset-pick{
+        min-height: 36px;
+        font-size: 14px;
+    }
+}
+
+.admin-preset-recent{
+    margin-top: 32px;
+}
+
+@media only screen and (min-width:751px){
+    .admin-sidebar .admin-inv-filters .admin-category-filter{
+        flex: 1 1 0;
+    }
+
+    .admin-sidebar .admin-inv-group{
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        padding-left: 12px;
+        padding-right: 12px;
+        background-color: var(--admin-bg);
+    }
+
+    .admin-sidebar .admin-entry.admin-inv-entry summary{
+        padding-right: 4px;
+
+        .admin-entry-main{
+            gap: 2px;
+        }
+    }
+
+    .admin-list .admin-inv-skeleton-row{
+        padding: 0 12px;
+    }
+}
+
+@media only screen and (max-width:750px){
+    .admin-inv-filters{
+        flex: 1 1 100%;
+    }
+
+    .admin-low-filter{
+        height: 40px;
+    }
+
+    .admin-entry.admin-inv-entry summary{
         padding: 12px 0;
+    }
+
+    .admin-inv-group:first-child{
+        padding-top: 16px;
+    }
+
+    /* Bigger targets for thumbs. */
+    .admin-inv-quick-btn{
+        width: 44px;
+    }
+
+    .admin-inv-quick-count{
+        min-width: 32px;
+    }
+
+    .admin-inv-profile-name{
+        font-size: 20px;
+    }
+
+    .admin-preset-line{
+        grid-template-columns: 1fr;
+        padding: 10px 0;
     }
 }
 
@@ -5118,7 +4621,7 @@ button.admin-inv-stat{
     align-items: center;
     gap: 14px;
     width: 100%;
-    min-height: 60px;
+    min-height: 32px;
     padding: 12px 10px;
     margin: 0 -10px;
     box-sizing: content-box;
@@ -5426,7 +4929,7 @@ button.admin-inv-stat{
     border: none;
     border-radius: var(--admin-radius-sm);
     background: none;
-    color: var(--admin-mark);
+    color: var(--admin-muted);
     font: inherit;
     font-size: 14px;
     cursor: pointer;
@@ -5438,6 +4941,10 @@ button.admin-inv-stat{
     &:hover{
         background-color: color-mix(in srgb, var(--admin-text) 5%, transparent);
     }
+}
+
+.admin-settings-back + .admin-heading{
+    margin-bottom: 20px;
 }
 
 .admin-settings-intro{
@@ -7476,10 +6983,7 @@ button.admin-inv-stat{
 /* A waitlist sign-up added by hand: its order (system, units, batteries)
    above the contact fields, with the running estimate under them. */
 .admin-waitlist-order{
-    gap: 10px;
-    padding: 16px;
-    border-radius: var(--admin-radius-sm);
-    background-color: var(--admin-surface);
+    gap: 16px;
 }
 
 .admin-waitlist-order-row{
@@ -7515,9 +7019,7 @@ button.admin-inv-stat{
 }
 
 .admin-ck-job{
-    padding: 18px;
-    border: 1px solid var(--admin-border);
-    border-radius: var(--admin-radius-sm);
+    padding-bottom: 8px;
 }
 
 .admin-ck-heading{
@@ -7759,6 +7261,11 @@ button.admin-inv-stat{
     /* The answer controls sit under the text, not under the circle. */
     > :not(.admin-ck-item-head){
         margin-left: var(--ck-indent);
+    }
+
+    /* Indented like the text, without running past the right edge. */
+    > .admin-ck-note{
+        width: calc(100% - var(--ck-indent));
     }
 
     &::after{
@@ -8211,10 +7718,6 @@ button.admin-inv-stat{
 }
 
 @media only screen and (max-width:750px){
-    .admin-ck-job{
-        padding: 14px;
-    }
-
     .admin-ck-system{
         font-size: 12px;
     }
@@ -8568,10 +8071,11 @@ button.admin-inv-stat{
     display: flex;
     flex-direction: column;
     gap: 6px;
-    margin-bottom: 12px;
-    padding: 16px;
-    border: 1px solid var(--admin-border);
-    border-radius: var(--admin-radius-sm);
+    padding: 16px 0 24px;
+
+    & + &{
+        border-top: 1px solid var(--admin-border);
+    }
 }
 
 .admin-alert-why{
@@ -8602,13 +8106,13 @@ button.admin-inv-stat{
     .admin-alert-main{
         font-size: 12px;
         font-weight: 600;
-        color: var(--admin-mark);
+        color: var(--admin-text);
         visibility: hidden;
     }
 
     &[aria-pressed="true"]{
-        border-color: var(--admin-mark);
-        background-color: var(--admin-mark-tint);
+        border-color: var(--admin-text);
+        box-shadow: inset 0 0 0 1px var(--admin-text);
 
         .admin-alert-main{
             visibility: visible;
@@ -9173,11 +8677,11 @@ button.admin-inv-stat{
 }
 
 /* ===== Phones: entry sheet =====
-   Ocular Visits and Waitlist entries open as a full-screen sheet on phones
-   (opensInSheet() in admin.js, 2026-12-21, at the owner's request): the
-   detail pane fixed over the page, above the top bar, scrolling on its own,
-   with a pinned header (the section's name, then an iOS-style round X) over
-   the entry's name line. The page behind doesn't scroll. */
+   On phones every entry opens as a full-screen sheet (showEntry() in admin.js,
+   at the owner's request), so the list never moves: the detail pane fixed over
+   the page, above the top bar, scrolling on its own, with a pinned header (the
+   page's name, then an iOS-style round X) over the entry's name. The page
+   behind doesn't scroll. */
 @media only screen and (max-width:750px){
     .admin-detail-pane.admin-sheet:not([hidden]){
         position: fixed;
@@ -9238,6 +8742,12 @@ button.admin-inv-stat{
             align-items: flex-start;
             gap: 12px;
 
+            /* The date on its own line, under the name and tag. */
+            .admin-entry-date{
+                flex: 1 1 100%;
+                margin: -4px 0 0;
+            }
+
             &:empty{
                 display: none;
             }
@@ -9256,7 +8766,8 @@ button.admin-inv-stat{
     /* The entry's buttons, tidied for a phone: "Move to …" full width on
        top, then Edit details | Delete side by side, then "Mark as
        cancelled" / "Reopen as New" (waitlist) full width, then any error. */
-    .admin-stage-buttons{
+    .admin-stage-buttons,
+    .admin-actions.admin-install-entry-actions{
         display: grid;
         grid-template-columns: 1fr 1fr;
         gap: 10px;
@@ -9274,6 +8785,11 @@ button.admin-inv-stat{
         .admin-action-primary{
             grid-column: 1 / -1;
             order: -2;
+        }
+
+        /* A button on its own takes the whole row. */
+        .admin-action:only-of-type{
+            grid-column: 1 / -1;
         }
 
         /* Edit details on the left, Delete on the right; either one alone
@@ -9377,26 +8893,6 @@ input[type="search"]::-webkit-search-cancel-button:hover{
 /* ===== More than one install (Ocular Visits) =====
    installTabs() in admin.js: above the stages, a tab per install (once a
    client has more than one) and "Add install". */
-/* A stage tag per install takes more room, so in the list the tags go on their
-   own line under the name. */
-.admin-entry .admin-entry-heading:has(.admin-badge-no){
-    flex-wrap: wrap;
-    row-gap: 4px;
-
-    .admin-entry-title{
-        flex: 0 0 100%;
-    }
-}
-
-.admin-detail-title .admin-entry-heading:has(.admin-badge-no){
-    flex-wrap: wrap;
-    row-gap: 4px;
-
-    .admin-entry-title{
-        flex: 0 1 auto;
-    }
-}
-
 .admin-jobs{
     display: flex;
     align-items: flex-end;
@@ -9453,12 +8949,6 @@ input[type="search"]::-webkit-search-cancel-button:hover{
         font-size: 18px;
         font-variation-settings: "FILL" 0, "wght" 380;
     }
-}
-
-/* "1 Installed" "2 New" on the client's row. */
-.admin-badge-no{
-    margin-right: 5px;
-    opacity: 0.6;
 }
 
 /* The roof pin on the Add / Edit install form. */

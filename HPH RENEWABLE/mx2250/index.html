@@ -1002,6 +1002,88 @@
             .pp-full { padding-bottom: 24px; }   /* the footer adds its own space */
 
         }
+
+        /* ---------- Spec sheet ----------
+           The last section, after the stacking cards: the footer's colours
+           (white, #0C0C0C in dark mode), narrow and small, groups
+           of up to four specs across (two on phones). With tabs, both sheets share
+           one grid cell, so switching never moves the footer. */
+        .pp-specs {
+            position: relative;   /* paints over the last card's shadow */
+            --line: #E5E5E7;      /* the footer's hairlines */
+            padding: 112px var(--gutter) 200px;
+            background: var(--paper);
+            color: var(--ink);
+        }
+        @media (prefers-color-scheme: dark) {
+            .pp-specs { --line: #2A2A2A; }
+        }
+        .pp-specs-in { max-width: 880px; margin: 0 auto; }
+        .pp-specs-head {
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 32px 48px;
+            margin-bottom: 16px;
+        }
+        .pp-specs-head .pp-h2 { margin: 0; font-size: 26px; }
+        .pp-specs-tabs { display: flex; flex: 0 1 320px; }
+        .pp-specs-tab {
+            flex: 1;
+            min-height: 44px;
+            padding: 0 12px 12px;
+            border: 0;
+            border-bottom: 1px solid var(--line);
+            background: none;
+            color: var(--muted);
+            font: 500 13px/1.3 var(--sans);
+            cursor: pointer;
+            transition: color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .pp-specs-tab:hover { color: var(--ink); }
+        .pp-specs-tab[aria-selected="true"] {
+            color: var(--ink);
+            border-bottom-color: var(--ink);
+            box-shadow: inset 0 -1px 0 var(--ink);
+        }
+        .pp-specs-tab:focus-visible,
+        .pp-specs a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+        .pp-specs-sheets { display: grid; }
+        .pp-specs-sheet { grid-area: 1 / 1; min-width: 0; }
+        .pp-specs-sheet.is-off { visibility: hidden; }
+        .pp-specs-group { padding: 32px 0 36px; border-top: 1px solid var(--line); }
+        .pp-specs-group:first-child { border-top: 0; }
+        .pp-specs-group:last-child { padding-bottom: 0; }
+        .pp-specs-group h3 {
+            margin: 0 0 16px;
+            font-size: 16px;
+            font-weight: 500;
+            letter-spacing: -0.01em;
+            line-height: 1.2;
+        }
+        .pp-specs-group dl {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 24px 28px;
+            margin: 0;
+        }
+        .pp-specs-group dt,
+        .pp-specs-group dd { margin: 0; font-size: 13px; line-height: 1.5; }
+        .pp-specs-group dt { color: var(--muted); }
+        .pp-specs a.pp-specs-link:link,
+        .pp-specs a.pp-specs-link:visited {
+            color: var(--ink);
+            font-size: 13px;
+            text-decoration: underline !important;   /* the site's a:link removes it */
+            text-underline-offset: 4px;
+        }
+        @media (max-width: 767px) {
+            .pp-specs { padding: 72px var(--gutter) 120px; }
+            .pp-specs-head { flex-direction: column; align-items: stretch; margin-bottom: 16px; }
+            .pp-specs-tabs { flex: none; }
+            .pp-specs-group { padding: 28px 0 32px; }
+            .pp-specs-group dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 20px; }
+        }
     </style>
 </head>
 <body>
@@ -1548,6 +1630,57 @@
     <div class="pp-snap pp-snap-end" aria-hidden="true"></div>
 
     </div><!-- /.pp-stack -->
+
+    <!-- Spec sheet: figures from the product data sheet, keep them in step. -->
+    <section class="pp-specs" aria-labelledby="pp-specs-title">
+        <div class="pp-specs-in">
+            <div class="pp-specs-head">
+                <h2 class="pp-h2" id="pp-specs-title">MX2250 Specs</h2>
+            </div>
+            <div class="pp-specs-sheets">
+                <div class="pp-specs-sheet">
+                    <div class="pp-specs-group">
+                        <h3>Power</h3>
+                        <dl>
+                            <div><dt>Output Power</dt><dd>2,250 W continuous</dd><dd>11.25 A max</dd></div>
+                            <div><dt>Efficiency</dt><dd>97.0% peak</dd><dd>99.9% MPPT</dd></div>
+                            <div><dt>Grid</dt><dd>220 / 230 / 240 V</dd><dd>50 / 60 Hz</dd></div>
+                            <div><dt>Backup</dt><dd>None on its own</dd><dd>Switches off in a brownout</dd></div>
+                        </dl>
+                    </div>
+                    <div class="pp-specs-group">
+                        <h3>Solar Input</h3>
+                        <dl>
+                            <div><dt>Panels</dt><dd>1 to 4 per inverter</dd><dd>400–700 W+ each</dd></div>
+                            <div><dt>Trackers</dt><dd>4 MPPT, one per panel</dd></div>
+                            <div><dt>Voltage</dt><dd>60 V DC max per input</dd><dd>16–60 V MPPT range</dd></div>
+                            <div><dt>Current</dt><dd>18 A max per input</dd></div>
+                        </dl>
+                    </div>
+                    <div class="pp-specs-group">
+                        <h3>Features</h3>
+                        <dl>
+                            <div><dt>Size and Weight</dt><dd>W × H × D</dd><dd>331 × 261 × 44 mm</dd><dd>5–5.5 kg, depending on cable</dd></div>
+                            <div><dt>Protection</dt><dd>IP67</dd></div>
+                            <div><dt>Cooling</dt><dd>Natural convection</dd><dd>−40 to 65 °C</dd></div>
+                            <div><dt>Monitoring</dt><dd>TSUN Smart app</dd><dd>Wi-Fi and Bluetooth, or RS485</dd></div>
+                        </dl>
+                    </div>
+                    <div class="pp-specs-group">
+                        <h3>Warranty</h3>
+                        <dl>
+                            <div><dt>Duration</dt><dd>12 years</dd></div>
+                            <div><dt>Rated Lifespan</dt><dd>25 years</dd></div>
+                        </dl>
+                    </div>
+                    <div class="pp-specs-group">
+                        <h3>Other</h3>
+                        <a class="pp-specs-link" href="../product-data-sheets/TSUN%20Product%20DataSheet%20MX2250.pdf" target="_blank" rel="noopener">Product Data Sheet</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
 
     <!-- Site footer (desktop and phones), copied from Our Advocacy. -->
     <div class="desktop">

@@ -1246,3 +1246,22 @@ audio.od-viewer-media{
 }
 
 :where(b, strong, h1, h2, h3, h4, h5, h6, th) { font-weight: 600; }
+
+/* The navigation's OneDrive icon, in the menu's text colour. element3.svg holds
+   both looks side by side: outline, and solid while the page is open. */
+.admin-nav-onedrive-icon{
+    display: inline-block;
+    flex: 0 0 auto;
+    width: 22px;
+    height: 22px;
+    background-color: currentColor;
+    -webkit-mask: url("elements/element3.svg") left / 200% 100% no-repeat;
+    mask: url("elements/element3.svg") left / 200% 100% no-repeat;
+
+    &.admin-menu-icon{ height: 26px; }
+
+    .active > &{
+        -webkit-mask-position: right;
+        mask-position: right;
+    }
+}

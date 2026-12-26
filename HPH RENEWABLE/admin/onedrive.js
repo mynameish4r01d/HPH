@@ -374,7 +374,8 @@ async function load(id) {
     const same = shown && id === folder;
     ctx.pane.setAttribute("aria-busy", "true");
     if (!same) page.list.classList.add("od-waiting");
-    say(shown ? "" : "Loading…");
+    say("");
+    if (!shown) page.list.replaceChildren(ctx.skeleton());
     try {
         const got = await ask({ action: "list", folder: id });
         if (mine !== loadNumber || page !== ui) return;
@@ -395,6 +396,7 @@ async function load(id) {
         if (mine !== loadNumber || page !== ui) return;
         say(returned || err.message, Boolean(returned) || !err.connect);
         returned = null;
+        if (!shown) page.list.replaceChildren();
         if (err.connect) { drawConnect(); return; }
         // The open folder was moved or deleted: offer the way back up.
         if (err.status === 404 && id && id === folder) { folder = ""; shown = null; page.list.replaceChildren(); page.crumbs.replaceChildren(crumb("", "Back to the first folder")); page.crumbs.hidden = false; picked.clear(); drawPicked(); }
@@ -705,7 +707,7 @@ function kindOf(item) {
 }
 
 const ICONS = [
-    [/\.pdf$/i, "picture_as_pdf"], [/\.(jpe?g|png|gif|webp|heic|heif|bmp|tiff?|svg)$/i, "image"], [/\.(mp4|mov|avi|mkv|webm|m4v)$/i, "movie"],
+    [/\.pdf$/i, "draft"], [/\.(jpe?g|png|gif|webp|heic|heif|bmp|tiff?|svg)$/i, "image"], [/\.(mp4|mov|avi|mkv|webm|m4v)$/i, "movie"],
     [/\.(xlsx?|xlsm|csv|numbers)$/i, "table"], [/\.(docx?|pages|txt|rtf|md)$/i, "description"], [/\.(pptx?|key)$/i, "slideshow"], [/\.(mp3|m4a|wav|aac|flac)$/i, "music_note"], [/\.(zip|rar|7z)$/i, "folder_zip"],
 ];
 

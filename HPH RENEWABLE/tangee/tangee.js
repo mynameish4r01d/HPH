@@ -30,6 +30,7 @@
   function folderOf(id) { return folders.filter(function (f) { return f.id === id; })[0]; }
 
   // ---- helpers ----
+  var QUOTATION = /\s*```quotation[ \t]*\n[\s\S]*?(?:\n?```|$)/;
   function el(tag, cls, html) { var n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n; }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   // Google's Material Symbols (the page loads the font).
@@ -99,7 +100,7 @@
   // own text, so it's saved with the chat and Tandem knows which message is meant
   // (the server only sends the latest messages to the AI).
   var QUOTE_HEAD = "[Replying to your earlier message]", QUOTE_MAX = 1500;
-  function quoteLines(content) { return content.slice(0, QUOTE_MAX).split("\n").map(function (l) { return "> " + l; }).join("\n"); }
+  function quoteLines(content) { return content.replace(new RegExp(QUOTATION.source, "g"), "").slice(0, QUOTE_MAX).split("\n").map(function (l) { return "> " + l; }).join("\n"); }
   function withQuote(content, text) { return QUOTE_HEAD + "\n" + quoteLines(content) + "\n\n" + text; }
   function splitQuote(content) {
     if (content.indexOf(QUOTE_HEAD + "\n") !== 0) return null;
@@ -169,7 +170,13 @@
     });
     return box;
   }
-  function noRecords(text) { return text.replace(new RegExp(RECORD.source, "g"), "").replace(/\n{3,}/g, "\n\n").trim(); }
+  // A quotation he made comes as a ```quotation block (JSON, from functions/quotation.js) and
+  // shows as a card with the finished PDF (cfg.renderQuotation: window.tangeeQuotation in admin.js).
+  function quotationBox(body) {
+    var card = cfg.renderQuotation ? cfg.renderQuotation(body, function (id) { return fileUrl({ id: id, type: "application/pdf" }); }) : null;
+    return card || el("div", "tg-record-missing", "Couldn\u2019t show this quotation. Your account may not have the Quotation Template page.");
+  }
+  function noRecords(text) { return text.replace(new RegExp(RECORD.source, "g"), "").replace(new RegExp(QUOTATION.source, "g"), "").replace(/\n{3,}/g, "\n\n").trim(); }
   function copy(b, text) {
     if (!navigator.clipboard) return;
     navigator.clipboard.writeText(text).then(function () { b.innerHTML = ICON.check + "<span>Copied</span>"; setTimeout(function () { b.innerHTML = ICON.copy + "<span>Copy</span>"; }, 1500); });
@@ -1272,12 +1279,12 @@
         // Text and drafts in turn: even parts are text, odd ones drafts.
         // Text, drafts and record cards in turn (BLOCK: text, kind, body, text…).
         var parts = said.split(new RegExp(BLOCK.source, "g")), rest = h.content.slice(said.length);
-        var hasDraft = parts.some(function (p, k) { return k % 3 === 1 && p !== "record"; });
+        var hasDraft = parts.some(function (p, k) { return k % 3 === 1 && p !== "record" && p !== "quotation"; });
         function rebuild() {
           return parts.map(function (p, n) {
             if (n % 3 === 0) return p;
             if (n % 3 === 1) return "";
-            return "```" + (parts[n - 1] === "record" ? "record" : "draft") + "\n" + p + "\n```";
+            return "```" + (parts[n - 1] === "record" || parts[n - 1] === "quotation" ? parts[n - 1] : "draft") + "\n" + p + "\n```";
           }).join("") + rest;
         }
         if (parts.length === 1) md.innerHTML = markdown(said);
@@ -1285,6 +1292,7 @@
           if (k % 3 === 0) { if (part.trim()) md.appendChild(el("div", null, markdown(part))); return; }
           if (k % 3 === 1) return;
           if (parts[k - 1] === "record") { md.appendChild(recordCards(part)); return; }
+          if (parts[k - 1] === "quotation") { md.appendChild(quotationBox(part)); return; }
           md.appendChild(draftBox(part, function (t) {
             parts[k] = t;
             h.content = rebuild(); save();

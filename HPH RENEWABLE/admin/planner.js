@@ -390,8 +390,8 @@ function todoBody(info) {
     if (info.kind === "project") h.append(projectMark(info.project.color));
     if (info.kind === "label") h.append(labelMark(info.label.color));
     h.append(el("span", "", info.title));
-    titles.append(h, el("p", "pl-sub", info.kind === "today" ? dayLabel(today)
-        : "Only you can see this list. Tandem can add to it and tick things off for you."));
+    titles.append(h);
+    if (info.kind === "today") titles.append(el("p", "pl-sub", dayLabel(today)));
     head.append(titles);
     if (info.kind === "project" || info.kind === "label") {
         const tools = el("div", "pl-view-tools");
@@ -407,7 +407,7 @@ function todoBody(info) {
         return [head, body];
     }
     if (!todosLoaded) {
-        body.append(el("p", "pl-empty", "Loading…"));
+        body.append(ctx.skeleton());
         return [head, body];
     }
     if (info.kind === "done") {
@@ -1004,7 +1004,7 @@ function listEditor() {
     const noun = kind === "project" ? "project" : "label";
     const form = el("form", "pl-list-form");
     form.append(el("h1", "admin-title", item ? `Edit ${noun}` : `Add a ${noun}`));
-    const name = input("text", item ? item.name : "", { maxlength: kind === "project" ? "60" : "40", required: "", placeholder: kind === "project" ? "e.g. Sales follow-ups" : "e.g. calls" });
+    const name = input("text", item ? item.name : "", { maxlength: kind === "project" ? "60" : "40", required: "" });
     // Monochrome page: the colour isn't picked or shown, but kept (the rules want one).
     const color = item ? item.color : "charcoal";
     const error = el("p", "admin-action-error");
@@ -1185,8 +1185,7 @@ function drawCalendar() {
     if (!calPane || calPane.hidden || !month) return;
     const head = el("div", "pl-head pl-cal-head");
     const titles = el("div", "pl-titles");
-    titles.append(el("h1", "admin-title", month.toLocaleDateString(undefined, { month: "long", year: "numeric" })),
-        el("p", "pl-sub", "Shared with the team. Tandem can add and move events for you."));
+    titles.append(el("h1", "admin-title", month.toLocaleDateString(undefined, { month: "long", year: "numeric" })));
     const nav = el("div", "pl-cal-nav");
     const prev = button("pl-icon-btn", "", () => goMonth(-1), "chevron_left");
     prev.setAttribute("aria-label", "Previous month");
@@ -1297,7 +1296,7 @@ function dayPanel() {
         }
         if (e.notes) body.append(el("p", "pl-row-notes", e.notes));
         const meta = el("div", "pl-event-by");
-        meta.append(`${KIND_NAME[e.kind] || "Other"} · added by ${e.createdBy || "someone"}${e.updatedBy && e.updatedBy !== e.createdBy ? ` · changed by ${e.updatedBy}` : ""}`);
+        meta.append(KIND_NAME[e.kind] || "Other");
         if (e.viaTangee) { meta.append(" "); meta.append(tangeeTag()); }
         body.append(meta);
         const tools = el("div", "pl-event-tools");
@@ -1315,7 +1314,7 @@ function dayPanel() {
 function eventForm(e) {
     const form = el("form", "pl-event-form");
     form.append(el("h3", "pl-day-title", e ? "Edit event" : "New event"));
-    const title = input("text", e ? e.title : "", { maxlength: "200", required: "", placeholder: "e.g. Site visit: Maria Santos" });
+    const title = input("text", e ? e.title : "", { maxlength: "200", required: "" });
     const kind = el("select", "pl-input");
     for (const [key, label] of CAL_KINDS) {
         const o = el("option", "", label);
@@ -1338,7 +1337,7 @@ function eventForm(e) {
     allDayRow.append(allDay, el("span", "", "All day"));
     const dates = el("div", "pl-edit-when pl-cal-dates");
     dates.append(field("Date", date), field("Until (optional)", endDate));
-    const location = input("text", e ? e.location || "" : "", { maxlength: "300", placeholder: "Address or place" });
+    const location = input("text", e ? e.location || "" : "", { maxlength: "300" });
     const notes = input("textarea", e ? e.notes || "" : "", { maxlength: "2000", rows: "3" });
     const error = el("p", "admin-action-error");
     error.hidden = true;

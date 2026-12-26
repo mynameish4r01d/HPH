@@ -16,8 +16,8 @@
 //   - The original Team Workspace and installer emails (LEGACY_ACCESS) keep
 //     their old access until they're given an entry.
 // Users have no overview; each page they can edit may start on its own pane
-// (userHome(): "Add installation", "New checklist", "Stock on
-// hand", "Add to wishlist"). Owner-only: the overview, Accounts, OpenSolar
+// (userHome(): "Add installation", "New checklist",
+// "Restock", "Add to wishlist"). Owner-only: the overview, Accounts, OpenSolar
 // import and completing wishlist items.
 // The rules are what actually protect the data; the page only decides what
 // it displays.
@@ -29,7 +29,7 @@ import { tidyName, tidyAddress } from "../text-format.js";
 import { GOOGLE_MAPS_API_KEY } from "../maps-config.js";
 import { initPlanner, showTodo, showCalendar, showCalendarEvent, loadTodos, resetPlanner } from "./planner.js";
 import { initOneDrive, setupOneDriveDrop, showOneDrive, resetOneDrive, oneDriveBusy, oneDriveUploads, oneDriveReturned, saveToOneDrive } from "./onedrive.js";
-import { initQuotation, showQuotation, hideQuotation, resetQuotation, quotationUnsaved } from "./quotation.js";
+import { initQuotation, quotationCard, showQuotation, hideQuotation, resetQuotation, quotationUnsaved } from "./quotation.js";
 
 const FIREBASE_VERSION = "12.3.0";
 // Owners: permanent admins, fixed in code so nobody can be locked out. Keep
@@ -173,7 +173,6 @@ const refreshButton = document.querySelector(".admin-refresh");
 const referrals = document.querySelector(".admin-referrals");
 const sourceFilter = document.querySelector(".admin-source-filter");
 const productFilter = document.querySelector(".admin-product-filter");
-const listCount = document.querySelector(".admin-list-count");
 const exportButton = document.querySelector(".admin-export");
 const mainArea = document.querySelector(".admin-main");
 const overview = document.querySelector(".admin-overview");
@@ -188,6 +187,8 @@ const desktop = window.matchMedia("(min-width: 751px)");
 
 const emptyData = () => ({ visits: [], waitlist: [], feedback: [], installs: [], nda: [], events: [], checklists: [], inventory: [], wishlist: [], accounts: [], visitInstalls: [] });
 let data = emptyData();
+// True until the first load finishes, so an empty list isn't called empty yet.
+let listsPending = true;
 // "admin" (an owner: everything) or "user" (the pages in `access`); null
 // signed out.
 let role = null;
@@ -199,6 +200,8 @@ let activeTab = "visits";
 // one search box shows the open page's text, and switching pages saves it
 // and brings back the other page's (blank the first time; see selectTab()).
 let tabSearches = {};
+// ...and its own stage filter.
+let tabStatuses = {};
 // Likewise each page's open entry (desktop pane): switching pages closes the
 // one showing and reopens the new page's own, if it had one.
 let tabOpenIds = {};
@@ -234,6 +237,12 @@ function formatDate(date) {
     return date.toLocaleString(undefined, {
         year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
     });
+}
+
+// "Dec 14", with the year only when it isn't this one.
+function shortDate(date) {
+    const thisYear = date.getFullYear() === new Date().getFullYear();
+    return date.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(thisYear ? {} : { year: "numeric" }) });
 }
 
 // Whose referral a code is: "Mike P. Medina (HPH-MPM01)", or the code with
@@ -275,6 +284,7 @@ authSdk.onAuthStateChanged(auth, async (user) => {
     if (!user) {
         account.hidden = true;
         data = emptyData();
+        listsPending = true;
         tangeeRecordsReady = false;
         linkedEntry = null;
         role = null;
@@ -287,6 +297,8 @@ authSdk.onAuthStateChanged(auth, async (user) => {
         resetOneDrive();
         resetQuotation();
         tabSearches = {};
+        tabStatuses = {};
+        statusFilter.value = "all";
         tabOpenIds = {};
         briefPref = null;
         parkedForms = {};
@@ -1111,10 +1123,9 @@ function drawSupplierList() {
     } else {
         parts.push(settingsTitle("Suppliers"));
     }
-    parts.push(el("p", "admin-settings-intro", "Who you buy inventory from, with their contact details. Open a supplier to see or link its items."));
     const search = el("input", "admin-suppliers-search");
     search.type = "search";
-    search.placeholder = "Search suppliers, contacts or items";
+    search.placeholder = "Search";
     search.setAttribute("aria-label", "Search suppliers");
     search.value = supplierSearch;
     const list = el("div", "admin-suppliers-list admin-settings-list");
@@ -1124,8 +1135,7 @@ function drawSupplierList() {
             || [s.name, s.contactPerson, s.phone, s.email, s.address, ...itemsOfSupplier(s.id).map((i) => i.name)]
                 .join(" ").toLowerCase().includes(term));
         if (!shown.length) {
-            list.replaceChildren(el("p", "admin-empty", suppliers.length ? "No suppliers match."
-                : can("inventory", "edit") ? "No suppliers yet. Add the first one." : "No suppliers yet."));
+            list.replaceChildren(el("p", "admin-empty", suppliers.length ? "No matches." : "No suppliers yet."));
             return;
         }
         list.replaceChildren(...shown.map((s) => {
@@ -1133,7 +1143,7 @@ function drawSupplierList() {
             row.type = "button";
             const text = el("span", "admin-settings-text");
             text.append(el("span", "admin-settings-name", s.name),
-                el("span", "admin-settings-desc", [s.contactPerson, s.phone || s.email].filter(Boolean).join(" · ") || "No contact details yet"));
+                el("span", "admin-settings-desc", [s.contactPerson, s.phone || s.email].filter(Boolean).join(" · ")));
             const count = itemsOfSupplier(s.id).length;
             const tile = el("span", "admin-settings-tile");
             tile.append(el("span", "material-symbols-rounded", "storefront"));
@@ -1491,7 +1501,7 @@ async function showEmailAlerts() {
     alertsPage.hidden = false;
     mainArea.scrollTop = 0;
     alertsPage.replaceChildren(settingsBack("Settings", showSettings), settingsTitle("Email alerts"),
-        el("p", "admin-settings-intro", "Loading…"));
+        skeletonRows(5, { photo: false }));
     try {
         const snap = await firestore.getDoc(firestore.doc(db, "settings", "emailAlerts"));
         const saved = snap.exists() ? snap.data() : null;
@@ -1509,19 +1519,16 @@ async function showEmailAlerts() {
 }
 
 function drawEmailAlerts() {
-    const intro = el("p", "admin-settings-intro",
-        "Tick who gets an email when someone submits each public form. Entries added on this page never send one. Changes save straight away.");
     const status = el("p", "admin-mail-status");
     status.setAttribute("role", "status");
-    if (alertsFromDefaults) status.textContent = "Not changed yet: the three owners' addresses get every alert.";
 
     // Accounts with access (owners first), then addresses that aren't accounts.
     const accounts = (data.accounts || []).filter(hasAccess);
     const known = new Set(accounts.map((a) => a.email.toLowerCase()));
     const others = [...new Set(ALERT_KINDS.flatMap(([key]) => alertLists[key]))].filter((e) => !known.has(e)).sort();
     const rows = [
-        ...accounts.map((a) => ({ email: a.email.toLowerCase(), name: a.name || "", note: accountRoleLabel(a), access: a })),
-        ...others.map((email) => ({ email, name: "", note: "Not an admin account" })),
+        ...accounts.map((a) => ({ email: a.email.toLowerCase(), name: a.name || "", note: "", access: a })),
+        ...others.map((email) => ({ email, name: "", note: "No account on this page" })),
     ];
 
     const table = el("div", "admin-mail-table");
@@ -1548,7 +1555,7 @@ function drawEmailAlerts() {
         line.setAttribute("role", "row");
         const who = el("span", "admin-mail-who");
         who.append(el("span", "admin-mail-email", row.name ? `${row.name} · ${row.email}` : row.email),
-            el("span", "admin-mail-note", row.note));
+            ...(row.note ? [el("span", "admin-mail-note", row.note)] : []));
         line.append(who);
         for (const [key, short] of ALERT_KINDS) {
             const cell = el("label", "admin-mail-col");
@@ -1576,7 +1583,7 @@ function drawEmailAlerts() {
         table.append(line);
     }
     showEmpties();
-    alertsPage.replaceChildren(settingsBack("Settings", showSettings), settingsTitle("Email alerts"), intro, table, empties, status);
+    alertsPage.replaceChildren(settingsBack("Settings", showSettings), settingsTitle("Email alerts"), table, empties, status);
 }
 
 // Saves are chained, so quick ticks land in order; each saves every list.
@@ -1589,7 +1596,7 @@ function saveEmailAlerts(status) {
                 ...lists, updatedAt: firestore.serverTimestamp(), updatedBy: currentEmail,
             });
             alertsFromDefaults = false;
-            status.textContent = "Saved. New emails go to the people ticked.";
+            status.textContent = "Saved";
         } catch (err) {
             status.textContent = err && err.code === "permission-denied"
                 ? "Couldn't save: publish the latest Firestore rules first."
@@ -1613,7 +1620,7 @@ function fillNavAccount() {
     settingsPane.querySelector(".admin-settings-email").textContent = currentEmail;
     // Settings → Your access: every page for owners, else this account's pages and levels.
     settingsPane.querySelector(".admin-settings-access").textContent = role === "admin"
-        ? "Every page, including Accounts and the overview"
+        ? "Every page"
         : accessSummary({ access });
 }
 
@@ -1739,17 +1746,13 @@ async function fetchCollection(name) {
     return snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
 }
 
-// `quiet` (pull to refresh) keeps the current lists on screen while loading.
-async function loadSubmissions(options) {
-    // Phones: the entry open in the list stays open through a reload.
-    const openIds = () => (desktop.matches ? [] : [...document.querySelectorAll(`[data-list="${activeTab}"] .admin-entry[open]`)].map((d) => d.dataset.id));
-    const quiet = options?.quiet === true || openIds().length > 0;
+// The first load shows grey rows; every later one (a save, Refresh, pull to
+// refresh) keeps the current lists on screen until the new ones are ready.
+async function loadSubmissions() {
     loadError.hidden = true;
     refreshButton.disabled = true;
-    if (!quiet) {
-        document.querySelectorAll(".admin-list").forEach((list) => {
-            list.replaceChildren(el("p", "admin-empty", "Loading…"));
-        });
+    if (listsPending) {
+        document.querySelectorAll(".admin-list").forEach((list) => list.replaceChildren(listSkeleton(list.dataset.list)));
     }
 
     try {
@@ -1789,12 +1792,12 @@ async function loadSubmissions(options) {
         const fresh = emptyData();
         fresh.visitInstalls = visitInstalls;
         tabs.forEach((tab, i) => { fresh[tab] = lists[i]; });
-        const open = selected ? selected.tab === linkedEntry?.tab && selected.id === linkedEntry.id
-            : activeTab === linkedEntry?.tab && openIds().includes(linkedEntry.id);
+        const open = selected && selected.tab === linkedEntry?.tab && selected.id === linkedEntry.id;
         if (open && tabs.includes(linkedEntry.tab)) {
             await fetchLinkedEntry(fresh, linkedEntry.tab, linkedEntry.id).catch(() => false);
         }
         data = fresh;
+        listsPending = false;
         if (role === "admin") data.accounts = buildAccounts(data.accounts);
         suppliers = supplierList;
         alertInfo = alerts;
@@ -1802,13 +1805,8 @@ async function loadSubmissions(options) {
         data.installs.sort(byInstallDate);
         data.inventory.sort(byStock);
         data.wishlist.sort(byWishStatus);
-        const reopen = openIds();
         renderStats();
         renderList();
-        for (const id of reopen) {
-            const row = document.querySelector(`[data-list="${activeTab}"] .admin-entry[data-id="${CSS.escape(id)}"]`);
-            if (row) row.open = true;
-        }
         tangeeRecordsLoaded();
         updateSupplierCount();
         if (document.body.dataset.view === "settings" && !suppliersPage.hidden && supplierView.page !== "form") drawSuppliers();
@@ -1818,7 +1816,7 @@ async function loadSubmissions(options) {
         // Re-show the open entry with the fresh data (or close it if it's
         // gone), unless a form is open.
         if (selected && !formOpen) showEntry(selected.tab, selected.id);
-        // Refresh "Stock on hand".
+        // Refresh the Restock pane.
         else if (inventoryHomeShown()) showInventoryHome();
         else if (presetsShown() && !presetRun) drawPresets();
         else if (role === "user" && !formOpen && !selected) showUserHome();
@@ -1828,13 +1826,15 @@ async function loadSubmissions(options) {
             ? "Permission denied. Publish the latest /firestore.rules in the Firebase console, then refresh."
             : "Couldn't load submissions. Check your connection and try again.";
         loadError.hidden = false;
-        document.querySelectorAll(".admin-list").forEach((list) => list.replaceChildren());
+        if (listsPending) document.querySelectorAll(".admin-list").forEach((list) => list.replaceChildren());
+        listsPending = false;
+        if (inventoryHomeShown()) showInventoryHome();
     } finally {
         refreshButton.disabled = false;
     }
 }
 
-refreshButton.addEventListener("click", loadSubmissions);
+refreshButton.addEventListener("click", () => loadSubmissions());
 
 // ------------------------------------------------------- pull to refresh
 
@@ -1930,7 +1930,7 @@ async function finishPull() {
     pullIndicator.classList.add("refreshing");
     pullStatus.textContent = "Refreshing…";
     try {
-        await loadSubmissions({ quiet: true });
+        await loadSubmissions();
         pullStatus.textContent = loadError.hidden ? "Ocular Visits updated" : loadError.textContent;
     } finally {
         pullIndicator.classList.remove("refreshing", "ready");
@@ -2248,28 +2248,20 @@ function isStale(tab, entry) {
     return hours !== null && hours >= STALE_WARN_HOURS;
 }
 
-// Amber "No contact · 2d" from 48 h, red "Stale · 3d" from 72 h.
+// The one tag a row can have for its stage: "No contact 2d", amber from 48 h,
+// red from 72 h. The stage itself is plain text (stageText()).
 function staleBadge(tab, entry) {
     const hours = hoursWaiting(tab, entry);
     if (hours === null || hours < STALE_WARN_HOURS) return null;
-    const days = Math.floor(hours / 24);
-    const late = hours >= STALE_HOURS;
-    const badge = el("span", late ? "admin-badge admin-badge-stale" : "admin-badge admin-badge-warn",
-        `${late ? "Stale" : "No contact"} · ${days}d`);
-    badge.title = `No contact for ${Math.floor(hours)} hours`;
-    return badge;
+    return el("span", `admin-badge ${hours >= STALE_HOURS ? "admin-badge-stale" : "admin-badge-warn"}`,
+        `No contact ${Math.floor(hours / 24)}d`);
 }
 
-// Stage tag: green for New, black for the won stage (Installed/Delivered),
-// grey for Cancelled, blue for the stages in between.
-function stageBadge(tab, entry) {
-    const key = stageOf(tab, entry);
-    const stage = stageInfo(tab, key);
-    let kind = "admin-badge-stage";
-    if (key === "new") kind = "admin-badge-active";
-    else if (isWon(tab, entry)) kind = "";
-    else if (stage.offPath) kind = "admin-badge-off";
-    return el("span", `admin-badge ${kind}`.trim(), stage.label);
+// "Quote sent", or "1 Installed, 2 New" for a client with several installs.
+function stageText(tab, entry) {
+    const jobs = jobsIn(tab, entry);
+    const label = (job) => stageInfo(tab, stageOf(tab, job)).label;
+    return jobs.length > 1 ? jobs.map((job, n) => `${n + 1} ${label(job)}`).join(", ") : label(entry);
 }
 
 function plural(count, [one, many]) {
@@ -2684,7 +2676,7 @@ function renderProductFilter() {
         const signups = data.waitlist.filter((w) => waitlistProducts(w).includes(name));
         if (RETIRED_PRODUCTS.has(name) && !signups.length && activeProduct !== name) continue;
         const units = signups.reduce((sum, w) => sum + (w.quantities && Number.isFinite(w.quantities[name]) ? w.quantities[name] : 0), 0);
-        chips.push(chip(name, name, `${plural(signups.length, ["sign-up", "sign-ups"])} · ${units} units`));
+        chips.push(chip(name, name, `${plural(signups.length, ["sign-up", "sign-ups"])} · ${plural(units, ["unit", "units"])}`));
     }
     const toggle = el("button", "admin-product-toggle");
     toggle.type = "button";
@@ -2720,6 +2712,7 @@ function renderStats() {
     renderProductFilter();
     renderLowFilter();
     renderCategoryFilter();
+    updateStatusFilter();
     renderInventoryOverview();
     renderWishTotal();
     renderAlerts();
@@ -3334,13 +3327,12 @@ const BILL_RANGES = ["Below ₱3,000", "₱3,000 – ₱6,000", "₱6,000 – �
 function renderLeadBreakdowns() {
     const counts = Object.fromEntries(LEAD_SERIES.map((s) => [s.key, 0]));
     for (const { source } of leadEvents()) counts[source]++;
-    const past = data.visits.filter((v) => v.source === "install").length;
     hbars(document.querySelector('[data-chart="sources"]'), LEAD_SERIES.map((s) => ({
         label: s.label,
         value: counts[s.key],
         color: s.color,
         go: s.key === "waitlist" ? () => showStage("waitlist", "all") : () => showSource(s.key),
-    })), { footnote: past ? `Plus ${plural(past, ["past install", "past installs"])} copied from the Installs tab.` : "" });
+    })), {});
     const top = LEAD_SERIES.reduce((a, s) => (counts[s.key] > counts[a.key] ? s : a), LEAD_SERIES[0]);
     setSum("sources", counts[top.key] ? `Mostly ${top.label.toLowerCase()}` : "");
 
@@ -3648,24 +3640,20 @@ function filteredEntries() {
 function renderList() {
     const list = document.querySelector(`[data-list="${activeTab}"]`);
     const { entries, filtered } = filteredEntries();
-    const total = data[activeTab].length;
-    listCount.textContent = filtered ? `${entries.length} of ${total} shown` : plural(total, ["entry", "entries"]);
     exportButton.disabled = !entries.length;
+    if (listsPending) {
+        list.replaceChildren(listSkeleton(activeTab));
+        return;
+    }
     if (!entries.length) {
-        const none = activeTab === "installs" ? "No installations yet."
-            : activeTab === "inventory" ? "No items yet. Add the first one with “Add item”."
-            : activeTab === "wishlist" ? "Nothing on the wishlist yet. Add the first one with “Add to wishlist”."
-            : activeTab === "checklists" ? "No checklists yet. Start one with “Start a checklist”."
-            : activeTab === "accounts" ? "No accounts."
-            : "Nothing submitted yet.";
-        list.replaceChildren(el("p", "admin-empty", filtered ? "No matches." : none));
+        list.replaceChildren(el("p", "admin-empty", filtered ? "No matches." : "Nothing here yet."));
         return;
     }
     list.replaceChildren(...(activeTab === "inventory" && activeCategory === "all"
         ? groupedInventory(entries)
         : entries.map((entry) => renderEntry(activeTab, entry))));
     if (activeTab === "accounts" && accountsUnavailable) {
-        list.prepend(el("p", "admin-error", "Couldn't load the saved accounts, so only the owners and built-in accounts are listed. Publish the latest /firestore.rules in the Firebase console, then refresh."));
+        list.prepend(el("p", "admin-error", "Couldn't load every account. Publish the latest /firestore.rules in the Firebase console, then refresh."));
     }
     markSelected();
 }
@@ -3746,22 +3734,15 @@ function makeCopyable(row, label, text) {
     });
 }
 
-// Click an entry's name to copy it: in the open entry's pinned header
-// (desktop) and in an entry opened in place (phones), where the name sits in
-// a <summary> that would otherwise close it. It tints blue for a moment once
-// copied. One listener, so the header's cloned name works too. A closed
-// entry's name still opens it.
+// Click the open entry's name (its pinned header) to copy it. It tints blue
+// for a moment once copied. One listener, so the header's cloned name works
+// too. A name in the list opens the entry.
 document.addEventListener("click", async (e) => {
     const name = e.target.closest(".admin-entry-title[data-copy]");
     if (!name) return;
-    const inHeader = name.closest(".admin-detail-title");
-    const openOnPhone = !desktop.matches && name.closest(".admin-entry[open] > summary");
-    if (!inHeader && !openOnPhone) return;
+    if (!name.closest(".admin-detail-title")) return;
     // A drag-selection is left alone so part of the name can be copied.
     if (String(window.getSelection())) return;
-    // Don't toggle the <summary> or open the entry.
-    e.preventDefault();
-    e.stopPropagation();
     try {
         await copyText(name.dataset.copy);
     } catch (err) {
@@ -3791,11 +3772,12 @@ async function copyText(text) {
     if (!ok) throw new Error("execCommand copy failed");
 }
 
-// `meta` is text or a node (e.g. the feedback stars). `badge` is the stage
-// tag from stageBadge(); `stale` the amber/red no-contact tag from
-// staleBadge(), if any. `dim` (closed entries) fades the row in the list.
-// `dateText` replaces the formatted `date` (installs show their install date).
-function entryShell(title, meta, date, { dim, badge, stale, dateText } = {}) {
+// A row, the same on every page: the name, a tag only for an exception
+// (`badge`), the date on the right, then one line of `meta` (text, or the
+// feedback stars). The open entry's heading is a copy of it with the full date
+// (showEntry()). `dim` (closed entries) fades the row in the list. `dateText`
+// replaces the formatted `date` (installs show their install date).
+function entryShell(title, meta, date, { dim, badge, dateText } = {}) {
     const details = el("details", dim ? "admin-entry admin-entry-done" : "admin-entry");
     const summary = el("summary");
     const main = el("div", "admin-entry-main");
@@ -3807,22 +3789,22 @@ function entryShell(title, meta, date, { dim, badge, stale, dateText } = {}) {
     }
     heading.append(titleEl);
     if (badge) heading.append(badge);
-    if (stale) heading.append(stale);
-    main.append(heading);
+    if (date || dateText) {
+        const dateEl = el("span", "admin-entry-date", dateText || shortDate(date));
+        dateEl.dataset.full = dateText || formatDate(date);
+        heading.append(dateEl);
+    }
     const metaLine = el("span", "admin-entry-meta");
     metaLine.append(meta);
-    main.append(metaLine);
+    main.append(heading, metaLine);
     summary.append(main);
-    summary.append(el("span", "admin-entry-date", dateText || formatDate(date)));
-    summary.append(el("span", "material-symbols-rounded admin-chevron", "expand_more"));
     details.append(summary);
     return details;
 }
 
 function renderVisit(v) {
     const referral = (v.referralCode || "").trim();
-    const referrer = referral ? findReferrer(referral) : null;
-    const meta = [v.product, v.propertyType, v.phone, referral && `Referred by ${referrer ? referrer.name : `${referral} (Unknown code)`}`].filter(Boolean).join(" · ");
+    const meta = [stageText("visits", v), v.product].filter(Boolean).join(" · ");
     // `j`: the install shown (the ticket itself, unless there are more).
     const jobs = jobsOf(v);
     const j = shownJob(v, jobs);
@@ -3832,10 +3814,8 @@ function renderVisit(v) {
         .sort((a, b) => hoursWaiting("visits", b) - hoursWaiting("visits", a))[0];
     const details = entryShell(v.name, meta, toDate(v.createdAt), {
         dim: jobs.every((job) => isClosed("visits", job)),
-        badge: jobs.length > 1 ? jobBadges(jobs) : stageBadge("visits", v),
-        stale: waiting ? staleBadge("visits", waiting) : null,
+        badge: waiting ? staleBadge("visits", waiting) : null,
     });
-    addFileClip(details, jobs.flatMap((job) => [...serialList(job.attachments), ...serialList(job.roofPhotos)]));
     const tabs = installTabs(v, jobs, j);
     if (tabs) details.append(tabs);
 
@@ -3859,14 +3839,10 @@ function renderVisit(v) {
             detailRow("Referred by", referral ? referrerLabel(referral) : ""),
             detailRow("Message", v.message, { wide: true }),
         ),
-        // Rows outside a group go into "Record" (entryDetails()).
-        detailRow("Submitted", formatDate(toDate(v.createdAt))),
-        detailRow("Request ID", v.id),
     );
-    if (v.source === "install") list.append(detailRow("Source", "Added automatically from the Installs tab", { wide: true }));
-    if (v.source === "waitlist") list.append(detailRow("Source", "Added automatically from the Waitlist tab", { wide: true }));
-    if (v.source === "opensolar") list.append(detailRow("Source", "Imported from OpenSolar", { wide: true }));
-    if (v.source === "admin") list.append(detailRow("Source", `Added on the admin page${v.createdBy ? ` by ${v.createdBy}` : ""}`, { wide: true }));
+    // Rows outside a group go into "Record" (entryDetails()).
+    const source = { install: "Installs", waitlist: "Waitlist", opensolar: "OpenSolar", admin: `Added by ${v.createdBy || "staff"}` }[v.source];
+    if (source) list.append(detailRow("Source", source, { wide: true }));
     if (j.ticketId) list.append(detailRow(`${installLabel(j)} added`, `${formatDate(toDate(j.createdAt))}${j.createdBy ? ` by ${j.createdBy}` : ""}`, { wide: true }));
     const openSolarIds = serialList(j.openSolarIds);
     if (openSolarIds.length) {
@@ -3878,28 +3854,16 @@ function renderVisit(v) {
                     newTab: true,
                 }),
             ),
-            detailRow("OpenSolar stage", `${j.openSolarStage || "—"} · updated ${formatDate(toDate(j.openSolarSyncedAt))}`),
+            detailRow("OpenSolar stage", j.openSolarStage),
         );
     }
     if (j.editedAt) list.append(editedRow(j));
     appendStage("visits", j, list, details);
     addAttachments(details, paths);
-    addQuotes(details, j, jobs);
+    addQuotes(details, j);
     addAttachments(details, roofPaths, "Roof location");
     addRoofMap(details, j.roofPin, j.ticketId ? "team" : "client");
     return details;
-}
-
-// "1 Installed" "2 New": a stage tag per install, for a client with several.
-function jobBadges(jobs) {
-    const tags = document.createDocumentFragment();
-    jobs.forEach((job, n) => {
-        const badge = stageBadge("visits", job);
-        badge.title = `Install ${n + 1}: ${badge.textContent}`;
-        badge.prepend(el("span", "admin-badge-no", String(n + 1)));
-        tags.append(badge);
-    });
-    return tags;
 }
 
 // Above the stages: a tab per install (only once there's more than one) and
@@ -4049,15 +4013,6 @@ function airconSummary(v) {
     return `${plural(sizes.length, ["aircon", "aircons"])}: ${[...counts].map(([size, n]) => `${n} × ${size}`).join(", ")}`;
 }
 
-// Paperclip + count on the collapsed entry, so bills are easy to spot.
-function addFileClip(details, paths) {
-    if (!paths.length) return;
-    const clip = el("span", "admin-entry-files");
-    clip.title = `${paths.length} attachment${paths.length === 1 ? "" : "s"}`;
-    clip.append(el("span", "material-symbols-rounded", "attach_file"), String(paths.length));
-    details.querySelector(".admin-entry-heading").append(clip);
-}
-
 // The entry's files (visit requests; waitlist sign-ups' electricity bills),
 // fetched the first time the entry is opened.
 function addAttachments(details, paths, label = "Attachments") {
@@ -4119,7 +4074,7 @@ function quotesSection(v, details, { card = false } = {}) {
             ? `Approved${approvedWhen ? ` ${formatDate(approvedWhen)}` : ""}${q.approvedBy ? ` by ${q.approvedBy}` : ""}`
             : "";
         link.append(
-            el("span", "material-symbols-rounded", "picture_as_pdf"),
+            el("span", "material-symbols-rounded", "draft"),
             el("span", "admin-file-name", q.name || "Quotation.pdf"),
             el("span", "admin-file-type", [`PDF${when ? ` · added ${formatDate(when)}` : ""}`, by, approvedNote && `· ${approvedNote}`].filter(Boolean).join(" ")),
         );
@@ -4211,17 +4166,7 @@ function quotesSection(v, details, { card = false } = {}) {
     return box;
 }
 
-// `jobs`: all the client's installs, for the count on the closed entry.
-function addQuotes(details, v, jobs = [v]) {
-    const quotes = jobs.flatMap(quoteList);
-    const approved = jobs.filter(approvedQuote).length;
-    if (quotes.length) {
-        const tag = el("span", "admin-entry-files admin-entry-quotes");
-        tag.title = plural(quotes.length, ["quotation", "quotations"]) + (approved ? `, ${approved} approved` : "");
-        if (approved) tag.classList.add("admin-entry-quotes-approved");
-        tag.append(el("span", "material-symbols-rounded", "request_quote"), String(quotes.length));
-        details.querySelector(".admin-entry-heading").append(tag);
-    }
+function addQuotes(details, v) {
     const box = quotesSection(v, details);
     if (box) details.append(box);
 }
@@ -4362,7 +4307,7 @@ function redrawVisit(v, details, note) {
 
 // Tandem filed quotations or changed stock: the lists reload.
 document.addEventListener("tangee:changed", (e) => {
-    if (Array.isArray(e.detail) && (e.detail.includes("visits") || e.detail.includes("inventory")) && auth.currentUser) loadSubmissions({ quiet: true });
+    if (Array.isArray(e.detail) && (e.detail.includes("visits") || e.detail.includes("inventory")) && auth.currentUser) loadSubmissions();
 });
 
 function renderFeedback(f) {
@@ -4378,69 +4323,60 @@ function renderFeedback(f) {
     const list = el("dl", "admin-details");
     const contact = f.contact || "";
     list.append(
-        detailRow("Rating", rating ? `${rating} / 5` : ""),
         detailRow("Feedback", f.message, { wide: true }),
         detailRow("Contact", contact, { href: contact.includes("@") ? `mailto:${contact}` : "" }),
         detailRow("OK to publish", f.allowPublish ? "Yes" : "No"),
-        detailRow("Submitted", formatDate(toDate(f.createdAt))),
     );
     const actions = el("div", "admin-actions admin-install-entry-actions");
     const error = el("span", "admin-action-error");
     actions.append(error, ...entryTools("feedback", f, error));
-    details.append(actions, entryDetails(f, list));
+    details.append(entryDetails(f, list), actions);
     return details;
 }
 
-// An NDA response: who, whether they agreed (green Agreed / red Declined tag),
-// and the quotation it's for.
+// An NDA response: who, and a red tag only if they declined.
 function renderNda(n) {
     const agreed = n.response === "agree";
-    const badge = el("span", `admin-badge ${agreed ? "admin-badge-active" : "admin-badge-stale"}`, agreed ? "Agreed" : "Declined");
-    const meta = [n.email, n.company, n.reference].filter(Boolean).join(" · ");
-    const details = entryShell(n.fullName, meta, toDate(n.createdAt), { badge, dim: !agreed });
+    const badge = agreed ? null : el("span", "admin-badge admin-badge-stale", "Declined");
+    const meta = n.company || n.reference || n.email || "";
+    const details = entryShell(n.fullName, meta, toDate(n.createdAt), { badge });
 
     const list = el("dl", "admin-details");
     list.append(
-        detailRow("Response", agreed ? "I Agree" : "I Do Not Agree"),
+        detailRow("Response", agreed ? "Agreed" : "Declined"),
         detailRow("Email", n.email, { href: n.email ? `mailto:${n.email}` : "" }),
         detailRow("Mobile", n.phone, { href: n.phone ? `tel:${n.phone.replace(/[^\d+]/g, "")}` : "" }),
         detailRow("Quotation reference", n.reference),
-        detailRow("Agreement date", n.agreementDate),
-        detailRow("Wording version", n.statementVersion === NDA_IMPORT_VERSION ? "Google Form (earlier wording)" : n.statementVersion),
-        detailRow("Submitted", formatDate(toDate(n.createdAt))),
+        detailRow("Agreement date", formatInstallDate(n.agreementDate)),
     );
     // Responses imported from the old Google Form: their company, and when.
-    if (n.company) list.insertBefore(detailRow("Company / organization", n.company), list.children[3]);
+    if (n.company) list.insertBefore(detailRow("Company", n.company), list.children[3]);
     if (n.source === "google-form") {
-        list.append(detailRow("Source", `Imported from Google Form${n.importedBy ? ` by ${n.importedBy}` : ""} · ${formatDate(toDate(n.importedAt))}`, { wide: true }));
+        list.append(detailRow("Source", "Google Form (earlier wording)", { wide: true }));
     }
-    list.append(detailRow("Response ID", n.id));
     const actions = el("div", "admin-actions admin-install-entry-actions");
     const error = el("span", "admin-action-error");
     actions.append(error, ...entryTools("nda", n, error));
-    details.append(actions, entryDetails(n, list));
+    details.append(entryDetails(n, list), actions);
     return details;
 }
 
 // A contact collected at a convention (event-signup/): who, how to reach them
 // and which event.
 function renderEventContact(c) {
-    const meta = [c.event, c.phone, c.email].filter(Boolean).join(" · ");
+    const meta = c.event || c.phone || c.email || "";
     const details = entryShell(c.name, meta, toDate(c.createdAt));
 
     const list = el("dl", "admin-details");
     list.append(
         detailRow("Mobile", c.phone, { href: c.phone ? `tel:${c.phone.replace(/[^\d+]/g, "")}` : "" }),
         detailRow("Email", c.email, { href: c.email ? `mailto:${c.email}` : "" }),
-        detailRow("Event", c.event || "Not named (no ?event= in the link)"),
-        detailRow("Consent", c.consent ? "Agreed to be contacted" : "—"),
-        detailRow("Submitted", formatDate(toDate(c.createdAt))),
-        detailRow("Contact ID", c.id),
+        detailRow("Event", c.event),
     );
     const actions = el("div", "admin-actions admin-install-entry-actions");
     const error = el("span", "admin-action-error");
     actions.append(error, ...entryTools("events", c, error));
-    details.append(actions, entryDetails(c, list));
+    details.append(entryDetails(c, list), actions);
     return details;
 }
 
@@ -4465,12 +4401,13 @@ function renderWaitlist(w) {
     const referral = (w.referralCode || "").trim();
     const referrer = referral ? findReferrer(referral) : null;
     const referredBy = referral ? `${referrer ? referrer.name : "Unknown code"} (${referrer ? referrer.code : referral})` : "";
-    const meta = [products, estimate, w.phone, referral && `Referred by ${referrer ? referrer.name : `${referral} (Unknown code)`}`].filter(Boolean).join(" · ");
+    const cancelled = stageOf("waitlist", w) === "cancelled";
+    const meta = [!cancelled && stageText("waitlist", w), products].filter(Boolean).join(" · ");
     const details = entryShell(w.name, meta, toDate(w.createdAt), {
-        dim: isClosed("waitlist", w), badge: stageBadge("waitlist", w), stale: staleBadge("waitlist", w),
+        dim: isClosed("waitlist", w),
+        badge: cancelled ? el("span", "admin-badge admin-badge-off", "Cancelled") : staleBadge("waitlist", w),
     });
     const paths = serialList(w.attachments);
-    addFileClip(details, paths);
 
     const list = el("dl", "admin-details");
     list.append(
@@ -4480,20 +4417,17 @@ function renderWaitlist(w) {
             detailRow("Address", address),
         ),
         detailGroup("Order",
-            // Power Pack reservations (reserve-power-pack/) aren't a system.
-            detailRow("System", w.system ? (w.system === "Power Pack" ? "Power Pack reservation" : `${w.system} system`) : ""),
             // Set when Edit details moved the sign-up to another system.
-            detailRow("Moved from", w.previousSystem ? `${w.previousSystem} system` : ""),
+            detailRow("Moved from", w.previousSystem),
             // One product per line (the summary line above keeps them comma-separated).
             detailRow("Products", waitlistItems(w).join("\n")),
-            detailRow("Estimated total", estimate ? `${estimate}\nFrom starting prices; not a quotation` : ""),
+            detailRow("Estimated total", estimate),
             detailRow("Referred by", referredBy),
             detailRow("Note", w.message, { wide: true }),
         ),
-        // Rows outside a group go into "Record" (entryDetails()).
-        detailRow("Submitted", formatDate(toDate(w.createdAt))),
     );
-    if (w.source === "admin") list.append(detailRow("Source", `Added on the admin page${w.createdBy ? ` by ${w.createdBy}` : ""}`, { wide: true }));
+    // Rows outside a group go into "Record" (entryDetails()).
+    if (w.source === "admin") list.append(detailRow("Source", `Added by ${w.createdBy || "staff"}`, { wide: true }));
     if (w.editedAt) list.append(editedRow(w));
     appendStage("waitlist", w, list, details);
     addAttachments(details, paths);
@@ -4502,16 +4436,14 @@ function renderWaitlist(w) {
 
 // An entry's details, with its ticket number (the first 6 characters of the
 // Firestore id, as in the new-request email and the Claude connector). When
-// the details are grouped, the rows outside a group (ticket number, dates,
-// source, edits) go into a last "Record" group; otherwise the ticket number
-// leads the list.
+// the details are grouped (visits and sign-ups), the rows outside a group
+// (ticket number, dates, source, edits) go into a last "Record" group. The
+// other pages' lists have no ticket number.
 function entryDetails(entry, list) {
-    const ticketRow = entry.id ? detailRow("Ticket no.", `#${ticketIdOf(entry).slice(0, 6).toUpperCase()}`) : null;
     if (list.querySelector(":scope > .admin-detail-group")) {
+        const ticketRow = entry.id ? detailRow("Ticket no.", `#${ticketIdOf(entry).slice(0, 6).toUpperCase()}`) : null;
         const loose = [...list.children].filter((child) => child.classList.contains("admin-detail"));
         list.append(detailGroup("Record", ...(ticketRow ? [ticketRow] : []), ...loose));
-    } else if (ticketRow) {
-        list.prepend(ticketRow);
     }
     return list;
 }
@@ -4531,8 +4463,9 @@ function appendStage(tab, entry, list, details) {
         const by = entry.completedBy ? ` by ${entry.completedBy}` : "";
         list.append(detailRow(pipeline.legacyMarked, `${formatDate(toDate(entry.completedAt))}${by}`, { wide: true }));
     }
-    // View only: no stepper or buttons (the stage tag shows where it is).
+    // View only: the stage as a row, no stepper or buttons.
     if (!can(tab, "edit")) {
+        list.append(detailRow("Stage", stageInfo(tab, current).label));
         details.append(entryDetails(entry, list));
         return;
     }
@@ -4565,7 +4498,7 @@ function appendStage(tab, entry, list, details) {
     if (next) {
         const move = el("button", "admin-action admin-action-primary");
         move.type = "button";
-        move.append(el("span", "material-symbols-rounded", "arrow_forward"), `Move to ${next.label}`);
+        move.textContent = `Move to ${next.label}`;
         move.addEventListener("click", () => save(next.key));
         buttons.append(move);
     }
@@ -4573,10 +4506,7 @@ function appendStage(tab, entry, list, details) {
         const on = current === stage.key;
         const button = el("button", "admin-action admin-stage-off-btn");
         button.type = "button";
-        button.append(
-            el("span", "material-symbols-rounded", on ? "undo" : "block"),
-            on ? "Reopen as New" : `Mark as ${stage.label.toLowerCase()}`,
-        );
+        button.textContent = on ? "Reopen as New" : `Mark as ${stage.label.toLowerCase()}`;
         button.addEventListener("click", () => save(on ? "new" : stage.key));
         buttons.append(button);
     }
@@ -4603,17 +4533,9 @@ async function setStage(tab, entry, stage, details, actions, errorText) {
         keepFields(entry, { stage, stageUpdatedAt: firestore.Timestamp.now(), stageUpdatedBy: email });
 
         renderStats();
-        if (detailPane.contains(details)) {
-            // Desktop: refresh the sidebar row's tags and the open entry.
-            renderList();
-            showEntry(tab, ticketIdOf(entry));
-        } else if (statusFilter.value === "all") {
-            const updated = renderEntry(tab, entry);
-            updated.open = true;
-            details.replaceWith(updated);
-        } else {
-            renderList();
-        }
+        // The row's stage and the open entry.
+        renderList();
+        showEntry(tab, ticketIdOf(entry));
     } catch (err) {
         console.error("Admin: stage update failed", err);
         errorText.textContent = err.code === "permission-denied"
@@ -4867,7 +4789,7 @@ async function loadAttachments(paths, fileList) {
                 card.rel = "noopener";
                 card.title = `Open ${file.name}`;
                 card.append(
-                    el("span", "material-symbols-rounded", file.kind === "pdf" ? "picture_as_pdf" : "draft"),
+                    el("span", "material-symbols-rounded", "draft"),
                     el("span", "admin-file-name", file.name),
                     el("span", "admin-file-type", file.kind === "pdf" ? "PDF · opens in a new tab" : "File · opens in a new tab"),
                 );
@@ -5042,24 +4964,21 @@ function renderInstall(i) {
     const inverters = serialList(i.inverterSerials);
     const panels = serialList(i.panelSerials);
     const batteries = serialList(i.batterySerials);
-    const capacity = Number.isFinite(i.capacityKwp) ? `${i.capacityKwp} kWp` : "";
+    const capacity = Number.isFinite(i.capacityKwp) ? `${Math.round(i.capacityKwp * 100) / 100} kWp` : "";
     const panelCount = panelCountOf(i);
     const meta = [
         plural(inverters.length, ["MX2250", "MX2250s"]),
         plural(panelCount, ["panel", "panels"]),
         capacity,
         batteryGroups(i).map((g) => `${g.serials.length} ${g.name}`).join(" + "),
-        i.address,
     ].filter(Boolean).join(" · ");
     const details = entryShell(i.clientName, meta, null, {
         dateText: formatInstallDate(i.installDate) || "No install date",
     });
 
-    const added = `${formatDate(toDate(i.createdAt))}${i.createdBy ? ` by ${i.createdBy}` : ""}`
-        + (i.source === "sheet" ? " (imported from the Google Sheet)" : "");
+    const added = `${formatDate(toDate(i.createdAt))}${i.createdBy ? ` by ${i.createdBy}` : ""}`;
     const list = el("dl", "admin-details");
     list.append(
-        detailRow("Installation date", formatInstallDate(i.installDate)),
         detailRow("Capacity", capacity),
         detailRow("Address", i.address, { wide: true }),
         detailRow("Contact number", i.contact, { href: i.contact ? `tel:${i.contact.replace(/[^\d+]/g, "")}` : "" }),
@@ -5077,20 +4996,19 @@ function renderInstall(i) {
         list.append(detailRow("Last edited",
             `${formatDate(toDate(i.updatedAt))}${i.updatedBy ? ` by ${i.updatedBy}` : ""}`, { wide: true }));
     }
-    list.append(detailRow("Install ID", i.id));
 
     // Edit / Delete, above the details like the stage stepper, for installs
     // this account may change.
     if (canEditInstall()) {
         const actions = el("div", "admin-actions admin-install-entry-actions");
         const error = el("span", "admin-action-error");
-        const edit = el("button", "admin-action admin-action-primary");
+        const edit = el("button", "admin-action admin-edit-btn");
         edit.type = "button";
-        edit.append(el("span", "material-symbols-rounded", "edit"), "Edit");
+        edit.textContent = "Edit";
         edit.addEventListener("click", () => showInstallForm(i));
         const remove = el("button", "admin-action admin-action-danger");
         remove.type = "button";
-        remove.append(el("span", "material-symbols-rounded", "delete"), "Delete");
+        remove.textContent = "Delete";
         remove.addEventListener("click", async () => {
             if (!confirm(`Delete the installation for ${i.clientName}? Its ${plural(inverters.length, ["MX2250", "MX2250s"])} and ${plural(panelCount, ["panel", "panels"])} will stop counting toward the portfolio totals. This can't be undone.`)) return;
             remove.disabled = true;
@@ -5108,8 +5026,9 @@ function renderInstall(i) {
                 edit.disabled = false;
             }
         });
-        actions.append(error, edit);
+        actions.append(error);
         if (canDeleteInstall(i)) actions.append(remove);
+        actions.append(edit);
         details.append(actions);
     }
     details.append(entryDetails(i, list));
@@ -5123,15 +5042,7 @@ function showInstallForm(install) {
     selected = install ? { tab: "installs", id: install.id } : null;
     // The encoder's new-install form is its home page: no back button there.
     setBackButton({ hidden: role === "user" && !install });
-    detailPane.querySelector(".admin-detail-kind").textContent = install ? "Edit installation" : "New installation";
-    const main = el("div", "admin-entry-main");
-    main.append(
-        el("span", "admin-entry-title", install ? install.clientName : "Add an installation"),
-        el("span", "admin-entry-meta", install
-            ? "Change the details or serial numbers, then save."
-            : "Enter the client's details and the serial numbers that were installed."),
-    );
-    detailPane.querySelector(".admin-detail-title").replaceChildren(main);
+    setPaneTitle(install ? "Edit installation" : "Add installation");
     detailPane.querySelector(".admin-detail-body").replaceChildren(installForm(install));
     overview.hidden = true;
     detailPane.hidden = false;
@@ -5664,7 +5575,7 @@ function installForm(install) {
         countStat.value.textContent = String(count);
         countStat.note.textContent = unserialised
             ? `${count - unserialised} from serials + ${unserialised} without`
-            : "from serials";
+            : "";
         const kwp = capacityOf(count);
         capacityStat.value.textContent = kwp === null ? "—" : `${kwp} kWp`;
         const kept = install && Number.isFinite(install.capacityKwp) && count === panelCountOf(install)
@@ -5675,21 +5586,20 @@ function installForm(install) {
     };
     const updateInverterStat = () => {
         inverterStat.value.textContent = String(readInverters().valid.length);
-        inverterStat.note.textContent = "micro inverters";
     };
     inverters.input.addEventListener("input", updateInverterStat);
     updateInverterStat();
     panels.input.addEventListener("input", updateCapacity);
     updateCapacity();
 
-    const actions = el("div", "admin-install-form-actions");
+    const actions = el("div", "admin-install-form-actions admin-inv-form-actions");
     const error = el("p", "admin-action-error admin-install-error");
     error.setAttribute("role", "alert");
     const save = el("button", "admin-action admin-action-primary");
     save.type = "submit";
-    const saveLabel = install ? "Save changes" : "Add installation";
-    save.append(el("span", "material-symbols-rounded", "check_circle"), saveLabel);
-    actions.append(error);
+    const saveLabel = install ? "Save" : "Add installation";
+    save.append(saveLabel);
+    actions.append(error, save);
     if (install) {
         const cancel = el("button", "admin-action");
         cancel.type = "button";
@@ -5697,7 +5607,6 @@ function installForm(install) {
         cancel.addEventListener("click", () => showEntry("installs", install.id));
         actions.append(cancel);
     }
-    actions.append(save);
     form.append(grid, actions);
 
     const fail = (message, input) => {
@@ -5746,7 +5655,7 @@ function installForm(install) {
             console.error("Admin: saving installation failed", err);
             error.textContent = installErrorMessage(err);
             save.disabled = false;
-            save.replaceChildren(el("span", "material-symbols-rounded", "check_circle"), saveLabel);
+            save.textContent = saveLabel;
         }
     });
     return form;
@@ -6306,7 +6215,7 @@ function entryTools(tab, entry, errorText) {
     if (EDIT_FIELDS[tab] && can(tab, "edit")) {
         const edit = el("button", "admin-action admin-edit-btn");
         edit.type = "button";
-        edit.append(el("span", "material-symbols-rounded", "edit"), "Edit details");
+        edit.textContent = "Edit";
         edit.addEventListener("click", () => showEditForm(tab, entry));
         tools.push(edit);
     }
@@ -6316,7 +6225,7 @@ function entryTools(tab, entry, errorText) {
 function deleteButton(tab, entry, errorText) {
     const remove = el("button", "admin-action admin-action-danger");
     remove.type = "button";
-    remove.append(el("span", "material-symbols-rounded", "delete"), "Delete");
+    remove.textContent = "Delete";
     remove.addEventListener("click", async () => {
         const jobs = jobsIn(tab, entry);
         const more = jobs.length - 1;
@@ -6386,19 +6295,7 @@ function showEditForm(tab, entry) {
     formOpen = true;
     selected = entry ? { tab, id: entry.id } : null;
     setBackButton();
-    detailPane.querySelector(".admin-detail-kind").textContent = `${entry ? "Edit" : "New"} ${TABS[tab].label.toLowerCase()}`;
-    const main = el("div", "admin-entry-main");
-    main.append(
-        el("span", "admin-entry-title", entry ? entry.name || "(no name)" : tab === "visits" ? "Add an ocular visit request" : "Add a waitlist sign-up"),
-        el("span", "admin-entry-meta", !entry
-            ? tab === "visits"
-                ? "For a client who called, messaged or walked in. Add their bills if you have them."
-                : "For someone who asked to join the waitlist by phone or message."
-            : tab === "visits"
-                ? "Correct the client's details, or add their electricity bills, then save."
-                : "Correct the contact details, or change the order (e.g. move them to another system), then save."),
-    );
-    detailPane.querySelector(".admin-detail-title").replaceChildren(main);
+    setPaneTitle(entry ? `Edit ${entry.name || "entry"}` : tab === "visits" ? "Add visit request" : "Add sign-up");
     detailPane.querySelector(".admin-detail-body").replaceChildren(editForm(tab, entry));
     overview.hidden = true;
     detailPane.hidden = false;
@@ -6438,7 +6335,7 @@ function filesField(kept, added, noun, showError) {
     const row = (name, detail, onRemove, isNew) => {
         const item = el("li", isNew ? "admin-edit-file is-new" : "admin-edit-file");
         item.append(
-            el("span", "material-symbols-rounded", /\.pdf$/i.test(name) ? "picture_as_pdf" : "image"),
+            el("span", "material-symbols-rounded", /\.pdf$/i.test(name) ? "draft" : "image"),
             el("span", "admin-edit-file-name", name),
             el("span", "admin-edit-file-detail", detail),
         );
@@ -6564,7 +6461,7 @@ function editForm(tab, entry) {
         grid.append(filesField(kept, added, noun, (text) => { error.textContent = text; }));
     }
 
-    const actions = el("div", "admin-install-form-actions");
+    const actions = el("div", "admin-install-form-actions admin-inv-form-actions");
     const error = el("p", "admin-action-error admin-install-error");
     error.setAttribute("role", "alert");
     const cancel = el("button", "admin-action");
@@ -6573,9 +6470,9 @@ function editForm(tab, entry) {
     cancel.addEventListener("click", () => (entry ? showEntry(tab, entry.id) : closeEntry()));
     const save = el("button", "admin-action admin-action-primary");
     save.type = "submit";
-    const saveLabel = entry ? "Save changes" : tab === "visits" ? "Add visit request" : "Add sign-up";
-    save.append(el("span", "material-symbols-rounded", "check_circle"), saveLabel);
-    actions.append(error, cancel, save);
+    const saveLabel = entry ? "Save" : tab === "visits" ? "Add visit request" : "Add sign-up";
+    save.append(saveLabel);
+    actions.append(error, save, cancel);
     // A waitlist sign-up's order: a new one needs it, and an existing one can
     // be changed or moved to another system (e.g. from the MAU5000 Elite to
     // the SigenStor Neo). Not offered for a sign-up whose system isn't listed.
@@ -6654,7 +6551,7 @@ function editForm(tab, entry) {
                 : "Couldn't save. Check your connection and try again.";
             save.disabled = false;
             cancel.disabled = false;
-            save.replaceChildren(el("span", "material-symbols-rounded", "check_circle"), saveLabel);
+            save.textContent = saveLabel;
         }
     });
     return form;
@@ -6679,7 +6576,7 @@ function installTools(job, errorText) {
                 await firestore.deleteDoc(entryRef("visits", job));
                 await deleteInstallFiles(job, files);
                 openJob = { visitId: "", id: "" };
-                await loadSubmissions({ quiet: true });
+                await loadSubmissions();
             } catch (err) {
                 console.error("Admin: deleting an install failed", err);
                 errorText.textContent = err.code === "permission-denied"
@@ -6715,15 +6612,7 @@ function showInstallTicketForm(v, job = null) {
     formOpen = true;
     selected = { tab: "visits", id: v.id };
     setBackButton();
-    detailPane.querySelector(".admin-detail-kind").textContent = job ? "Edit install" : "New install";
-    const main = el("div", "admin-entry-main");
-    main.append(
-        el("span", "admin-entry-title", `${job ? installLabel(job) : `Install ${jobsOf(v).length + 1}`} · ${v.name || "(no name)"}`),
-        el("span", "admin-entry-meta", job
-            ? "Its address, roof pin and files. The client's other details are edited on Install 1."
-            : "Another install for this client, with its own stages and quotations. It starts at New."),
-    );
-    detailPane.querySelector(".admin-detail-title").replaceChildren(main);
+    setPaneTitle(job ? `Edit ${installLabel(job)}` : `Add Install ${jobsOf(v).length + 1}`);
     detailPane.querySelector(".admin-detail-body").replaceChildren(installTicketForm(v, job));
     overview.hidden = true;
     detailPane.hidden = false;
@@ -6753,15 +6642,15 @@ function installTicketForm(v, job) {
     const added = [];
     grid.append(addressWrap, roof.box, filesField(kept, added, "install", (text) => { error.textContent = text; }));
 
-    const actions = el("div", "admin-install-form-actions");
+    const actions = el("div", "admin-install-form-actions admin-inv-form-actions");
     const cancel = el("button", "admin-action", "Cancel");
     cancel.type = "button";
     cancel.addEventListener("click", () => showEntry("visits", v.id));
     const save = el("button", "admin-action admin-action-primary");
     save.type = "submit";
-    const saveLabel = job ? "Save changes" : "Add install";
-    save.append(el("span", "material-symbols-rounded", "check_circle"), saveLabel);
-    actions.append(error, cancel, save);
+    const saveLabel = job ? "Save" : "Add install";
+    save.append(saveLabel);
+    actions.append(error, save, cancel);
     form.append(grid, actions);
 
     form.addEventListener("submit", async (e) => {
@@ -6801,7 +6690,7 @@ function installTicketForm(v, job) {
             openJob = { visitId: v.id, id: ref.id };
             formOpen = false;
             selected = { tab: "visits", id: v.id };
-            await loadSubmissions({ quiet: true });
+            await loadSubmissions();
         } catch (err) {
             console.error("Admin: saving an install failed", err);
             // Nothing points to what was just uploaded.
@@ -6811,7 +6700,7 @@ function installTicketForm(v, job) {
                 : "Couldn't save. Check your connection and try again.";
             save.disabled = false;
             cancel.disabled = false;
-            save.replaceChildren(el("span", "material-symbols-rounded", "check_circle"), saveLabel);
+            save.textContent = saveLabel;
         }
     });
     return form;
@@ -7024,7 +6913,7 @@ function waitlistOrderFields(grid, entry = null) {
     const estimate = el("span", "admin-serial-summary");
     const systemWrap = el("label", "admin-field");
     systemWrap.append(el("span", "admin-label", "System *"), system);
-    box.append(el("span", "admin-label", "Order"), systemWrap, row, estimate);
+    box.append(systemWrap, row, estimate);
     grid.prepend(box);
 
     const peso = (n) => `₱${n.toLocaleString()}`;
@@ -7119,45 +7008,42 @@ function showEntry(tab, id) {
     const details = renderEntry(tab, entry);
     details.classList.add("admin-entry-full");
     details.open = true;
-    detailPane.querySelector(".admin-detail-kind").textContent = TABS[tab].label;
-    // The pinned header shows the summary line (name, tags, details, date);
-    // the entry's own summary is hidden in the pane. Inventory items skip it:
-    // their photo, name and category already lead the pane (itemGallery()),
-    // and the stock panel shows the count and status.
-    detailPane.querySelector(".admin-detail-title").replaceChildren(
-        ...[...(tab === "inventory" ? [] : details.querySelector("summary").children)]
-            // The quick − / + stays in the list (a copy wouldn't work).
-            .filter((child) => !child.classList.contains("admin-chevron") && !child.classList.contains("admin-inv-quick"))
-            .map((child) => child.cloneNode(true)),
-    );
+    const sheet = !desktop.matches;
+    // Beside the X in the phone sheet: which page this is.
+    detailPane.querySelector(".admin-detail-kind").textContent = sheet ? tabLabel(tab) : "";
+    // The pinned header: the name, any tag and the full date. The row's second
+    // line is left out, since the stages or details below say it (the feedback
+    // stars stay: they're the rating). Inventory items have no copy: their
+    // photo, name and category already lead the pane (itemGallery()).
+    const heading = tab === "inventory" ? null : details.querySelector(".admin-entry-main").cloneNode(true);
+    if (heading) {
+        if (tab !== "feedback") heading.querySelector(".admin-entry-meta").remove();
+        const date = heading.querySelector(".admin-entry-date");
+        if (date) date.textContent = date.dataset.full;
+    }
+    detailPane.querySelector(".admin-detail-title").replaceChildren(...(heading ? [heading] : []));
     detailPane.querySelector(".admin-detail-body").replaceChildren(details);
-    hydrateThumbs(detailPane.querySelector(".admin-detail-title"));
     overview.hidden = true;
-    const wasShown = !detailPane.hidden;
+    const wasSheet = sheetOpen();
     detailPane.hidden = false;
-    const sheet = opensInSheet(tab);
     detailPane.classList.toggle("admin-sheet", sheet);
     // A different entry starts at the top; a refresh of the same one stays put.
     if (!sameEntry) {
         mainArea.scrollTop = 0;
         detailPane.scrollTop = 0;
     }
-    if (sheet && !wasShown) slideSheet(true);
+    if (sheet && !wasSheet) slideSheet(true);
     markSelected();
 }
 
-// ---- Phones: Ocular Visits and Waitlist entries open as a full-screen sheet
-// (2026-12-21, at the owner's request), not in place in the list. It's the
-// same detail pane as on desktop, fixed over the page (.admin-sheet), sliding
-// up when it opens and down when its X (the pane's back button) or Escape
-// closes it. Edit details opens inside it. The sheet class goes whenever the
-// pane is hidden, so a form opened later from the list isn't a sheet.
-const SHEET_TABS = new Set(["visits", "waitlist"]);
+// ---- Phones: entries open as a full-screen sheet (Ocular Visits and Waitlist
+// since 2026-12-21, every page since 2026-12-26, at the owner's request), so
+// the list never moves. It's the same detail pane as on desktop, fixed over the
+// page (.admin-sheet), sliding up when it opens and down when its X (the pane's
+// back button) or Escape closes it. Editing opens inside it. The sheet class
+// goes whenever the pane is hidden, so a form opened later from the list isn't
+// a sheet.
 const SHEET_MS = 320;
-
-function opensInSheet(tab) {
-    return !desktop.matches && SHEET_TABS.has(tab);
-}
 
 function sheetOpen() {
     return detailPane.classList.contains("admin-sheet") && !detailPane.hidden;
@@ -7196,7 +7082,7 @@ document.addEventListener("keydown", (e) => {
 function userHome(tab) {
     if (tab === "installs" && can("installs", "edit")) return ["add", "New installation", () => showInstallForm(null)];
     if (tab === "checklists" && can("checklists", "edit")) return ["add_task", "New checklist", () => showChecklistForm(null)];
-    if (tab === "inventory") return ["inventory_2", "Stock on hand", showInventoryHome];
+    if (tab === "inventory") return ["inventory_2", "Restock", showInventoryHome];
     if (tab === "wishlist" && can("wishlist", "edit")) return ["add", "Add to wishlist", () => showWishForm(null)];
     return null;
 }
@@ -7222,7 +7108,7 @@ function closeEntry() {
     detailPane.querySelector(".admin-detail-body").replaceChildren();
     detailPane.querySelector(".admin-detail-title").replaceChildren();
     // List view: no overview (desktop shows "Select an entry" instead, or, on
-    // the Inventory tab, "Stock on hand"; phones just the list).
+    // the Inventory tab, Restock; phones just the list).
     overview.hidden = document.body.dataset.view !== "overview";
     markSelected();
     if (role === "admin" && desktop.matches && document.body.dataset.view === "list" && activeTab === "inventory") showInventoryHome();
@@ -7233,7 +7119,8 @@ function closeEntry() {
 function setBackButton({ hidden = false } = {}) {
     const back = detailPane.querySelector(".admin-back");
     back.hidden = hidden;
-    const home = role === "user" ? userHome(activeTab) : null;
+    // In the phone sheet it's always the X.
+    const home = role === "user" && !(selected && !desktop.matches) ? userHome(activeTab) : null;
     back.replaceChildren(el("span", "material-symbols-rounded", home ? home[0] : "close"), home ? home[1] : "Close");
 }
 
@@ -7247,101 +7134,17 @@ function markSelected() {
     });
 }
 
-// On desktop a sidebar entry opens in the pane instead of expanding in place.
-// On phones it expands in place, animated, and opening one closes the one
-// already open in that list.
+// A row opens its entry in the pane (a sheet on phones), never in place.
 document.querySelectorAll(".admin-list").forEach((list) => {
     list.addEventListener("click", (e) => {
         const summary = e.target.closest("summary");
-        if (!summary || !list.contains(summary)) return;
-        if (desktop.matches || (opensInSheet(list.dataset.list) && !e.defaultPrevented)) {
-            e.preventDefault();
-            showEntry(list.dataset.list, summary.parentElement.dataset.id);
-            return;
-        }
-        if (e.defaultPrevented) return;
-        const details = summary.parentElement;
-        if (!details.classList.contains("admin-entry")) return;
+        if (!summary || !list.contains(summary) || e.defaultPrevented) return;
         e.preventDefault();
-        if (details.open && !details.closing) {
-            animateEntry(details, false);
-            return;
-        }
-        list.querySelectorAll(".admin-entry[open]").forEach((other) => {
-            if (other !== details && !other.closing) animateEntry(other, false);
-        });
-        animateEntry(details, true);
+        showEntry(list.dataset.list, summary.parentElement.dataset.id);
     });
 });
 
-// Opens or closes a phone list entry with a height animation. `closing` marks
-// an entry that's still open but on its way shut. Reduced motion just
-// toggles it. Once open, the entry is scrolled into view if closing the one
-// above pulled its top under the fixed top bar.
-const ENTRY_ANIM_MS = 380;
-const ENTRY_EASE = "cubic-bezier(0.4, 0, 0.2, 1)";
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-
-function entryClosedHeight(details) {
-    const style = getComputedStyle(details);
-    const summary = details.querySelector(":scope > summary");
-    return summary.offsetHeight
-        + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
-        + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
-}
-
-function animateEntry(details, open) {
-    // Start from where it is now, even mid-animation.
-    const from = details.offsetHeight;
-    if (details.entryAnim) {
-        details.entryAnim.cancel();
-        details.entryAnim = null;
-    }
-    (details.contentAnims || []).forEach((a) => a.cancel());
-    details.contentAnims = null;
-    details.closing = false;
-    details.classList.remove("admin-entry-closing");
-    if (open) details.open = true;
-    const to = open ? details.offsetHeight : entryClosedHeight(details);
-    const done = () => {
-        details.entryAnim = null;
-        details.style.overflow = "";
-        if (!open) {
-            details.closing = false;
-            details.classList.remove("admin-entry-closing");
-            details.open = false;
-        } else {
-            revealEntry(details);
-        }
-    };
-    if (reduceMotion.matches || from === to) {
-        done();
-        return;
-    }
-    if (!open) {
-        details.closing = true;
-        details.classList.add("admin-entry-closing");
-    }
-    details.style.overflow = "hidden";
-    const timing = { duration: ENTRY_ANIM_MS, easing: ENTRY_EASE };
-    const anim = details.animate({ height: [`${from}px`, `${to}px`] }, timing);
-    details.entryAnim = anim;
-    anim.onfinish = done;
-    // The details fade and slide in (or out) as the entry grows (or shrinks).
-    const shown = { opacity: 1, transform: "translateY(0)" };
-    const hidden = { opacity: 0, transform: "translateY(-8px)" };
-    details.contentAnims = [...details.children]
-        .filter((child) => child.tagName !== "SUMMARY")
-        .map((child) => child.animate(open ? [hidden, shown] : [shown, hidden], timing));
-}
-
-function revealEntry(details) {
-    const barBottom = 72; // the phone top bar is 64px
-    const top = details.getBoundingClientRect().top;
-    if (top < barBottom) {
-        window.scrollTo({ top: window.scrollY + top - barBottom, behavior: reduceMotion.matches ? "auto" : "smooth" });
-    }
-}
 
 // The open entry in the pane can't be collapsed. The system presets' fold-up
 // cards (also <details>) still open and close.
@@ -7352,7 +7155,7 @@ detailPane.addEventListener("click", (e) => {
 
 detailPane.querySelector(".admin-back").addEventListener("click", () => (sheetOpen() ? closeSheet() : closeEntry()));
 
-// Shrinking to the phone layout: back to entries opening in place.
+// Shrinking to the phone layout: back to the list.
 desktop.addEventListener("change", () => {
     if (!desktop.matches && selected) closeEntry();
     else if (role === "admin" && !selected && !formOpen) {
@@ -7440,6 +7243,7 @@ function showPlanner(page) {
 for (const page of ["todo", "calendar"]) plannerNav[page].addEventListener("click", () => showPlanner(page));
 
 initPlanner({
+    skeleton: () => skeletonRows(5, { photo: false }),
     db,
     firestore,
     el,
@@ -7499,6 +7303,7 @@ function showOneDrivePage() {
 
 navOneDrive.addEventListener("click", showOneDrivePage);
 initOneDrive({
+    skeleton: () => skeletonRows(8, { photo: false }),
     pane: oneDrivePane,
     el,
     can: (level) => can("onedrive", level),
@@ -7565,6 +7370,8 @@ initQuotation({
     saveQuote: saveQuotationFor,
     canDrive: () => can("onedrive", "edit"),
     saveDrive: saveToOneDrive,
+    open: showQuotationPage,
+    listsReady: () => (tangeeRecordsReady ? null : new Promise((done) => document.addEventListener("tangee:records", done, { once: true }))),
     loadSettings: async () => {
         const snap = await firestore.getDoc(firestore.doc(db, "settings", "quotation"));
         return snap.exists() ? snap.data() : {};
@@ -7694,14 +7501,8 @@ async function openLinkedEntry(tab, id) {
         return true;
     }
     const row = document.querySelector(`[data-list="${tab}"] .admin-entry[data-id="${CSS.escape(id)}"]`);
-    if (desktop.matches || opensInSheet(tab)) {
-        showEntry(tab, id);
-        if (row && desktop.matches) row.scrollIntoView({ block: "nearest" });
-    } else if (row) {
-        // Phones: open it in its list, at the top of the screen.
-        row.open = true;
-        window.scrollTo({ top: window.scrollY + row.getBoundingClientRect().top - 72 });
-    }
+    showEntry(tab, id);
+    if (row && desktop.matches) row.scrollIntoView({ block: "nearest" });
     return true;
 }
 
@@ -7733,17 +7534,7 @@ function tangeeRecordEntry(type, id) {
 }
 function openFromTangee(tab, id) {
     selectTab(tab);
-    if (desktop.matches || opensInSheet(tab)) {
-        showEntry(tab, id);
-        return;
-    }
-    // Phones: the list, searched down to that entry.
-    const entry = data[tab].find((e) => e.id === id);
-    const name = entry && (entry.name || entry.clientName || entry.fullName);
-    if (name) {
-        search.value = name;
-        renderList();
-    }
+    showEntry(tab, id);
 }
 window.tangeeRecord = (type, id) => {
     const found = tangeeRecordEntry(type, id);
@@ -7754,7 +7545,9 @@ window.tangeeRecord = (type, id) => {
     card.append(el("div", "admin-tg-card-kind", TABS[tab].label));
     const head = el("div", "admin-tg-card-head");
     head.append(...[...details.querySelector("summary").children]
-        .filter((child) => !child.classList.contains("admin-chevron") && !child.classList.contains("admin-inv-quick")));
+        .filter((child) => !child.classList.contains("admin-inv-quick")));
+    // An inventory row's count is in its − / + control, which isn't copied.
+    if (tab === "inventory") head.querySelector(".admin-entry-meta").textContent = [qtyText(entry), entry.category].filter(Boolean).join(" · ");
     card.append(head);
     const list = details.querySelector("dl.admin-details");
     if (list) card.append(list);
@@ -7770,12 +7563,23 @@ window.tangeeRecord = (type, id) => {
         if (jobs.length > 1) quotes.querySelector(".admin-attachments-label").prepend(`${installLabel(job)} · `);
         card.append(quotes);
     }
-    const open = el("button", "admin-tg-card-open", `Open in ${TABS[tab].label}`);
+    const open = el("button", "admin-tg-card-open", `Open in ${tabLabel(tab)}`);
     open.type = "button";
     open.addEventListener("click", () => openFromTangee(tab, entry.id));
     card.append(open);
     hydrateThumbs(card);
     return card;
+};
+// A quotation Tandem made (a ```quotation block): a card with the finished PDF,
+// made here from the Quotation Template (quotationCard() in quotation.js).
+window.tangeeQuotation = (text, getFile) => {
+    if (!role || !can("quotation")) return null;
+    try {
+        const spec = JSON.parse(text);
+        return spec && spec.id ? quotationCard(spec, getFile) : null;
+    } catch {
+        return null;
+    }
 };
 // A card asked for before the lists loaded shows "Loading…"; this redraws it.
 let tangeeRecordsReady = false;
@@ -8165,7 +7969,7 @@ async function combineSureDuplicates() {
     } finally {
         alertBusy = false;
     }
-    if (done) await loadSubmissions({ quiet: true });
+    if (done) await loadSubmissions();
 }
 
 // ----- the page
@@ -8195,7 +7999,7 @@ function renderAlerts() {
         ...section("Possible duplicates", duplicatePairs().map(duplicateCard)),
         ...section("New in OpenSolar", openSolarQuestions().map(openSolarCard)),
     ];
-    if (!parts.length) parts.push(el("p", "admin-alerts-empty", "Nothing needs your answer right now."));
+    if (!parts.length) parts.push(el("p", "admin-alerts-empty", "Nothing to answer."));
     parts.push(...section("Combined", alertInfo.merges.slice(0, 30).map(mergeRow)));
     body.replaceChildren(...parts);
 }
@@ -8230,7 +8034,7 @@ function alertAction(card, button, work) {
         try {
             await work();
             alertBusy = false;
-            await loadSubmissions({ quiet: true });
+            await loadSubmissions();
         } catch (err) {
             alertBusy = false;
             console.error("Admin: alert action failed", err);
@@ -8256,7 +8060,7 @@ function duplicateCard({ a, b, reasons }) {
         side.type = "button";
         const files = serialList(v.attachments).length + serialList(v.roofPhotos).length;
         side.append(
-            el("span", "admin-alert-main", "Main entry"),
+            el("span", "admin-alert-main", "Keep this one"),
             el("span", "admin-alert-name", v.name || "(no name)"),
             ...[visitStageLabel(v), v.phone, v.email, v.address,
                 `${SOURCE_LABELS[sourceOf(v)] || sourceOf(v)} · ${formatDate(toDate(v.createdAt))}`,
@@ -8277,7 +8081,7 @@ function duplicateCard({ a, b, reasons }) {
     const actions = el("div", "admin-alert-actions");
     actions.append(combine, different);
     card.append(
-        el("p", "admin-alert-why", `${reasons.join(", ").replace(/^./, (c) => c.toUpperCase())}. Click the one whose details to keep.`),
+        el("p", "admin-alert-why", reasons.join(", ").replace(/^./, (c) => c.toUpperCase())),
         sides, actions, el("p", "admin-alert-error"),
     );
     alertAction(card, combine, () => combineVisits(keep.id, drop.id, { reasons }));
@@ -8509,19 +8313,14 @@ function checklistPhotoPaths(c) {
         .filter(isChecklistFile);
 }
 
-// The line under a checklist's name: system and each tab's progress.
+// The line under a checklist's name: each tab's progress, or "Complete".
 function checklistMeta(c) {
     const p = checklistProgress(c);
-    const bits = [systemLabel(c)];
+    if (checklistStage(c) === "complete") return "Complete";
+    const bits = [];
     if (p.inspection) for (const tab of CHECKLIST_TABS) bits.push(`${tab.title} ${p[tab.id].done}/${p[tab.id].total}`);
-    else bits.push("Checklist coming soon");
+    else bits.push(systemLabel(c), "Checklist coming soon");
     return bits.filter(Boolean).join(" · ");
-}
-
-function checklistBadge(c) {
-    const stage = checklistStage(c);
-    const kind = stage === "complete" ? "" : stage === "soon" ? "admin-badge-off" : "admin-badge-stage";
-    return el("span", `admin-badge ${kind}`.trim(), CK_STAGES[stage]);
 }
 
 // Who can delete a checklist: Edit + delete, or Edit for one they started.
@@ -8537,7 +8336,7 @@ function openChecklist(c) {
 // One checklist as a list entry. Editors open the form (in the pane, or at the
 // top of the page on phones); for viewers it opens the report.
 function renderChecklist(c) {
-    const details = entryShell(c.clientName, checklistMeta(c), toDate(c.updatedAt) || toDate(c.createdAt), { badge: checklistBadge(c) });
+    const details = entryShell(c.clientName, checklistMeta(c), toDate(c.updatedAt) || toDate(c.createdAt), { dim: checklistStage(c) === "complete" });
     if (can("checklists", "edit")) {
         details.querySelector("summary").addEventListener("click", (e) => {
             e.preventDefault();
@@ -8668,13 +8467,12 @@ function showChecklistForm(c) {
     selected = c ? { tab: "checklists", id: c.id } : null;
     // A user's "New checklist" is their home page: no back button there.
     setBackButton({ hidden: role === "user" && !c });
-    detailPane.querySelector(".admin-detail-kind").textContent = c ? TABS.checklists.label : "New checklist";
+    detailPane.querySelector(".admin-detail-kind").textContent = "";
     const main = el("div", "admin-entry-main");
     const title = el("span", "admin-entry-title", c ? c.clientName || "(no name)" : "New checklist");
-    const meta = el("span", "admin-entry-meta", c ? checklistMeta(c) : "Enter the job's details, then work through each tab.");
-    main.append(title, meta);
+    main.append(title);
     detailPane.querySelector(".admin-detail-title").replaceChildren(main);
-    detailPane.querySelector(".admin-detail-body").replaceChildren(checklistForm(c, { title, meta }));
+    detailPane.querySelector(".admin-detail-body").replaceChildren(checklistForm(c, { title }));
     overview.hidden = true;
     detailPane.hidden = false;
     mainArea.scrollTop = 0;
@@ -8708,7 +8506,6 @@ function checklistForm(existing, header) {
 
     // ---- job details
     const job = el("section", "admin-ck-job");
-    job.append(el("h3", "admin-ck-heading", "Job details"));
     const grid = el("div", "admin-install-grid");
     const field = (label, { wide, required } = {}) => {
         const wrap = el("label", wide ? "admin-field admin-install-wide" : "admin-field");
@@ -9100,7 +8897,7 @@ function checklistForm(existing, header) {
                 frame.target = "_blank";
                 frame.rel = "noopener";
                 frame.title = `Open ${path.split("/").pop()}`;
-                frame.append(el("span", "material-symbols-rounded", "picture_as_pdf"), el("span", "admin-ck-photo-label", "PDF"));
+                frame.append(el("span", "material-symbols-rounded", "draft"), el("span", "admin-ck-photo-label", "PDF"));
                 url.then((href) => { frame.href = href; }).catch(() => frame.classList.add("admin-ck-photo-broken"));
             } else {
                 frame.type = "button";
@@ -9190,7 +8987,6 @@ function checklistForm(existing, header) {
         if (!saved) say(isDirty ? "Not saved yet" : "New checklist: nothing saved yet", isDirty ? "dirty" : "");
         else if (isDirty) say("Unsaved changes", "dirty");
         else say(`Saved${record.updatedAt ? ` · ${formatDate(toDate(record.updatedAt))}` : ""}`, "ok");
-        header.meta.textContent = checklistMeta(state);
     }
 
     async function save() {
@@ -9254,7 +9050,6 @@ function checklistForm(existing, header) {
         }
         selected = { tab: "checklists", id };
         header.title.textContent = state.clientName;
-        detailPane.querySelector(".admin-detail-kind").textContent = TABS.checklists.label;
         setBackButton();
         drawDelete();
         changed();
@@ -9452,7 +9247,6 @@ function renderChecklistOverview() {
     const soon = stages.filter((s) => s === "soon").length;
     if (soon) parts.push({ label: "Checklist coming soon", value: soon, cls: "admin-ov-o0" });
     const figure = segmentBar(parts, { label: "Checklists by stage" });
-    figure.append(el("p", "admin-ov-footnote", `${plural(all.length, ["checklist", "checklists"])} · last activity ${latest ? formatDate(latest) : "—"}`));
     summary.replaceChildren(figure);
 
     const rows = [...all].sort((a, b) => (toDate(b.updatedAt) || toDate(b.createdAt) || 0) - (toDate(a.updatedAt) || toDate(a.createdAt) || 0)).slice(0, 12);
@@ -9548,18 +9342,18 @@ const INV_MAX_QTY = 1000000;
 const INV_CATEGORIES = ["Cables & Wiring", "Connectors", "Major Equipment", "Mounting & Racking", "Grounding Hardware"];
 const INV_UNITS = ["pcs", "mtrs"];
 const INV_REASONS = {
-    create: { label: "Added to inventory", icon: "add_box" },
-    restock: { label: "Stock added", icon: "add_circle" },
-    use: { label: "Used", icon: "remove_circle" },
-    count: { label: "Count corrected", icon: "fact_check" },
+    create: { label: "Added to inventory" },
+    restock: { label: "Stock added" },
+    use: { label: "Used" },
+    count: { label: "Count corrected" },
 };
 // The stock panel's three ways to change the count.
 const INV_MODES = [
-    { key: "use", label: "Use", icon: "remove" },
-    { key: "restock", label: "Add stock", icon: "add" },
-    { key: "count", label: "Set count", icon: "fact_check" },
+    { key: "use", label: "Use" },
+    { key: "restock", label: "Add" },
+    { key: "count", label: "Set count" },
 ];
-// "Restock needed" filter on the Inventory tab.
+// "Restock" filter on the Inventory tab.
 let lowOnly = false;
 // Category chip on the Inventory tab: "all", a category, or "" (no category).
 let activeCategory = "all";
@@ -9567,7 +9361,8 @@ let activeCategory = "all";
 let itemFormOpen = false;
 
 const inventoryActions = document.querySelector(".admin-inventory-actions");
-const lowFilterButton = inventoryActions.querySelector(".admin-low-filter");
+const inventoryFilters = document.querySelector(".admin-inv-filters");
+const lowFilterButton = inventoryFilters.querySelector(".admin-low-filter");
 const categoryFilter = document.querySelector(".admin-category-filter");
 
 const qtyOf = (item) => (Number.isInteger(item.qty) ? item.qty : 0);
@@ -9584,17 +9379,10 @@ function stockState(item) {
 
 const needsRestock = (item) => stockState(item) !== "ok";
 
-function stockStateText(item) {
-    const state = stockState(item);
-    if (state === "out") return "Out of stock";
-    if (state === "low") return `Restock needed · at or below ${item.lowAt.toLocaleString()}`;
-    return item.lowAt > 0 ? `In stock · restock at ${item.lowAt.toLocaleString()}` : "In stock";
-}
-
 function stockBadge(item) {
     const state = stockState(item);
     if (state === "ok") return null;
-    return el("span", `admin-badge ${state === "out" ? "admin-badge-stale" : "admin-badge-warn"}`, state === "out" ? "Out of stock" : "Restock");
+    return el("span", `admin-badge ${state === "out" ? "admin-badge-stale" : "admin-badge-warn"}`, state === "out" ? "Out of stock" : "Low");
 }
 
 // Out of stock first, then low, then the rest; by name within each.
@@ -9795,6 +9583,22 @@ async function deletePhotos(paths) {
     })));
 }
 
+// Grey placeholder rows, the shape of a list row: the admin page's one loading
+// state. Only the Inventory's rows have a photo.
+function skeletonRows(n, { photo = true } = {}) {
+    const box = el("div", photo ? "admin-inv-skeleton" : "admin-inv-skeleton admin-inv-skeleton-plain");
+    box.setAttribute("role", "status");
+    box.setAttribute("aria-label", "Loading");
+    for (let i = 0; i < n; i++) {
+        const row = el("div", "admin-inv-skeleton-row");
+        row.append(el("span"), el("span"), el("span"));
+        box.append(row);
+    }
+    return box;
+}
+
+const listSkeleton = (tab) => skeletonRows(8, { photo: tab === "inventory" });
+
 // The square photo beside an item's name (its first photo, or a box icon).
 function itemThumb(item) {
     const path = serialList(item.photos)[0];
@@ -9828,26 +9632,34 @@ function hydrateThumbs(root) {
     }
 }
 
-// The open item's photo, shown like a social media profile: a square photo
-// (tap to view full size, with the others) beside the item's name and
-// category. No photo yet: a dashed box that opens the edit form.
+// The top of an open item: its photo (tap to view full size, with the
+// others), name and category, and Edit. No photo yet: the box opens the edit
+// form, for someone who can edit.
 function itemGallery(item) {
     const paths = serialList(item.photos);
-    const profile = el("figure", "admin-inv-profile");
-    const avatar = el("button", paths.length ? "admin-inv-avatar" : "admin-inv-avatar admin-inv-avatar-empty");
-    avatar.type = "button";
-    const info = el("figcaption", "admin-inv-profile-info");
-    info.append(el("strong", "admin-inv-profile-name", item.name));
-    // View-only accounts have no stock panel, so the count shows here.
-    const sub = (can("inventory", "edit") ? [item.category, unitOf(item)] : [qtyText(item), item.category]).filter(Boolean).join(" · ");
-    if (sub) info.append(el("span", "admin-inv-profile-sub", sub));
+    const editable = can("inventory", "edit");
+    const profile = el("div", "admin-inv-profile");
+    const avatar = el(paths.length || editable ? "button" : "span", paths.length ? "admin-inv-avatar" : "admin-inv-avatar admin-inv-avatar-empty");
+    if (avatar.tagName === "BUTTON") avatar.type = "button";
+    const info = el("div", "admin-inv-profile-info");
+    info.append(
+        el("h2", "admin-inv-profile-name", item.name),
+        el("span", "admin-inv-profile-sub", [item.category, paths.length > 1 && `${paths.length} photos`].filter(Boolean).join(" · ")),
+    );
     profile.append(avatar, info);
+    if (editable) {
+        const edit = el("button", "admin-action", "Edit");
+        edit.type = "button";
+        edit.addEventListener("click", () => showItemForm(item));
+        profile.append(edit);
+    }
 
     if (!paths.length) {
-        avatar.setAttribute("aria-label", "Add a photo");
-        avatar.append(el("span", "material-symbols-rounded", "add_a_photo"));
-        avatar.addEventListener("click", () => showItemForm(item));
-        info.append(el("span", "admin-inv-profile-hint", "No photo yet. Tap the box to add one."));
+        avatar.append(el("span", "material-symbols-rounded", editable ? "add_a_photo" : "inventory_2"));
+        if (editable) {
+            avatar.setAttribute("aria-label", "Add a photo");
+            avatar.addEventListener("click", () => showItemForm(item));
+        }
         return { node: profile, load: () => {} };
     }
 
@@ -9861,13 +9673,6 @@ function itemGallery(item) {
         if (images.length) openViewer(images, Math.min(i, images.length - 1));
     };
     avatar.addEventListener("click", () => open(0));
-    if (paths.length > 1) {
-        const more = el("button", "admin-inv-profile-photos");
-        more.type = "button";
-        more.append(el("span", "material-symbols-rounded", "photo_library"), `${paths.length} photos`);
-        more.addEventListener("click", () => open(0));
-        info.append(more);
-    }
     // The profile photo is the first photo's thumbnail; the viewer gets the
     // full photos.
     const load = () => {
@@ -9936,8 +9741,6 @@ function quickStepper(item) {
     };
     minus.addEventListener("click", tap(-1));
     plus.addEventListener("click", tap(1));
-    // A click between the buttons shouldn't open the item either.
-    box.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); });
     draw();
     return box;
 }
@@ -10050,93 +9853,52 @@ for (const type of ["change", "cancel"]) {
 }
 
 // Re-draws after a count change (quick − / + or the item's stock panel)
-// without opening or scrolling to anything:
-// the list (keeping open rows open on phones), the counts and filter, and the
-// open item or the installer's home if they're showing.
+// without opening or scrolling to anything: the list, the counts and filter,
+// and the open item or the Restock pane if they're showing.
 function redrawInventory(item) {
-    const openIds = [...document.querySelectorAll('[data-list="inventory"] .admin-entry[open]')].map((d) => d.dataset.id);
-    data.inventory.sort(byStock);
+    // Not sorted again (that waits for the next load), so a row never moves
+    // away from under a finger.
     renderStats();
     renderList();
-    for (const id of openIds) {
-        const node = document.querySelector(`[data-list="inventory"] [data-id="${CSS.escape(id)}"]`);
-        if (node) node.open = true;
-    }
     if (selected && selected.tab === "inventory" && selected.id === item.id && !formOpen) showEntry("inventory", item.id);
     else if (inventoryHomeShown()) showInventoryHome();
 }
 
 function renderInventoryItem(item) {
-    const meta = [qtyText(item), item.category].filter(Boolean).join(" · ");
-    const details = entryShell(item.name, meta, toDate(item.updatedAt) || toDate(item.createdAt));
-    details.classList.add("admin-inv-entry", `admin-inv-entry-${stockState(item)}`);
+    // One line under the name: the unit, then a tag only when it's low or out.
+    // The category is the list's heading, and the count is on the right.
+    const details = entryShell(item.name, unitOf(item), null);
+    details.classList.add("admin-inv-entry");
     const summary = details.querySelector("summary");
-    // The Restock / Out of stock tag goes on its own line under the count, so
-    // the name keeps the full width.
+    const line = el("span", "admin-inv-line");
+    summary.querySelector(".admin-entry-main").append(line);
+    line.append(summary.querySelector(".admin-entry-meta"));
     const badge = stockBadge(item);
-    if (badge) {
-        const tagLine = el("span", "admin-inv-tagline");
-        tagLine.append(badge);
-        summary.querySelector(".admin-entry-main").append(tagLine);
-    }
+    if (badge) line.append(badge);
     summary.prepend(itemThumb(item));
-    if (can("inventory", "edit")) summary.insertBefore(quickStepper(item), summary.querySelector(".admin-entry-date"));
-
-    const actions = el("div", "admin-actions admin-install-entry-actions");
-    const error = el("span", "admin-action-error");
-    actions.append(error);
-    if (can("inventory", "edit")) {
-        const edit = el("button", "admin-action");
-        edit.type = "button";
-        edit.append(el("span", "material-symbols-rounded", "edit"), "Edit item");
-        edit.addEventListener("click", () => showItemForm(item));
-        actions.append(edit);
-    }
-    if (canDeleteItem(item)) {
-        const remove = el("button", "admin-action admin-action-danger");
-        remove.type = "button";
-        remove.append(el("span", "material-symbols-rounded", "delete"), "Delete");
-        remove.addEventListener("click", async () => {
-            if (!confirm(`Delete ${item.name} from the inventory? Its photos are deleted too. Its history stays on record. This can't be undone.`)) return;
-            remove.disabled = true;
-            error.textContent = "";
-            try {
-                await deleteItem(item);
-                selected = null;
-                await loadSubmissions();
-                closeEntry();
-            } catch (err) {
-                console.error("Admin: deleting inventory item failed", err);
-                error.textContent = inventoryErrorMessage(err);
-                remove.disabled = false;
-            }
-        });
-        actions.append(remove);
-    }
+    summary.append(can("inventory", "edit") ? quickStepper(item) : el("span", "admin-inv-quick admin-inv-quick-count", qtyOf(item).toLocaleString()));
 
     const body = el("div", "admin-inv");
     const gallery = itemGallery(item);
-    body.append(gallery.node);
-    if (can("inventory", "edit")) body.append(stockPanel(item));
+    body.append(gallery.node, stockPanel(item));
 
-    const list = el("dl", "admin-details");
-    list.append(
-        detailRow("Category", item.category),
-        detailRow("Unit", unitOf(item)),
+    const rows = [
+        detailRow("Restock at", item.lowAt > 0 ? qtyText(item, item.lowAt) : ""),
         detailRow("Supplier", supplierLabel(item)),
-        detailRow("Restock level", item.lowAt > 0 ? `At or below ${qtyText(item, item.lowAt)}` : "No warning set"),
         detailRow("Note", item.note, { wide: true }),
-        detailRow("Added", `${formatDate(toDate(item.createdAt))}${item.createdBy ? ` by ${item.createdBy}` : ""}`, { wide: true }),
-        detailRow("Last updated", `${formatDate(toDate(item.updatedAt))}${item.updatedBy ? ` by ${item.updatedBy}` : ""}`, { wide: true }),
-    );
-    body.append(list);
+    ];
+    if (rows.some((row) => !row.classList.contains("admin-detail-empty"))) {
+        const list = el("dl", "admin-details");
+        list.append(...rows);
+        body.append(list);
+    }
 
     const history = el("section", "admin-inv-history");
-    const historyList = el("ol", "admin-inv-log");
-    history.append(el("h3", "admin-ck-section-title", "History"), historyList);
+    const historyList = el("div", "admin-inv-log");
+    history.append(el("h3", "admin-inv-heading", "History"), historyList);
     body.append(history);
 
-    details.append(actions, body);
+    details.append(body);
     // Photos and history load the first time the entry is opened.
     let loaded = false;
     details.addEventListener("toggle", () => {
@@ -10148,9 +9910,10 @@ function renderInventoryItem(item) {
     return details;
 }
 
-// The count and the Use / Add stock / Set count controls. There's no save
-// button: a change saves itself PANEL_SAVE_MS after the last tap or keystroke
-// (a "Saving in a moment… Cancel" line shows meanwhile). It waits while the
+// The count and the Use / Add / Set count controls (view-only accounts: just
+// the count). There's no save button: a change saves itself PANEL_SAVE_MS
+// after the last tap or keystroke ("Saving… Cancel" shows meanwhile, in space
+// that's always kept for it, so nothing on the page moves). It waits while the
 // "Used for" or note field is being typed in, and saves once you leave the
 // field (or press Enter). Use and Add stock start at 0, so nothing is saved
 // until you choose an amount; Set count starts at the current count.
@@ -10161,15 +9924,18 @@ const panelModes = new Map();
 const panelFlushes = new Set();
 
 function stockPanel(item) {
-    const panel = el("section", `admin-inv-stock admin-inv-stock-${stockState(item)}`);
-    const top = el("div", "admin-inv-top");
+    const panel = el("section", "admin-inv-stock");
     const count = el("div", "admin-inv-count");
     count.append(el("span", "admin-inv-qty", qtyOf(item).toLocaleString()), el("span", "admin-inv-unit", unitOf(item)));
-    const state = el("span", "admin-inv-state");
-    state.append(el("span", "admin-inv-state-dot"), stockStateText(item));
-    top.append(count, state);
+    const badge = stockBadge(item);
+    if (badge) count.append(badge);
+    if (!can("inventory", "edit")) {
+        panel.append(count);
+        return panel;
+    }
 
-    let mode = panelModes.get(item.id) || "use";
+    // With none left there's nothing to use, so it starts on Add.
+    let mode = panelModes.get(item.id) || (qtyOf(item) > 0 ? "use" : "restock");
     const startAmount = () => (mode === "count" ? String(qtyOf(item)) : "0");
     const modes = el("div", "admin-inv-modes");
     modes.setAttribute("role", "group");
@@ -10178,7 +9944,7 @@ function stockPanel(item) {
         const button = el("button", "admin-inv-mode");
         button.type = "button";
         button.dataset.mode = m.key;
-        button.append(el("span", "material-symbols-rounded", m.icon), m.label);
+        button.append(m.label);
         button.addEventListener("click", () => {
             if (mode === m.key) return;
             // Switching drops a change that hasn't saved yet.
@@ -10204,6 +9970,7 @@ function stockPanel(item) {
     amount.min = "0";
     amount.max = String(INV_MAX_QTY);
     amount.step = "1";
+    amount.setAttribute("aria-label", "Amount");
     amount.value = startAmount();
     const plus = el("button", "admin-inv-step");
     plus.type = "button";
@@ -10211,30 +9978,26 @@ function stockPanel(item) {
     plus.append(el("span", "material-symbols-rounded", "add"));
     stepper.append(minus, amount, plus);
     const preview = el("div", "admin-inv-preview");
-    const stepRow = el("div", "admin-inv-steprow");
-    stepRow.append(stepper, preview);
 
     // Use: which job it's for (suggests clients from Ocular Visits).
     const jobWrap = el("label", "admin-field admin-inv-field");
     const job = el("input");
     job.type = "text";
     job.maxLength = 150;
-    job.placeholder = "Client or job (optional)";
     const jobs = el("datalist");
     jobs.id = `inv-jobs-${item.id}`;
     const names = [...new Set(data.visits.map((v) => v.name).filter(Boolean))].slice(0, 300);
     jobs.append(...names.map((name) => { const o = el("option"); o.value = name; return o; }));
     job.setAttribute("list", jobs.id);
-    jobWrap.append(el("span", "admin-label", "Used for"), job, jobs);
+    jobWrap.append(el("span", "admin-label", "Client or job"), job, jobs);
 
     const noteWrap = el("label", "admin-field admin-inv-field");
     const note = el("input");
     note.type = "text";
     note.maxLength = 300;
-    note.placeholder = "Note (optional)";
     noteWrap.append(el("span", "admin-label", "Note"), note);
 
-    // "Saving in a moment… Cancel" / "Saving…" / "Saved" / an error.
+    // "Saving… Cancel" / "Saved" / an error.
     const status = el("p", "admin-inv-autosave");
     status.setAttribute("role", "status");
     const statusText = el("span", "admin-inv-autosave-text");
@@ -10242,13 +10005,10 @@ function stockPanel(item) {
     cancel.type = "button";
     cancel.textContent = "Cancel";
     status.append(statusText, cancel);
-    // Hidden while empty, so the panel's bottom edge is its padding, like
-    // its sides.
     const say = (text, tone = "", canCancel = false) => {
         statusText.textContent = text;
         status.dataset.tone = tone;
         cancel.hidden = !canCancel;
-        status.hidden = !text;
     };
 
     const read = () => {
@@ -10276,18 +10036,9 @@ function stockPanel(item) {
         const problem = problemWith(n);
         preview.replaceChildren();
         if (problem) preview.append(el("span", "admin-inv-preview-bad", problem));
-        else if (problem === null) {
-            preview.append(el("span", "", mode === "count"
-                ? "Change the number to correct the count"
-                : mode === "use" ? "Tap + for how many were used" : "Tap + for how many were added"));
-        } else {
+        else if (problem === "") {
             const next = mode === "use" ? qty - n : mode === "restock" ? qty + n : n;
-            preview.append(
-                el("span", "", qty.toLocaleString()),
-                el("span", "material-symbols-rounded", "arrow_forward"),
-                el("strong", "", qtyText(item, next)),
-            );
-            if (item.lowAt > 0 && next <= item.lowAt) preview.append(el("span", "admin-badge admin-badge-warn", next <= 0 ? "Out of stock" : "Restock"));
+            preview.append(`${qty.toLocaleString()} → `, el("strong", "", qtyText(item, next)));
         }
         minus.disabled = !(n > 0);
         plus.disabled = mode === "use" && n >= qty;
@@ -10319,10 +10070,10 @@ function stockPanel(item) {
         }
         panelFlushes.add(flush);
         if (typing()) {
-            say("Saves when you finish typing", "wait", true);
+            say("Not saved yet", "wait", true);
             return;
         }
-        say("Saving in a moment…", "wait", true);
+        say("Saving…", "wait", true);
         timer = setTimeout(flush, PANEL_SAVE_MS);
     }
 
@@ -10368,10 +10119,16 @@ function stockPanel(item) {
         cancelPending();
         amount.value = startAmount();
         update();
-        say("Cancelled — nothing was saved");
+        say("Not saved");
     });
 
-    panel.append(top, modes, stepRow, jobWrap, noteWrap, status);
+    const result = el("div", "admin-inv-result");
+    result.append(preview, status);
+    const stepRow = el("div", "admin-inv-steprow");
+    stepRow.append(stepper, result);
+    const fields = el("div", "admin-inv-fields");
+    fields.append(jobWrap, noteWrap);
+    panel.append(count, modes, stepRow, fields);
     update();
     say("");
     return panel;
@@ -10414,8 +10171,13 @@ async function changeStock(item, reason, amount, job, note) {
     Object.assign(item, { qty: after, lastLogId: logRef.id, updatedAt: { toDate: () => new Date() }, updatedBy: currentEmail });
 }
 
+// Each item's history as last loaded: shown straight away when the item is
+// drawn again (after a save), so the list doesn't blink while it reloads.
+const itemHistories = new Map();
+
 async function loadItemHistory(item, list) {
-    list.replaceChildren(el("li", "admin-empty", "Loading…"));
+    if (itemHistories.has(item.id)) drawItemHistory(itemHistories.get(item.id), list);
+    else list.replaceChildren(skeletonRows(3));
     try {
         // Filtered by item only (no orderBy), so no composite index is needed.
         const snapshot = await firestore.getDocs(firestore.query(
@@ -10423,37 +10185,52 @@ async function loadItemHistory(item, list) {
             firestore.where("itemId", "==", item.id),
             firestore.limit(200),
         ));
-        const rows = snapshot.docs.map((doc) => doc.data())
+        const logs = snapshot.docs.map((doc) => doc.data())
             .sort((a, b) => (toDate(b.at) || 0) - (toDate(a.at) || 0))
             .slice(0, 30);
-        if (!rows.length) {
-            list.replaceChildren(el("li", "admin-empty", "No changes recorded yet."));
-            return;
-        }
-        list.replaceChildren(...rows.map((log) => {
-            const info = INV_REASONS[log.reason] || { label: log.reason, icon: "history" };
-            const li = el("li", `admin-inv-log-row admin-inv-log-${log.change < 0 ? "down" : "up"}`);
-            li.append(el("span", "material-symbols-rounded admin-inv-log-icon", info.icon));
-            const main = el("div", "admin-inv-log-main");
-            const line = el("div", "admin-inv-log-line");
-            line.append(el("strong", "", info.label), el("span", "", log.job ? ` for ${log.job}` : ""));
-            main.append(line);
-            main.append(el("div", "admin-inv-log-meta", [formatDate(toDate(log.at)), log.by, log.viaTangee ? "via Tandem" : ""].filter(Boolean).join(" · ")));
-            if (log.note) main.append(el("div", "admin-inv-log-note", log.note));
-            const change = el("div", "admin-inv-log-change");
-            change.append(
-                el("strong", "", `${log.change > 0 ? "+" : ""}${(log.change || 0).toLocaleString()}`),
-                el("span", "", `${(log.qtyBefore || 0).toLocaleString()} → ${(log.qtyAfter || 0).toLocaleString()}`),
-            );
-            li.append(main, change);
-            return li;
-        }));
+        itemHistories.set(item.id, logs);
+        drawItemHistory(logs, list);
     } catch (err) {
         console.error("Admin: loading inventory history failed", err);
-        list.replaceChildren(el("li", "admin-muted", err.code === "permission-denied"
+        list.replaceChildren(el("p", "admin-muted", err.code === "permission-denied"
             ? "Couldn't load the history. Publish the latest /firestore.rules in the Firebase console."
             : "Couldn't load the history."));
     }
+}
+
+function drawItemHistory(logs, list) {
+    if (!logs.length) {
+        list.replaceChildren(el("p", "admin-muted", "No changes yet."));
+        return;
+    }
+    const rows = el("ol");
+    rows.append(...logs.map((log) => {
+        const li = el("li", "admin-inv-log-row");
+        const main = el("div", "admin-inv-log-main");
+        const label = (INV_REASONS[log.reason] || { label: log.reason }).label;
+        main.append(
+            el("span", "admin-inv-log-line", log.job ? `${label} for ${log.job}` : label),
+            el("span", "admin-inv-log-meta", [formatDate(toDate(log.at)), log.by, log.viaTangee ? "via Tandem" : ""].filter(Boolean).join(" · ")),
+        );
+        if (log.note) main.append(el("span", "admin-inv-log-note", log.note));
+        const change = el("div", "admin-inv-log-change");
+        const by = log.change || 0;
+        change.append(
+            el("span", "admin-inv-log-line", `${by > 0 ? "+" : by < 0 ? "−" : ""}${Math.abs(by).toLocaleString()}`),
+            el("span", "admin-inv-log-meta", `${(log.qtyBefore || 0).toLocaleString()} → ${(log.qtyAfter || 0).toLocaleString()}`),
+        );
+        li.append(main, change);
+        return li;
+    }));
+    list.replaceChildren(rows);
+}
+
+// A form's or home pane's heading: just a title.
+function setPaneTitle(title) {
+    detailPane.querySelector(".admin-detail-kind").textContent = "";
+    const main = el("div", "admin-entry-main");
+    main.append(el("span", "admin-entry-title", title));
+    detailPane.querySelector(".admin-detail-title").replaceChildren(main);
 }
 
 // The add / edit form in the detail pane (top of the page on phones).
@@ -10462,15 +10239,7 @@ function showItemForm(item) {
     itemFormOpen = true;
     selected = item ? { tab: "inventory", id: item.id } : null;
     setBackButton();
-    detailPane.querySelector(".admin-detail-kind").textContent = item ? "Edit item" : "New item";
-    const main = el("div", "admin-entry-main");
-    main.append(
-        el("span", "admin-entry-title", item ? item.name : "Add an item"),
-        el("span", "admin-entry-meta", item
-            ? "Change the details or photos, then save. Change the count from the item's Use / Add stock / Set count controls."
-            : "Name it, set the starting count and when to warn for a restock, and add a photo."),
-    );
-    detailPane.querySelector(".admin-detail-title").replaceChildren(main);
+    setPaneTitle(item ? "Edit item" : "Add item");
     detailPane.querySelector(".admin-detail-body").replaceChildren(itemForm(item));
     overview.hidden = true;
     detailPane.hidden = false;
@@ -10498,7 +10267,7 @@ function itemForm(item) {
         return node;
     };
 
-    const name = field("Item name *", input("text", item ? item.name : "", { maxLength: 100, required: true, placeholder: "e.g. MC4 connector pair" }), { wide: true });
+    const name = field("Name *", input("text", item ? item.name : "", { maxLength: 100, required: true }), { wide: true });
     // Dropdowns; an older value not in the list stays selectable.
     const select = (values, current, placeholder) => {
         const node = el("select", "admin-select");
@@ -10518,10 +10287,14 @@ function itemForm(item) {
     };
     const category = field("Category *", select(INV_CATEGORIES, item ? item.category || "" : "", "Choose a category"));
     const unit = field("Unit", select(INV_UNITS, item ? unitOf(item) : "pcs"));
+    // Starts empty (a grey "0" placeholder) so the count can be typed straight
+    // in; left blank, it's saved as 0.
+    const qty = item ? null : field("Count", input("number", "", { min: 0, max: INV_MAX_QTY, step: 1, inputMode: "numeric", placeholder: "0" }));
+    const lowAt = field("Restock at", input("number", item && item.lowAt ? String(item.lowAt) : "", { min: 0, max: INV_MAX_QTY, step: 1, inputMode: "numeric" }));
     // A supplier profile (Settings → Suppliers). A name typed before profiles
     // existed is shown as a hint until a profile is picked.
     const supplierSelect = el("select", "admin-select");
-    const noSupplier = el("option", "", suppliers.length ? "No supplier" : "No suppliers yet (add them in Settings)");
+    const noSupplier = el("option", "", "No supplier");
     noSupplier.value = "";
     supplierSelect.append(noSupplier);
     for (const profile of [...suppliers].sort(bySupplierName)) {
@@ -10531,16 +10304,11 @@ function itemForm(item) {
     }
     supplierSelect.value = item && supplierById(item.supplierId) ? item.supplierId : "";
     const oldSupplier = item && !supplierById(item.supplierId) ? item.supplier || "" : "";
-    const supplier = field("Supplier", supplierSelect, { hint: oldSupplier ? `Typed before as “${oldSupplier}”.` : "" });
-    // Starts empty (a grey "0" placeholder) so the count can be typed straight
-    // in; left blank, it's saved as 0.
-    const qty = item ? null : field("Starting count *", input("number", "", { min: 0, max: INV_MAX_QTY, step: 1, inputMode: "numeric", placeholder: "0" }));
-    const lowAt = field("Warn to restock at or below", input("number", item && item.lowAt ? String(item.lowAt) : "", { min: 0, max: INV_MAX_QTY, step: 1, inputMode: "numeric", placeholder: "e.g. 5" }), { hint: "Leave blank for no warning (it still warns when none are left)." });
+    const supplier = field("Supplier", supplierSelect, { wide: !item, hint: oldSupplier ? `Typed before as “${oldSupplier}”.` : "" });
     const note = field("Note", el("textarea"), { wide: true });
     note.rows = 3;
     note.maxLength = 500;
     note.value = item ? item.note || "" : "";
-    note.placeholder = "Where it's kept, size… (optional)";
 
     // Photos: keep / remove saved ones, add new ones (camera or library).
     const kept = item ? [...serialList(item.photos)] : [];
@@ -10557,8 +10325,7 @@ function itemForm(item) {
     addPhoto.type = "button";
     addPhoto.append(el("span", "material-symbols-rounded", "photo_camera"), "Add photo");
     addPhoto.addEventListener("click", () => picker.click());
-    const photoNote = el("span", "admin-serial-summary");
-    photoBox.append(el("span", "admin-label", "Photos"), thumbs, addPhoto, photoNote, picker);
+    photoBox.append(el("span", "admin-label", "Photos"), thumbs, addPhoto, picker);
     grid.append(photoBox);
 
     const thumb = (src, onRemove) => {
@@ -10590,9 +10357,7 @@ function itemForm(item) {
             ...kept.map((path, i) => thumb(savedUrl(path), () => { kept.splice(i, 1); drawPhotos(); })),
             ...added.map((entry, i) => thumb(entry.url, () => { URL.revokeObjectURL(entry.url); added.splice(i, 1); drawPhotos(); })),
         );
-        const total = kept.length + added.length;
-        addPhoto.hidden = total >= INV_MAX_PHOTOS;
-        photoNote.textContent = total ? `${total} of ${INV_MAX_PHOTOS} photos` : `Up to ${INV_MAX_PHOTOS} photos, so everyone knows exactly which item it is.`;
+        addPhoto.hidden = kept.length + added.length >= INV_MAX_PHOTOS;
     }
     picker.addEventListener("change", () => {
         for (const file of picker.files) {
@@ -10617,11 +10382,34 @@ function itemForm(item) {
     });
     const submit = el("button", "admin-action admin-action-primary");
     submit.type = "submit";
-    submit.append(el("span", "material-symbols-rounded", "save"), item ? "Save changes" : "Add item");
-    // Add item (or Save changes) on the left, Cancel on the right, equal widths.
+    submit.append(item ? "Save" : "Add item");
+    // Add item (or Save) on the left, Cancel on the right, equal widths.
     actions.classList.add("admin-inv-form-actions");
     actions.append(error, submit, cancel);
     form.append(grid, actions);
+    let remove = null;
+    if (item && canDeleteItem(item)) {
+        remove = el("button", "admin-action admin-action-danger admin-inv-delete", "Delete item");
+        remove.type = "button";
+        remove.addEventListener("click", async () => {
+            if (!confirm(`Delete ${item.name} and its photos? This can't be undone.`)) return;
+            [remove, submit, cancel].forEach((b) => { b.disabled = true; });
+            error.textContent = "";
+            try {
+                await deleteItem(item);
+                formOpen = false;
+                itemFormOpen = false;
+                selected = null;
+                await loadSubmissions();
+                closeEntry();
+            } catch (err) {
+                console.error("Admin: deleting inventory item failed", err);
+                error.textContent = inventoryErrorMessage(err);
+                [remove, submit, cancel].forEach((b) => { b.disabled = false; });
+            }
+        });
+        form.append(remove);
+    }
 
     form.addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -10643,14 +10431,14 @@ function itemForm(item) {
             supplier: supplier.value ? "" : oldSupplier,
         };
         const startQty = qty ? wholeNumber(qty, 0) : null;
-        if (!values.name) { error.textContent = "Enter the item's name."; name.focus(); return; }
+        if (!values.name) { error.textContent = "Enter a name."; name.focus(); return; }
         if (!values.category) { error.textContent = "Choose a category."; category.focus(); return; }
-        if (Number.isNaN(startQty)) { error.textContent = "The starting count must be a whole number."; qty.focus(); return; }
+        if (Number.isNaN(startQty)) { error.textContent = "The count must be a whole number."; qty.focus(); return; }
         if (Number.isNaN(values.lowAt)) { error.textContent = "The restock level must be a whole number."; lowAt.focus(); return; }
         const duplicate = data.inventory.find((i) => i.id !== (item && item.id) && (i.name || "").trim().toLowerCase() === values.name.toLowerCase());
         if (duplicate && !confirm(`There's already an item called ${duplicate.name}. Add another one anyway?`)) return;
-        submit.disabled = true;
-        cancel.disabled = true;
+        const buttons = [submit, cancel, remove].filter(Boolean);
+        buttons.forEach((b) => { b.disabled = true; });
         try {
             const id = await saveItem(item, values, startQty, kept, added.map((a) => a.file));
             added.forEach((a) => URL.revokeObjectURL(a.url));
@@ -10661,8 +10449,7 @@ function itemForm(item) {
         } catch (err) {
             console.error("Admin: saving inventory item failed", err);
             error.textContent = inventoryErrorMessage(err);
-            submit.disabled = false;
-            cancel.disabled = false;
+            buttons.forEach((b) => { b.disabled = false; });
         }
     });
     return form;
@@ -10733,78 +10520,33 @@ async function deleteItem(item) {
     await deletePhotos(serialList(item.photos));
 }
 
-// Stock on hand: Items / Running low / Out of stock as three flat stats
-// (like the overview's Needs attention: a grey label with a thin icon over
-// the count, hairlines between, no boxes), then the restock list as flat
-// hairline rows with the item's photo. Shown as the installer's home on the
-// Inventory tab and admins' on desktop. `onOpen(item)` opens a restock row's
-// item. Running low / Out of stock turn on the sidebar's restock filter.
-function inventorySummary(onOpen) {
-    const items = data.inventory;
-    const low = [...items.filter(needsRestock)].sort(byStock);
-    const lowCount = low.filter((i) => stockState(i) === "low").length;
-    const outCount = low.filter((i) => stockState(i) === "out").length;
+// The Restock pane: what's out of stock or low, out of stock first. The whole
+// row opens the item. Everything here is low, so only "Out of stock" is tagged.
+function inventorySummary() {
     const home = el("div", "admin-inv-home");
-
-    const stats = el("ul", "admin-inv-stats");
-    const stat = (value, label, icon, tone, note, onClick) => {
-        const li = el("li");
-        const box = el(onClick ? "button" : "div", `admin-inv-stat${tone && value ? ` admin-inv-stat-${tone}` : ""}`);
-        if (onClick) {
-            box.type = "button";
-            box.addEventListener("click", onClick);
-        }
-        const head = el("span", "admin-inv-stat-label");
-        head.append(el("span", "material-symbols-rounded admin-inv-stat-icon", icon), el("span", "", label));
-        if (onClick) head.append(el("span", "material-symbols-rounded admin-inv-stat-go", "arrow_forward"));
-        box.append(head, el("span", "admin-inv-stat-count", value.toLocaleString()), el("span", "admin-inv-stat-note", note));
-        li.append(box);
-        return li;
-    };
-    const showRestock = () => {
-        lowOnly = true;
-        renderLowFilter();
-        renderList();
-    };
-    const categories = new Set(items.map((i) => i.category).filter(Boolean)).size;
-    stats.append(
-        stat(items.length, "Items", "inventory_2", "", categories ? `In ${plural(categories, ["category", "categories"])}` : "In stock list"),
-        stat(lowCount, "Running low", "warning", "low", lowCount ? "At or below restock level" : "None", lowCount ? showRestock : null),
-        stat(outCount, "Out of stock", "error", "out", outCount ? "None left" : "None", outCount ? showRestock : null),
-    );
-    // "Add item" is in the sidebar of the Inventory tab, next to "Restock needed".
-    home.append(stats);
-
-    if (low.length) {
-        const section = el("section", "admin-inv-restock");
-        const head = el("div", "admin-inv-restock-head");
-        head.append(el("h3", "admin-inv-restock-title", "Restock needed"), el("span", "admin-inv-restock-count", plural(low.length, ["item", "items"])));
-        const list = el("ul", "admin-inv-restock-list");
-        list.append(...low.map((item) => {
-            const state = stockState(item);
-            const li = el("li");
-            const button = el("button", `admin-inv-restock-row admin-inv-restock-${state}`);
-            button.type = "button";
-            const info = el("span", "admin-inv-restock-info");
-            const note = [item.category, item.lowAt > 0 ? `Restock at ${item.lowAt.toLocaleString()}` : ""].filter(Boolean).join(" · ");
-            info.append(el("span", "admin-inv-restock-name", item.name), el("span", "admin-inv-restock-note", note || "Restock"));
-            const qty = el("span", "admin-inv-restock-qty");
-            qty.append(
-                el("span", "material-symbols-rounded admin-inv-restock-icon", state === "out" ? "error" : "warning"),
-                el("span", "", qtyText(item)),
-            );
-            button.append(itemThumb(item), info, qty, el("span", "material-symbols-rounded admin-inv-restock-go", "chevron_right"));
-            button.addEventListener("click", () => onOpen(item));
-            li.append(button);
-            return li;
-        }));
-        section.append(head, list);
-        home.append(section);
-    } else if (items.length) {
-        home.append(el("p", "admin-ck-intro", "Everything is above its restock level. Open an item in the list to use some, add stock or correct the count."));
-    } else {
-        home.append(el("p", "admin-ck-intro", "No items yet. Add the parts and tools you keep in stock, with a photo and the count you have, and set when to warn for a restock."));
+    if (listsPending) {
+        home.append(skeletonRows(3));
+        return home;
     }
+    const low = data.inventory.filter(needsRestock).sort(byStock);
+    if (!low.length) {
+        home.append(el("p", "admin-muted", data.inventory.length ? "Nothing to restock." : "No items yet."));
+        return home;
+    }
+    const list = el("ul", "admin-inv-restock");
+    list.append(...low.map((item) => {
+        const li = el("li");
+        const button = el("button", "admin-inv-restock-row");
+        button.type = "button";
+        const main = el("span", "admin-inv-restock-main");
+        main.append(el("span", "admin-inv-restock-name", item.name));
+        if (item.lowAt > 0) main.append(el("span", "admin-inv-restock-note", `Restock at ${item.lowAt.toLocaleString()}`));
+        button.append(itemThumb(item), main, stockState(item) === "out" ? stockBadge(item) : el("span", "admin-inv-restock-qty", qtyText(item)));
+        button.addEventListener("click", () => openInventoryItem(item.id));
+        li.append(button);
+        return li;
+    }));
+    home.append(list);
     return home;
 }
 
@@ -10868,52 +10610,34 @@ function renderInventoryOverview() {
     body.replaceChildren(...parts);
 }
 
-// True while the right-hand pane shows "Stock on hand".
+// True while the right-hand pane shows Restock.
 const inventoryHomeShown = () => !detailPane.hidden && Boolean(detailPane.querySelector(".admin-detail-body > .admin-inv-home"));
 
 // The installer's pane on the Inventory tab (and admins' on desktop, when no
-// item is open): totals and what needs
-// restocking.
+// item is open): what needs restocking.
 function showInventoryHome() {
     formOpen = true;
     itemFormOpen = false;
     selected = null;
     setBackButton({ hidden: true });
-    const items = data.inventory;
-    const low = items.filter(needsRestock);
-    detailPane.querySelector(".admin-detail-kind").textContent = "Inventory";
-    const main = el("div", "admin-entry-main");
-    main.append(
-        el("span", "admin-entry-title", "Stock on hand"),
-        el("span", "admin-entry-meta", `${plural(items.length, ["item", "items"])} · ${low.length ? `${low.length} need restocking` : "nothing to restock"}`),
-    );
-    detailPane.querySelector(".admin-detail-title").replaceChildren(main);
-
-    detailPane.querySelector(".admin-detail-body").replaceChildren(inventorySummary((item) => openInventoryItem(item.id)));
+    setPaneTitle("Restock");
+    detailPane.querySelector(".admin-detail-body").replaceChildren(inventorySummary());
+    // It isn't a sheet, also when an item's sheet just closed.
+    detailPane.classList.remove("admin-sheet");
     overview.hidden = true;
     detailPane.hidden = false;
     mainArea.scrollTop = 0;
     markSelected();
 }
 
-// Opens an item: in the pane on desktop, in place in the list on phones.
-function openInventoryItem(id) {
-    if (desktop.matches) {
-        showEntry("inventory", id);
-        return;
-    }
-    const node = document.querySelector(`[data-list="inventory"] [data-id="${CSS.escape(id)}"]`);
-    if (node) {
-        node.open = true;
-        node.scrollIntoView({ block: "start", behavior: "smooth" });
-    }
-}
+// Opens an item: in the pane on desktop, as a sheet on phones.
+const openInventoryItem = (id) => showEntry("inventory", id);
 
 function renderLowFilter() {
     const low = data.inventory.filter(needsRestock).length;
     lowFilterButton.setAttribute("aria-pressed", String(lowOnly));
-    lowFilterButton.classList.toggle("admin-low-filter-alert", low > 0);
-    lowFilterButton.querySelector(".admin-low-filter-text").textContent = `Restock needed (${low})`;
+    lowFilterButton.disabled = !low && !lowOnly;
+    lowFilterButton.textContent = low ? `Restock ${low.toLocaleString()}` : "Restock";
 }
 
 // The category dropdown: All categories, then INV_CATEGORIES, then any other
@@ -10927,8 +10651,7 @@ function renderCategoryFilter() {
     // A chosen category that no longer exists goes back to All.
     if (!keys.includes(activeCategory)) activeCategory = "all";
     categoryFilter.replaceChildren(...keys.map((key) => {
-        const n = key === "all" ? data.inventory.length : counts.get(key) || 0;
-        const option = el("option", "", `${key === "all" ? "All categories" : key || "No category"} (${n})`);
+        const option = el("option", "", key === "all" ? "All categories" : `${key || "No category"} (${counts.get(key) || 0})`);
         option.value = key;
         return option;
     }));
@@ -10936,8 +10659,7 @@ function renderCategoryFilter() {
 }
 
 // The Inventory list with all categories shown: one section per category,
-// in the dropdown's order, each under a heading with its item count (and how
-// many need restocking). Within a section the list's order holds: out of
+// in the dropdown's order, each under its name. Within a section the list's order holds: out of
 // stock, then running low, then the rest, by name.
 function categoryOrder(category) {
     const i = INV_CATEGORIES.indexOf(category);
@@ -10954,11 +10676,7 @@ function groupedInventory(entries) {
     const keys = [...groups.keys()].sort((a, b) => categoryOrder(a) - categoryOrder(b) || a.localeCompare(b));
     return keys.flatMap((key) => {
         const items = groups.get(key);
-        const low = items.filter(needsRestock).length;
-        const head = el("div", "admin-inv-group");
-        head.append(el("span", "admin-inv-group-name", key || "No category"), el("span", "admin-inv-group-count", String(items.length)));
-        if (low) head.append(el("span", "admin-inv-group-low", `${low} to restock`));
-        return [head, ...items.map((item) => renderEntry("inventory", item))];
+        return [el("div", "admin-inv-group", key || "No category"), ...items.map((item) => renderEntry("inventory", item))];
     });
 }
 
@@ -11112,15 +10830,9 @@ async function showPresets() {
     itemFormOpen = false;
     selected = null;
     setBackButton();
-    detailPane.querySelector(".admin-detail-kind").textContent = "Inventory";
-    const main = el("div", "admin-entry-main");
-    main.append(
-        el("span", "admin-entry-title", "System presets"),
-        el("span", "admin-entry-meta", "Tap a system to take everything it needs out of stock. You can undo it right after."),
-    );
-    detailPane.querySelector(".admin-detail-title").replaceChildren(main);
+    setPaneTitle("System presets");
     const pane = el("div", "admin-presets-pane");
-    pane.append(el("p", "admin-empty", "Loading…"));
+    pane.append(skeletonRows(4));
     detailPane.querySelector(".admin-detail-body").replaceChildren(pane);
     overview.hidden = true;
     detailPane.hidden = false;
@@ -11141,35 +10853,6 @@ function drawPresets(message = "") {
     status.setAttribute("role", "alert");
     parts.push(status);
 
-    // Used this visit: what each took out, with Undo.
-    if (presetUses.length) {
-        const recent = el("section", "admin-preset-recent");
-        recent.append(el("h3", "admin-ck-section-title", "Used just now"));
-        for (const use of presetUses) {
-            const card = el("div", `admin-preset-use${use.undone ? " is-undone" : ""}`);
-            const head = el("div", "admin-preset-use-head");
-            const title = el("div", "admin-preset-use-title");
-            title.append(
-                el("strong", "", use.preset.label),
-                el("span", "", `${use.undone ? "Undone" : "Taken out of stock"} · ${use.at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`),
-            );
-            head.append(title);
-            if (!use.undone && editable) {
-                const undo = el("button", "admin-action");
-                undo.type = "button";
-                undo.disabled = busy;
-                undo.append(el("span", "material-symbols-rounded", "undo"), "Undo");
-                undo.addEventListener("click", () => undoPreset(use));
-                head.append(undo);
-            }
-            const list = el("ul", "admin-preset-use-list");
-            list.append(...use.taken.map((t) => el("li", "", `${use.undone ? "+" : "−"}${t.qty.toLocaleString()} ${t.name}`)));
-            card.append(head, list);
-            recent.append(card);
-        }
-        parts.push(recent);
-    }
-
     const items = [...data.inventory].sort((a, b) => (a.name || "").localeCompare(b.name || ""));
     for (const preset of INV_PRESETS) {
         const plan = presetPlan(preset);
@@ -11177,7 +10860,7 @@ function drawPresets(message = "") {
         // Each system folds to its header (name, status, Use button); tap it
         // to see its parts. One is open at a time (openPreset), kept through
         // redraws such as linking an item.
-        const card = el("details", `admin-preset${ready ? "" : " has-problem"}`);
+        const card = el("details", "admin-preset");
         card.open = openPreset === preset.key;
         card.addEventListener("toggle", () => {
             if (card.open) {
@@ -11189,18 +10872,18 @@ function drawPresets(message = "") {
         });
         const head = el("summary", "admin-preset-head");
         const title = el("div", "admin-preset-title");
-        title.append(
-            el("strong", "", preset.label),
-            el("span", ready ? "admin-preset-ok" : "admin-preset-warn", ready
-                ? `${plural(preset.lines.length, ["item", "items"])} · ready`
-                : [plan.unlinked.length && `${plan.unlinked.length} not linked`, plan.short.length && `${plan.short.length} short`].filter(Boolean).join(" · ")),
-        );
+        title.append(el("span", "admin-preset-name", preset.label));
+        // Only when something's in the way of using it.
+        if (!ready) {
+            title.append(el("span", "admin-preset-note",
+                [plan.unlinked.length && `${plan.unlinked.length} not linked`, plan.short.length && `${plan.short.length} short`].filter(Boolean).join(" · ")));
+        }
         head.append(title);
         if (editable) {
-            const use = el("button", "admin-action admin-action-primary");
+            const use = el("button", "admin-action admin-action-primary", "Use");
             use.type = "button";
+            use.setAttribute("aria-label", `Use ${preset.label}`);
             use.disabled = busy || !ready;
-            use.append(el("span", "material-symbols-rounded", "remove_circle"), `Use ${preset.label}`);
             // In the header: use the preset without folding the card.
             use.addEventListener("click", (e) => {
                 e.preventDefault();
@@ -11210,20 +10893,14 @@ function drawPresets(message = "") {
         }
         head.append(el("span", "material-symbols-rounded admin-preset-chevron", "expand_more"));
 
-        const partsBox = el("div", "admin-preset-parts");
-        partsBox.append(el("p", "admin-preset-parts-title", `What it takes (${plural(preset.lines.length, ["item", "items"])})`));
         const list = el("ul", "admin-preset-lines");
         for (const line of plan.lines) {
             const li = el("li", "admin-preset-line");
             const total = line.item ? plan.need.get(line.item.id) : 0;
             const short = line.item && qtyOf(line.item) < total;
-            if (!line.item) li.classList.add("is-unlinked");
-            else if (short) li.classList.add("is-short");
             const what = el("div", "admin-preset-line-what");
-            what.append(el("strong", "", `${presetQty(line.key, line.qty)} · ${PRESET_LINES[line.key].name}`));
-            what.append(el("span", "", !line.item ? "Pick the inventory item it comes from"
-                : short ? `Only ${qtyText(line.item)} in stock · short by ${(total - qtyOf(line.item)).toLocaleString()}`
-                : `${qtyText(line.item)} in stock`));
+            what.append(el("span", "admin-preset-name", `${presetQty(line.key, line.qty)} · ${PRESET_LINES[line.key].name}`));
+            if (short) what.append(el("span", "admin-preset-note", `Short by ${(total - qtyOf(line.item)).toLocaleString()}`));
             const pick = el("select", "admin-select admin-preset-pick");
             pick.setAttribute("aria-label", `Inventory item for ${PRESET_LINES[line.key].name}`);
             pick.disabled = !editable || busy;
@@ -11248,9 +10925,32 @@ function drawPresets(message = "") {
             li.append(what, pick);
             list.append(li);
         }
-        partsBox.append(list);
-        card.append(head, partsBox);
+        card.append(head, list);
         parts.push(card);
+    }
+
+    // Used this visit, with Undo. Under the systems, so they don't move.
+    if (presetUses.length) {
+        const recent = el("section", "admin-preset-recent");
+        recent.append(el("h3", "admin-inv-heading", "Just used"));
+        for (const use of presetUses) {
+            const row = el("div", "admin-preset-use");
+            const title = el("div", "admin-preset-title");
+            title.append(
+                el("span", "admin-preset-name", use.preset.label),
+                el("span", "admin-preset-note", `${use.undone ? "Undone" : "Used"} ${use.at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`),
+            );
+            row.append(title);
+            if (!use.undone && editable) {
+                const undo = el("button", "admin-action", "Undo");
+                undo.type = "button";
+                undo.disabled = busy;
+                undo.addEventListener("click", () => undoPreset(use));
+                row.append(undo);
+            }
+            recent.append(row);
+        }
+        parts.push(recent);
     }
     pane.replaceChildren(...parts);
 }
@@ -11344,8 +11044,8 @@ presetsActionButton.addEventListener("click", showPresets);
 
 const accountsActions = document.querySelector(".admin-accounts-actions");
 
-const LEVEL_HELP = "View: see the page. Edit: also add and change entries (and delete their own installs, inventory items and wishlist items). Edit + delete: also delete anyone's entries.";
-const SIGN_IN_HELP = "They can use “Sign in with Google” with this email straight away. For a password instead, create it in the Firebase console → Authentication → Users → Add user, with this email.";
+const LEVEL_HELP = "Edit adds and changes entries. Edit + delete also deletes other people's.";
+const SIGN_IN_HELP = "They sign in with Google. For a password instead, add them in the Firebase console.";
 const EMAIL_PATTERN = /^[^@\s/]+@[^@\s/]+\.[^@\s/]+$/;
 
 // Every account: owners, then users by email.
@@ -11371,11 +11071,6 @@ function accessSummary(a) {
     const pages = ACCESS_PAGES.filter(([key]) => ACCESS_LEVELS.includes(a.access[key]))
         .map(([key, label]) => `${label} (${LEVEL_LABELS[a.access[key]]})`);
     return pages.length ? pages.join(", ") : "No pages";
-}
-
-function accountBadge(a) {
-    const kind = a.source === "owner" ? "" : hasAccess(a) ? "admin-badge-stage" : "admin-badge-off";
-    return el("span", `admin-badge ${kind}`.trim(), accountRoleLabel(a));
 }
 
 function accountErrorMessage(err) {
@@ -11408,7 +11103,7 @@ function accessPicker(current) {
         selects[key] = select;
     }
     box.append(el("p", "admin-serial-summary", LEVEL_HELP));
-    box.append(el("p", "admin-serial-summary", "Anyone who can edit a checklist page can also see the clients' names, phones and addresses, to pick the job."));
+    box.append(el("p", "admin-serial-summary", "Edit on Checklists also shows clients' names, phones and addresses."));
     const read = () => Object.fromEntries(Object.entries(selects)
         .filter(([, select]) => select.value !== "off").map(([key, select]) => [key, select.value]));
     const set = (map) => { for (const [key, select] of Object.entries(selects)) { select.value = map[key] || "off"; select.dispatchEvent(new Event("change")); } };
@@ -11428,9 +11123,12 @@ async function saveAccount(existing, email, values) {
 }
 
 function renderAccount(a) {
-    const meta = [a.name ? a.email : "", accessSummary(a)].filter(Boolean).join(" · ");
-    const details = entryShell(a.name || a.email, meta, toDate(a.updatedAt) || toDate(a.createdAt), {
-        badge: accountBadge(a), dim: !hasAccess(a), dateText: a.createdAt ? undefined : " ",
+    // A tag only for someone whose access was taken away.
+    const pages = ACCESS_PAGES.filter(([key]) => ACCESS_LEVELS.includes(a.access[key])).length;
+    const meta = a.source === "owner" ? "Main admin"
+        : [a.name ? a.email : "", hasAccess(a) && plural(pages, ["page", "pages"])].filter(Boolean).join(" · ");
+    const details = entryShell(a.name || a.email, meta, null, {
+        badge: hasAccess(a) ? null : el("span", "admin-badge admin-badge-off", "No access"), dim: !hasAccess(a),
     });
 
     // The editor (not for Main admins).
@@ -11442,7 +11140,6 @@ function renderAccount(a) {
         nameInput.type = "text";
         nameInput.maxLength = 100;
         nameInput.value = a.name || "";
-        nameInput.placeholder = "e.g. Juan Dela Cruz (optional)";
         nameField.append(el("span", "admin-label", "Name"), nameInput);
         const picker = accessPicker(a.access);
 
@@ -11450,12 +11147,12 @@ function renderAccount(a) {
         const error = el("span", "admin-action-error");
         const save = el("button", "admin-action admin-action-primary");
         save.type = "submit";
-        save.append(el("span", "material-symbols-rounded", "check_circle"), "Save changes");
+        save.textContent = "Save";
         actions.append(error);
         if (hasAccess(a)) {
             const remove = el("button", "admin-action admin-action-danger");
             remove.type = "button";
-            remove.append(el("span", "material-symbols-rounded", "person_remove"), "Remove access");
+            remove.textContent = "Remove access";
             remove.addEventListener("click", () => {
                 if (!confirm(`Remove ${a.email}'s access to every page? You can give it back later.`)) return;
                 picker.set({});
@@ -11484,23 +11181,13 @@ function renderAccount(a) {
     }
 
     const list = el("dl", "admin-details");
-    list.append(
-        detailRow("Email", a.email),
-        detailRow("Account", accountRoleLabel(a)),
-        detailRow("Pages", a.source === "owner"
-            ? "Everything, including the overview and this Accounts section. Main admins are set in the page's code, so they can't be changed here."
-            : ACCESS_PAGES.filter(([key]) => ACCESS_LEVELS.includes(a.access[key])).map(([key, label]) => `${label}: ${LEVEL_LABELS[a.access[key]]}`).join("\n") || "None", { wide: true }),
-    );
-    if (a.name) list.append(detailRow("Name", a.name));
-    if (a.source === "built-in") {
-        list.append(detailRow("Note", "One of the original accounts. Its pages come from the page's code until you save a change here.", { wide: true }));
-    }
+    if (a.source === "owner") list.append(detailRow("Pages", "Every page"));
+    if (a.name) list.append(detailRow("Email", a.email));
     if (a.createdAt) list.append(detailRow("Added", `${formatDate(toDate(a.createdAt))}${a.createdBy ? ` by ${a.createdBy}` : ""}`, { wide: true }));
     if (a.updatedAt && String(toDate(a.updatedAt)) !== String(toDate(a.createdAt))) {
         list.append(detailRow("Last changed", `${formatDate(toDate(a.updatedAt))}${a.updatedBy ? ` by ${a.updatedBy}` : ""}`, { wide: true }));
     }
-    if (hasAccess(a) && a.source !== "owner") list.append(detailRow("Signing in", SIGN_IN_HELP, { wide: true }));
-    details.append(list);
+    if (list.childElementCount) details.append(list);
     return details;
 }
 
@@ -11510,13 +11197,7 @@ function showAccountForm() {
     itemFormOpen = false;
     selected = null;
     setBackButton();
-    detailPane.querySelector(".admin-detail-kind").textContent = "New user";
-    const main = el("div", "admin-entry-main");
-    main.append(
-        el("span", "admin-entry-title", "Add a user"),
-        el("span", "admin-entry-meta", "Give someone access to this page, and choose which pages they can use."),
-    );
-    detailPane.querySelector(".admin-detail-title").replaceChildren(main);
+    setPaneTitle("Add account");
     detailPane.querySelector(".admin-detail-body").replaceChildren(accountForm());
     overview.hidden = true;
     detailPane.hidden = false;
@@ -11539,13 +11220,11 @@ function accountForm() {
     const email = el("input");
     email.type = "email";
     email.maxLength = 200;
-    email.placeholder = "name@example.com";
     email.autocomplete = "off";
     field("Email *", email, { hint: el("span", "admin-serial-summary", SIGN_IN_HELP) });
     const name = el("input");
     name.type = "text";
     name.maxLength = 100;
-    name.placeholder = "e.g. Juan Dela Cruz (optional)";
     field("Name", name);
     const picker = accessPicker({});
     picker.node.classList.add("admin-install-wide");
@@ -11556,7 +11235,7 @@ function accountForm() {
     error.setAttribute("role", "alert");
     const submit = el("button", "admin-action admin-action-primary");
     submit.type = "submit";
-    submit.append(el("span", "material-symbols-rounded", "person_add"), "Add user");
+    submit.textContent = "Add account";
     const cancel = el("button", "admin-action");
     cancel.type = "button";
     cancel.textContent = "Cancel";
@@ -11643,17 +11322,15 @@ function renderWishTotal() {
     const open = data.wishlist.filter((w) => wishStatus(w) === "open");
     const total = open.reduce((sum, w) => sum + wishTotal(w), 0);
     wishlistActions.querySelector(".admin-wish-total").textContent = open.length
-        ? `${plural(open.length, ["open item", "open items"])} · ${peso(Math.round(total * 100) / 100)} in all`
-        : "Nothing open on the wishlist.";
+        ? `${plural(open.length, ["open item", "open items"])} · ${peso(Math.round(total * 100) / 100)}`
+        : "";
 }
 
 function renderWish(w) {
     const done = wishStatus(w) === "completed";
     const qty = wishQty(w);
     const priceText = qty > 1 ? `${qty} × ${peso(wishPrice(w))} = ${peso(wishTotal(w))}` : peso(wishPrice(w));
-    const badge = el("span", `admin-badge ${done ? "admin-badge-active" : "admin-badge-stage"}`, done ? "Completed" : "Open");
-    const meta = [priceText, w.createdBy && `Added by ${w.createdBy}`].filter(Boolean).join(" · ");
-    const details = entryShell(w.name, meta, toDate(w.createdAt), { badge, dim: done });
+    const details = entryShell(w.name, done ? `Completed · ${priceText}` : priceText, toDate(w.createdAt), { dim: done });
 
     const actions = el("div", "admin-actions admin-install-entry-actions");
     const error = el("span", "admin-action-error");
@@ -11661,7 +11338,7 @@ function renderWish(w) {
     if (canDeleteWish(w)) {
         const remove = el("button", "admin-action admin-action-danger");
         remove.type = "button";
-        remove.append(el("span", "material-symbols-rounded", "delete"), "Delete");
+        remove.textContent = "Delete";
         remove.addEventListener("click", async () => {
             if (!confirm(`Delete ${w.name} from the wishlist? This can't be undone.`)) return;
             remove.disabled = true;
@@ -11680,9 +11357,9 @@ function renderWish(w) {
         actions.append(remove);
     }
     if (canEditWish(w)) {
-        const edit = el("button", "admin-action");
+        const edit = el("button", "admin-action admin-edit-btn");
         edit.type = "button";
-        edit.append(el("span", "material-symbols-rounded", "edit"), "Edit item");
+        edit.textContent = "Edit";
         edit.addEventListener("click", () => showWishForm(w));
         actions.append(edit);
     }
@@ -11690,19 +11367,14 @@ function renderWish(w) {
     if (role === "admin") {
         const toggle = el("button", done ? "admin-action" : "admin-action admin-action-primary");
         toggle.type = "button";
-        toggle.append(el("span", "material-symbols-rounded", done ? "undo" : "check_circle"), done ? "Reopen" : "Mark as complete");
+        toggle.textContent = done ? "Reopen" : "Mark as complete";
         toggle.addEventListener("click", async () => {
             actions.querySelectorAll("button").forEach((b) => { b.disabled = true; });
             error.textContent = "";
             try {
                 await setWishStatus(w, done ? "open" : "completed");
-                // Desktop: the pane re-shows it. Phones: it stays open in the list.
-                if (desktop.matches) selected = { tab: "wishlist", id: w.id };
+                selected = { tab: "wishlist", id: w.id };
                 await loadSubmissions();
-                if (!desktop.matches) {
-                    const node = document.querySelector(`[data-list="wishlist"] [data-id="${CSS.escape(w.id)}"]`);
-                    if (node) node.open = true;
-                }
             } catch (err) {
                 console.error("Admin: wishlist status change failed", err);
                 error.textContent = wishErrorMessage(err);
@@ -11714,10 +11386,7 @@ function renderWish(w) {
 
     const list = el("dl", "admin-details");
     list.append(
-        detailRow("Price", peso(wishPrice(w))),
-        detailRow("Quantity", String(qty)),
-        detailRow("Total", peso(wishTotal(w))),
-        detailRow("Status", done ? "Completed" : "Open"),
+        detailRow("Price", priceText),
         detailRow("Link", w.link, { href: w.link, wide: true }),
         detailRow("Note", w.note, { wide: true }),
         detailRow("Added", `${formatDate(toDate(w.createdAt))}${w.createdBy ? ` by ${w.createdBy}` : ""}`, { wide: true }),
@@ -11726,9 +11395,6 @@ function renderWish(w) {
     if (link) {
         link.target = "_blank";
         link.rel = "noopener noreferrer";
-    }
-    if (w.updatedAt && w.updatedBy && String(toDate(w.updatedAt)) !== String(toDate(w.createdAt))) {
-        list.append(detailRow("Last updated", `${formatDate(toDate(w.updatedAt))} by ${w.updatedBy}`, { wide: true }));
     }
     if (done) list.append(detailRow("Completed", `${formatDate(toDate(w.completedAt))}${w.completedBy ? ` by ${w.completedBy}` : ""}`, { wide: true }));
     details.append(actions, entryDetails(w, list));
@@ -11754,15 +11420,7 @@ function showWishForm(w) {
     selected = w ? { tab: "wishlist", id: w.id } : null;
     // The encoder's new-item form is its home on this tab: no back button.
     setBackButton({ hidden: !w && role === "user" });
-    detailPane.querySelector(".admin-detail-kind").textContent = w ? "Edit wishlist item" : "New wishlist item";
-    const main = el("div", "admin-entry-main");
-    main.append(
-        el("span", "admin-entry-title", w ? w.name : "Add to the wishlist"),
-        el("span", "admin-entry-meta", w
-            ? "Change the details, then save."
-            : "Something the team needs bought: what it is, its price, and where to get it. An admin marks it complete once it's bought."),
-    );
-    detailPane.querySelector(".admin-detail-title").replaceChildren(main);
+    setPaneTitle(w ? "Edit item" : "Add to wishlist");
     detailPane.querySelector(".admin-detail-body").replaceChildren(wishForm(w));
     overview.hidden = true;
     detailPane.hidden = false;
@@ -11790,17 +11448,16 @@ function wishForm(w) {
         return node;
     };
 
-    const name = field("Item *", input("text", w ? w.name : "", { maxLength: 100, placeholder: "e.g. Crimping tool for MC4" }), { wide: true });
-    const price = field("Price each (₱) *", input("number", w ? String(wishPrice(w)) : "", { min: 0, max: WISH_MAX_PRICE, step: 0.01, inputMode: "decimal", placeholder: "e.g. 1500" }));
+    const name = field("Item *", input("text", w ? w.name : "", { maxLength: 100, }), { wide: true });
+    const price = field("Price each (₱) *", input("number", w ? String(wishPrice(w)) : "", { min: 0, max: WISH_MAX_PRICE, step: 0.01, inputMode: "decimal" }));
     const qty = field("Quantity *", input("number", w ? String(wishQty(w)) : "1", { min: 1, max: WISH_MAX_QTY, step: 1, inputMode: "numeric" }));
-    const totalLine = el("p", "admin-serial-summary admin-install-wide");
+    const totalLine = el("p", "admin-serial-summary admin-install-wide admin-wish-sum");
     grid.append(totalLine);
     const link = field("Link (where to buy)", input("url", w ? w.link || "" : "", { maxLength: 500, placeholder: "https://…" }), { wide: true });
     const note = field("Note", el("textarea"), { wide: true });
     note.rows = 3;
     note.maxLength = 1000;
     note.value = w ? w.note || "" : "";
-    note.placeholder = "What it's for, which supplier, size or model… (optional)";
 
     const parsePrice = () => {
         const text = price.value.trim();
@@ -11825,10 +11482,10 @@ function wishForm(w) {
     error.setAttribute("role", "alert");
     const submit = el("button", "admin-action admin-action-primary");
     submit.type = "submit";
-    submit.append(el("span", "material-symbols-rounded", "save"), w ? "Save changes" : "Add to wishlist");
+    submit.append(w ? "Save" : "Add to wishlist");
     const cancel = el("button", "admin-action");
     cancel.type = "button";
-    cancel.textContent = w ? "Cancel" : "Clear";
+    cancel.textContent = !w && role === "user" ? "Clear" : "Cancel";
     cancel.addEventListener("click", () => {
         if (w) showEntry("wishlist", w.id);
         else if (role === "user") showWishForm(null);
@@ -11891,13 +11548,13 @@ setupCollapsibles();
 // ------------------------------------------------------------------- tabs
 
 // The stage filter, rebuilt with the active tab's stages (hidden on tabs
-// without a pipeline). Keeps the choice when the new tab has it.
-function updateStatusFilter() {
+// without a pipeline). `chosen` is the choice to show: each tab keeps its own.
+function updateStatusFilter(chosen = statusFilter.value) {
     const pipeline = TABS[activeTab].pipeline;
     const wishlist = activeTab === "wishlist";
     statusFilter.hidden = !pipeline && !wishlist;
     if (!pipeline && !wishlist) return;
-    const previous = statusFilter.value;
+    const previous = chosen;
     const option = (value, label) => {
         const node = el("option", "", label);
         node.value = value;
@@ -11905,15 +11562,18 @@ function updateStatusFilter() {
     };
     // The wishlist: open or completed.
     if (wishlist) {
-        statusFilter.replaceChildren(option("all", "All items"), option("open", "Open"), option("completed", "Completed"));
+        statusFilter.replaceChildren(option("all", "All items"),
+            option("open", `Open (${data.wishlist.filter((w) => wishStatus(w) === "open").length})`),
+            option("completed", `Completed (${data.wishlist.filter((w) => wishStatus(w) === "completed").length})`));
         statusFilter.value = [...statusFilter.options].some((o) => o.value === previous) ? previous : "all";
         return;
     }
+    const count = (key) => data[activeTab].filter((entry) => jobsIn(activeTab, entry).some((job) => atStage(activeTab, job, key))).length;
     statusFilter.replaceChildren(
         option("all", pipeline.all),
-        option("open", "Open (not closed)"),
-        ...pipeline.stages.map((stage) => option(stage.key, stage.label)),
-        option("stale", `No contact ${STALE_WARN_HOURS}h+`),
+        option("open", `Open (${count("open")})`),
+        ...pipeline.stages.map((stage) => option(stage.key, `${stage.label} (${count(stage.key)})`)),
+        option("stale", `No contact ${STALE_WARN_HOURS}h+ (${count("stale")})`),
     );
     statusFilter.value = [...statusFilter.options].some((o) => o.value === previous) ? previous : "all";
 }
@@ -11922,6 +11582,7 @@ function selectTab(name) {
     const switching = Boolean(activeTab) && activeTab !== name;
     if (switching) {
         tabSearches[activeTab] = search.value;
+        tabStatuses[activeTab] = statusFilter.value;
         search.value = tabSearches[name] || "";
         tabOpenIds[activeTab] = selected && selected.tab === activeTab && !formOpen ? selected.id : null;
         parkedForms[activeTab] = parkForm();
@@ -11955,7 +11616,7 @@ function selectTab(name) {
     markMenuTab();
     productFilter.hidden = name !== "waitlist";
     sourceFilter.hidden = name !== "visits";
-    categoryFilter.hidden = name !== "inventory";
+    inventoryFilters.hidden = name !== "inventory";
     // Add buttons only where this account can edit.
     installActions.hidden = name !== "installs" || !can("installs", "edit");
     checklistActions.hidden = name !== "checklists" || !can("checklists", "edit");
@@ -11968,7 +11629,7 @@ function selectTab(name) {
     wishlistActions.querySelector(".admin-add-wish").hidden = !can("wishlist", "edit");
     accountsActions.hidden = name !== "accounts" || role !== "admin";
     markProfile();
-    updateStatusFilter();
+    updateStatusFilter(switching ? tabStatuses[name] || "all" : undefined);
     renderList();
     // Back on a page: its parked form, else its own entry, if one was open
     // there (desktop).

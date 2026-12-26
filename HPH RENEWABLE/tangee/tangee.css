@@ -140,7 +140,7 @@
 /* In a sent message: the quoted reply, which goes back to the original. */
 .tg-quote{
   display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden;
-  max-width:340px; margin:2px 0 8px; padding:0 0 0 10px; border:0; border-left:2px solid var(--tg-accent); border-radius:0;
+  max-width:340px; margin:2px 0 8px; padding:0; border:0; border-radius:0;
   background:none; color:var(--tg-muted); font:inherit; font-size:13px; line-height:1.4; text-align:left; white-space:normal; cursor:pointer;
 }
 .tg-quote:disabled{cursor:default}
@@ -149,7 +149,7 @@
 /* Above the message box while writing the reply. */
 .tg-quoting{max-width:760px; margin:0 auto 8px; padding:0 6px 0 16px; display:flex; align-items:center; gap:8px}
 .tg-quoting[hidden]{display:none}
-.tg-quoting-text{flex:1; min-width:0; padding-left:10px; border-left:2px solid var(--tg-accent); font-size:13px; line-height:1.4}
+.tg-quoting-text{flex:1; min-width:0; font-size:13px; line-height:1.4}
 .tg-quoting-text strong{display:block; font-weight:500}
 .tg-quoting-text span{display:block; overflow:hidden; color:var(--tg-muted); text-overflow:ellipsis; white-space:nowrap}
 .tg-flash{border-radius:var(--tg-r-sm); animation:tg-flash 1.8s ease}

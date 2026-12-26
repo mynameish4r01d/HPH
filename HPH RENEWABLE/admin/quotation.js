@@ -281,7 +281,9 @@ function letter(d, typing = false) {
 // ------------------------------------------------------------ the pages
 
 const page = () => draft.pages[draft.at];
-const sourceOf = (p) => (p.kind === "fixed" ? lib.fixed : draft.sources.get(p.source));
+// `d`, here and below: the quotation it belongs to. The page's own, unless it's
+// one of Tandem's (see "Tandem's quotations").
+const sourceOf = (p, d = draft) => (p.kind === "fixed" ? lib.fixed : d.sources.get(p.source));
 
 // Every page goes on an A4 sheet: the whole page, as large as fits, in the
 // middle. `w`, `h`: the page's own size before it's turned here; a wide page
@@ -296,12 +298,12 @@ function onA4(w, h, turn = 0) {
 
 // A page's size as shown (turned), and for a PDF's page how to draw it there:
 // `view(scale)` is its PDF.js viewport.
-async function look(p) {
+async function look(p, d = draft) {
     if (p.kind === "cover" || p.kind === "slot") {
         const flat = p.kind === "cover" && p.turn % 180;
         return { w: flat ? A4.h : A4.w, h: flat ? A4.w : A4.h, proxy: null };
     }
-    const proxy = await sourceOf(p).doc.getPage(p.index + 1);
+    const proxy = await sourceOf(p, d).doc.getPage(p.index + 1);
     const own = proxy.getViewport({ scale: 1 });
     const on = onA4(own.width, own.height, p.turn);
     const view = (scale) => proxy.getViewport({ scale: scale * on.fit, rotation: (proxy.rotate + p.turn) % 360, offsetX: on.x * scale, offsetY: on.y * scale });
@@ -320,13 +322,13 @@ function drawLetter(c, d) {
     }
 }
 
-function drawMarks(c, p) {
+function drawMarks(c, p, d = draft) {
     for (const m of p.marks) {
         if (m.type === "cover") {
             c.fillStyle = m.color;
             c.fillRect(m.x, m.y, m.w, m.h);
         } else if (m.type === "picture") {
-            const picture = draft.pictures.get(m.picture);
+            const picture = d.pictures.get(m.picture);
             if (picture) c.drawImage(picture.image, m.x, m.y, m.w, m.h);
         } else {
             c.fillStyle = m.color;
@@ -337,8 +339,8 @@ function drawMarks(c, p) {
 }
 
 // Draws a page into a canvas `scale` device pixels to the point.
-async function paint(canvas, p, scale, { marks = true, text = true } = {}) {
-    const { w, h, x, y, proxy, view } = await look(p);
+async function paint(canvas, p, scale, { marks = true, text = true } = {}, d = draft) {
+    const { w, h, x, y, proxy, view } = await look(p, d);
     const out = document.createElement("canvas");
     out.width = Math.round(w * scale);
     out.height = Math.round(h * scale);
@@ -360,11 +362,11 @@ async function paint(canvas, p, scale, { marks = true, text = true } = {}) {
         if (p.turn === 90) { c.translate(w, 0); c.rotate(Math.PI / 2); }
         if (p.turn === 180) { c.translate(w, h); c.rotate(Math.PI); }
         if (p.turn === 270) { c.translate(0, h); c.rotate(-Math.PI / 2); }
-        if (text) drawLetter(c, draft.details);
+        if (text) drawLetter(c, d.details);
         else c.drawImage(lib.headImage, HEAD.x, HEAD.y, HEAD.w, HEAD.h);
         c.restore();
     }
-    if (marks) drawMarks(c, p);
+    if (marks) drawMarks(c, p, d);
     // Swapped in at once, so a slow page never shows half drawn.
     canvas.width = out.width;
     canvas.height = out.height;
@@ -444,34 +446,36 @@ function residence(name) {
     return `${words.slice(from).join(" ")} Residence`;
 }
 
+const longNumber = (number) => number.replace(/^([A-Z]+)-(\d\d)-(\d+)$/i, "$1-20$2-$3");
+
 // Fills in only what's still blank.
-function fill(values) {
+function fill(values, d = draft) {
     const added = [];
     for (const [key, value] of Object.entries(values)) {
-        if (value && !draft.details[key].trim()) {
-            draft.details[key] = value;
+        if (value && !d.details[key].trim()) {
+            d.details[key] = value;
             added.push(FIELDS[key].label.toLowerCase());
         }
     }
     return added;
 }
 
-function fillFrom(read) {
+function fillFrom(read, d = draft) {
     if (read.kind === "quickbooks") {
         return fill({
             // QuickBooks' HPHR-26-0182 is the letter's HPHR-2026-0182.
-            number: read.number.replace(/^([A-Z]+)-(\d\d)-(\d+)$/i, "$1-20$2-$3"),
+            number: longNumber(read.number),
             attention: tidyName(read.name || ""),
             residence: residence(read.name || ""),
             address: read.address,
-        });
+        }, d);
     }
     if (read.kind === "opensolar") {
         return fill({
             kwp: read.kw ? String(read.kw) : "",
             attention: tidyName(read.name || ""),
             residence: residence(read.name || ""),
-        });
+        }, d);
     }
     return [];
 }
@@ -578,6 +582,27 @@ async function blankPages(doc) {
     return blank.size < doc.numPages ? blank : new Set();
 }
 
+// Puts a PDF's pages in: in its place, or after the page being looked at.
+function placePdf(d, source, place, blank) {
+    source.slot = place;
+    d.sources.set(source.id, source);
+    const pages = Array.from({ length: source.doc.numPages }, (_, index) => ({
+        id: uid(), kind: "pdf", source: source.id, index, turn: 0, marks: [], ...(place ? { slot: place } : {}),
+        label: place ? SLOTS[place].short : source.name.replace(/\.pdf$/i, ""),
+    })).filter((p) => !blank.has(p.index));
+    if (place) {
+        const at = d.pages.findIndex((p) => p.slot === place);
+        const where = at < 0 ? d.pages.length : at;
+        d.pages = d.pages.filter((p) => p.slot !== place);
+        d.pages.splice(where, 0, ...pages);
+        d.at = where;
+    } else {
+        d.pages.splice(d.at + 1, 0, ...pages);
+        d.at += 1;
+    }
+    return pages;
+}
+
 // `slot`: from that row's own button. Otherwise the text says which it is, and
 // any other PDF goes in after the page being looked at.
 async function addPdfs(files, slot = "") {
@@ -597,22 +622,7 @@ async function addPdfs(files, slot = "") {
             const blank = place === "opensolar" || source.read.kind === "opensolar" ? await blankPages(source.doc) : new Set();
             if (draft !== mine) return;
             remember();
-            source.slot = place;
-            draft.sources.set(source.id, source);
-            const pages = Array.from({ length: source.doc.numPages }, (_, index) => ({
-                id: uid(), kind: "pdf", source: source.id, index, turn: 0, marks: [], ...(place ? { slot: place } : {}),
-                label: place ? SLOTS[place].short : source.name.replace(/\.pdf$/i, ""),
-            })).filter((p) => !blank.has(p.index));
-            if (place) {
-                const at = draft.pages.findIndex((p) => p.slot === place);
-                const where = at < 0 ? draft.pages.length : at;
-                draft.pages = draft.pages.filter((p) => p.slot !== place);
-                draft.pages.splice(where, 0, ...pages);
-                draft.at = where;
-            } else {
-                draft.pages.splice(draft.at + 1, 0, ...pages);
-                draft.at += 1;
-            }
+            const pages = placePdf(draft, source, place, blank);
             const added = place ? fillFrom(source.read) : [];
             notes.push(`${place ? SLOTS[place].name : source.name} added, ${plural(pages.length, "page")}${blank.size ? ` (${plural(blank.size, "blank page")} left out)` : ""}.${added.length ? ` Filled in the ${list(added)}.` : ""}`);
         }
@@ -685,12 +695,12 @@ function putOnA4(sheet) {
     for (const set of ["setMediaBox", "setCropBox", "setBleedBox", "setTrimBox", "setArtBox"]) sheet[set](...a4);
 }
 
-async function makePdf() {
+async function makePdf(d = draft) {
     await load();
     const { PDFDocument, degrees, rgb } = lib.PDFLib;
     const out = await PDFDocument.create();
     out.registerFontkit(lib.fontkit);
-    const pages = draft.pages.filter((p) => p.kind !== "slot");
+    const pages = d.pages.filter((p) => p.kind !== "slot");
     const fonts = {};
     // The whole font (about 200 KB each): trimmed to the letters used
     // (`subset: true`), pdf-lib can lose letters. It also can't read every
@@ -700,9 +710,9 @@ async function makePdf() {
     const pictures = new Map();
     // Each PDF's pages are copied together, so what they share is stored once.
     const copies = new Map();
-    for (const source of new Set(pages.filter((p) => p.kind !== "cover").map(sourceOf))) {
+    for (const source of new Set(pages.filter((p) => p.kind !== "cover").map((p) => sourceOf(p, d)))) {
         const from = await PDFDocument.load(source.bytes, { updateMetadata: false });
-        const own = pages.filter((p) => p.kind !== "cover" && sourceOf(p) === source);
+        const own = pages.filter((p) => p.kind !== "cover" && sourceOf(p, d) === source);
         (await out.copyPages(from, own.map((p) => p.index))).forEach((copy, n) => copies.set(own[n].id, copy));
     }
     for (const p of pages) {
@@ -712,7 +722,7 @@ async function makePdf() {
         if (p.turn) sheet.setRotation(degrees(turn));
         if (p.kind === "cover") {
             sheet.drawImage(await out.embedPng(lib.head), { x: HEAD.x, y: A4.h - HEAD.y - HEAD.h, width: HEAD.w, height: HEAD.h });
-            for (const item of letter(draft.details).items) {
+            for (const item of letter(d.details).items) {
                 for (const [n, line] of item.lines.entries()) {
                     if (!line) continue;
                     sheet.drawText(line, { x: item.x + (n ? 0 : item.indent || 0), y: item.y - n * item.lead, size: item.size, font: await font(item.bold), color: rgb(0, 0, 0) });
@@ -735,7 +745,7 @@ async function makePdf() {
                 const [x2, y2] = at(m.x + m.w, m.y + m.h);
                 sheet.drawRectangle({ x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1), color: hex(m.color) });
             } else if (m.type === "picture") {
-                const picture = draft.pictures.get(m.picture);
+                const picture = d.pictures.get(m.picture);
                 if (!picture) continue;
                 if (!pictures.has(m.picture)) pictures.set(m.picture, await (picture.type === "image/jpeg" ? out.embedJpg(picture.bytes) : out.embedPng(picture.bytes)));
                 const [x, y] = at(m.x, m.y + m.h);
@@ -749,7 +759,7 @@ async function makePdf() {
             }
         }
     }
-    out.setTitle(fileName().replace(/\.pdf$/, ""));
+    out.setTitle(fileName(d).replace(/\.pdf$/, ""));
     out.setAuthor("HPH Technical Solutions Inc");
     out.setCreator("HPH Renewable");
     out.setProducer("HPH Renewable");
@@ -761,14 +771,14 @@ async function makePdf() {
 // 2.6kWp Micro Inverter Grid Tie.pdf". Only the last name can be typed over
 // (details.last); it's otherwise the letter's. What's still blank is left out.
 const forFile = (text) => text.replace(/[\\/:*?"<>|#%]+/g, " ").replace(/\s+/g, " ").trim();
-const lastName = () => tidyName(draft.details.residence).replace(/\s*\bresidences?\s*$/i, "").trim();
-function fileParts() {
-    const d = draft.details;
+const lastName = (of = draft) => tidyName(of.details.residence).replace(/\s*\bresidences?\s*$/i, "").trim();
+function fileParts(of = draft) {
+    const d = of.details;
     const system = [d.kwp.trim() && `${d.kwp.trim()}kWp`, d.setup && SETUPS[d.setup][2]].filter(Boolean).join(" ");
-    return { before: forFile(d.number), name: forFile(d.last || lastName()), after: forFile(system) };
+    return { before: forFile(d.number), name: forFile(d.last || lastName(of)), after: forFile(system) };
 }
-function fileName() {
-    const { before, name, after } = fileParts();
+function fileName(d = draft) {
+    const { before, name, after } = fileParts(d);
     const start = [before, name && `${name} Residences`].filter(Boolean).join(" ");
     return `${[start, after].filter(Boolean).join(", ") || "Quotation"}.pdf`;
 }
@@ -800,16 +810,21 @@ async function finish(work, waiting) {
 }
 
 const download = () => finish(async (bytes) => {
+    const name = fileName();
+    downloadFile(new File([bytes], name, { type: "application/pdf" }));
+    draft.changed = false;
+    say(`Downloaded ${name} (${sizeOf(bytes)}).`);
+}, "Making the PDF…");
+
+function downloadFile(file) {
     const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
-    link.download = fileName();
+    link.href = URL.createObjectURL(file);
+    link.download = file.name;
     document.body.append(link);
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-    draft.changed = false;
-    say(`Downloaded ${link.download} (${sizeOf(bytes)}).`);
-}, "Making the PDF…");
+}
 
 const sizeOf = (bytes) => `${(bytes.length / 1024 / 1024).toFixed(1)} MB`;
 
@@ -839,30 +854,41 @@ function saveToClient() {
         inDrive = !toDrive;
     }
     finish(async (bytes) => {
-        if (!inClient && bytes.length > 10 * 1024 * 1024) {
-            say(`The PDF is ${sizeOf(bytes)}. Ocular Visits takes up to 10 MB, so delete some pages, or download it instead.`, true);
-            return;
+        const file = new File([bytes], fileName(mine), { type: "application/pdf" });
+        const kept = { client: inClient, drive: inDrive };
+        try {
+            if (await saveCopies({ id, name }, file, kept, say) && state() === now) mine.changed = false;
+        } finally {
+            if (kept.client) mine.inClient = now;
+            if (toDrive && kept.drive) mine.inDrive = now;
         }
-        const file = new File([bytes], fileName(), { type: "application/pdf" });
-        if (!inClient) {
-            await ctx.saveQuote(id, file);
-            mine.inClient = now;
-        }
-        if (!inDrive) {
-            try {
-                const done = await ctx.saveDrive(file, FOLDERS, (share) => say(`Saving to OneDrive… ${Math.round(share * 100)}%`));
-                mine.inDrive = now;
-                if (state() === now) mine.changed = false;
-                say(`Saved to ${name}'s quotations, and to OneDrive in ${done.folder}.`);
-            } catch (err) {
-                err.userMessage = `Saved to ${name}'s quotations, but not to OneDrive. ${err.message} Press Save to client to try OneDrive again.`;
-                throw err;
-            }
-            return;
-        }
-        if (state() === now) mine.changed = false;
-        say(`Saved to ${name}'s quotations in Ocular Visits.`);
     }, `Saving to ${name}…`);
+}
+
+// Saves what isn't saved yet and ticks it off in `kept`; `tell` shows how it's
+// going. False if the PDF is too big.
+async function saveCopies({ id, name }, file, kept, tell) {
+    if (!kept.client && file.size > 10 * 1024 * 1024) {
+        tell(`The PDF is ${sizeOf({ length: file.size })}. Ocular Visits takes up to 10 MB, so delete some pages, or download it instead.`, true);
+        return false;
+    }
+    if (!kept.client) {
+        await ctx.saveQuote(id, file);
+        kept.client = true;
+    }
+    if (kept.drive) {
+        tell(`Saved to ${name}'s quotations in Ocular Visits.`);
+        return true;
+    }
+    try {
+        const done = await ctx.saveDrive(file, FOLDERS, (share) => tell(`Saving to OneDrive… ${Math.round(share * 100)}%`));
+        kept.drive = true;
+        tell(`Saved to ${name}'s quotations, and to OneDrive in ${done.folder}.`);
+    } catch (err) {
+        err.userMessage = `Saved to ${name}'s quotations, but not to OneDrive. ${err.message} Press Save to client to try OneDrive again.`;
+        throw err;
+    }
+    return true;
 }
 
 // ------------------------------------------------------------ the screen
@@ -1064,8 +1090,8 @@ function fitSheet() {
     const style = getComputedStyle(ui.stage);
     const room = ui.stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     // As wide as there's room for, up to a comfortable reading size. On computers
-    // 100% is three quarters of that, at the owner's request.
-    ui.scale = Math.max(0.3, Math.min(room / w, 880 / Math.min(w, h * 1.1))) * (phone.matches ? 1 : 0.75 * zoom);
+    // 100% is 0.6375 of that (85% of the earlier 0.75), at the owner's request.
+    ui.scale = Math.max(0.3, Math.min(room / w, 880 / Math.min(w, h * 1.1))) * (phone.matches ? 1 : 0.6375 * zoom);
     ui.sheet.style.width = `${w * ui.scale}px`;
     ui.sheet.style.height = `${h * ui.scale}px`;
     ui.zoomReset.textContent = `${Math.round(zoom * 100)}%`;
@@ -1192,12 +1218,14 @@ function drawClients() {
     ui.clientList.hidden = !found.length;
 }
 
+const clientParts = (v) => ({ attention: tidyName(v.name || ""), residence: residence(v.name || ""), address: v.address || "" });
+
 function pickClient(v) {
     remember();
     draft.client = { id: v.id, name: clientName(v) || "this client" };
     ui.client.value = clientName(v);
     ui.clientList.hidden = true;
-    const added = fill({ attention: tidyName(v.name || ""), residence: residence(v.name || ""), address: v.address || "" });
+    const added = fill(clientParts(v));
     drawAll();
     say(added.length ? `Filled in the ${list(added)}.` : "");
 }
@@ -1974,11 +2002,202 @@ function drop() {
     draft = null;
 }
 
+// --------------------------------------------------- Tandem's quotations
+
+// Tandem fills in a quotation from the chat (make_quotation in
+// functions/quotation.js) and his reply carries it as `spec`: { id, date,
+// visitId, quickbooks, opensolar (attachment ids), setup, letter }. It's put
+// together here, apart from the page's own quotation, and shown as a card.
+const CARDS = 6;             // kept in memory; older ones are made again when shown
+const cards = new Map();     // spec.id -> the card
+let cardsBusy = 0;
+
+const fail = (text) => Object.assign(new Error(text), { userMessage: text });
+
+// The spec as a quotation, like the page's `draft`. What Tandem gave wins, then
+// the PDFs, then the client. `getFile(id)`: an attachment's address.
+async function compose(spec, getFile) {
+    const email = ctx.email();
+    const [, settings] = await Promise.all([load(), saved || ctx.loadSettings().catch(() => null),
+        // Not for ever: without the lists it can still be downloaded.
+        Promise.race([ctx.listsReady(), new Promise((done) => setTimeout(done, 20000))])]);
+    if (ctx.email() !== email) throw fail("Sign in again to see this quotation.");
+    saved = saved || settings;
+    const d = newDraft();
+    if (spec.date) d.details.date = spec.date;
+    if (SETUPS[spec.setup]) d.details.setup = spec.setup;
+    for (const [key, value] of Object.entries(spec.letter || {})) {
+        if (FIELDS[key] && !FIELDS[key].fixed && typeof value === "string") d.details[key] = tidyPart(key, value);
+    }
+    d.details.number = longNumber(d.details.number);
+    try {
+        for (const [slot, { name, short }] of Object.entries(SLOTS)) {
+            if (!spec[slot]) continue;
+            let blob;
+            try {
+                blob = await (await fetch(await getFile(spec[slot]))).blob();
+            } catch (err) {
+                console.error("Admin: a quotation's attachment didn't load", err);
+                throw fail(`The ${name} PDF couldn't be opened. If it was removed, attach it again and ask Tandem to make the quotation again.`);
+            }
+            const source = await readFile(new File([blob], `${short}.pdf`, { type: "application/pdf" })).catch((err) => { throw fail(err.message); });
+            placePdf(d, source, slot, slot === "opensolar" ? await blankPages(source.doc) : new Set());
+            fillFrom(source.read, d);
+        }
+    } catch (err) {
+        letGo(d);
+        throw err;
+    }
+    const v = spec.visitId && ctx.clients().find((one) => one.id === spec.visitId);
+    if (v) {
+        d.client = { id: v.id, name: clientName(v) || "this client" };
+        fill(clientParts(v), d);
+    }
+    d.at = 0;
+    return d;
+}
+
+const letGo = (d) => { for (const { doc } of d.sources.values()) doc.loadingTask.destroy().catch(() => {}); };
+
+export function quotationCard(spec, getFile) {
+    const known = cards.get(spec.id);
+    if (known) return known;
+    const { el } = ctx;
+    const card = el("div", "qt-card");
+    const sheet = el("button", "qt-card-sheet");
+    sheet.type = "button";
+    sheet.setAttribute("aria-label", "Open the quotation");
+    const canvas = document.createElement("canvas");
+    sheet.append(canvas);
+    const main = el("div", "qt-card-main");
+    const name = el("div", "qt-card-name", "Quotation");
+    const note = el("div", "qt-card-note");
+    note.setAttribute("role", "status");
+    const button = (text, onClick, className = "") => {
+        const b = el("button", `admin-action${className}`, text);
+        b.type = "button";
+        b.addEventListener("click", onClick);
+        return b;
+    };
+    const acts = el("div", "qt-card-actions");
+    main.append(name, note, acts);
+    card.append(sheet, main);
+
+    let file = null;     // the finished PDF
+    let client = null;
+    let working = false;
+    let edit, save, get;
+    const kept = { client: false, drive: true };
+    const tell = (text, error = false) => { note.textContent = text; note.classList.toggle("qt-error", error); };
+    const draw = () => { for (const b of [sheet, get, save, edit]) b.disabled = working || !file; };
+    const run = async (work, waiting, otherwise) => {
+        if (working) return;
+        working = true;
+        cardsBusy += 1;
+        tell(waiting);
+        draw();
+        try {
+            await work();
+        } catch (err) {
+            console.error("Admin: Tandem's quotation failed", err);
+            tell(err.userMessage || otherwise, true);
+        } finally {
+            working = false;
+            cardsBusy -= 1;
+            draw();
+        }
+    };
+
+    const open = () => {
+        const url = URL.createObjectURL(file);
+        window.open(url, "_blank");
+        setTimeout(() => URL.revokeObjectURL(url), 10 * 60000);
+    };
+    const saveCard = () => {
+        if (kept.client && kept.drive && !confirm("This quotation is already saved. Save another copy?")) return;
+        if (kept.client && kept.drive) Object.assign(kept, { client: false, drive: !ctx.canDrive() });
+        else if (!kept.client) {
+            // Also saved before a reload, or from the page.
+            const v = ctx.clients().find((one) => one.id === client.id);
+            if (((v && v.quotes) || []).some((q) => q.name === file.name)
+                && !confirm(`${client.name} already has a quotation named “${file.name}”. Save another copy?`)) return;
+        }
+        run(() => saveCopies(client, file, kept, tell), `Saving to ${client.name}…`, "Couldn't save the quotation. Check your connection and try again.");
+    };
+    // Opens it on the Quotation Template page, to change anything.
+    const editCard = () => {
+        if (busy) { tell("The Quotation Template is still saving. Try again in a moment.", true); return; }
+        if (draft && draftOwner === ctx.email() && draft.changed
+            && !confirm("Open this in the Quotation Template? The quotation you're working on there hasn't been downloaded or saved, and will be lost.")) return;
+        const before = note.textContent;
+        run(async () => {
+            const d = await compose(spec, getFile);
+            drop();
+            zoom = 1;
+            d.changed = true;
+            draft = d;
+            draftOwner = ctx.email();
+            if (ui) ui.client.value = d.client ? d.client.name : "";
+            tell(before);
+            ctx.open();
+        }, "Opening…", "Couldn't open the quotation. Check your connection and try again.");
+    };
+    get = button("Download", () => downloadFile(file), " admin-action-primary");
+    save = button("Save to client", saveCard);
+    edit = button("Edit", editCard);
+    save.hidden = !spec.visitId || !ctx.canSave();
+    acts.append(get, save, edit);
+    sheet.addEventListener("click", open);
+
+    const make = () => run(async () => {
+        acts.querySelector(".qt-card-retry")?.remove();
+        try {
+            const d = await compose(spec, getFile);
+            try {
+                const bytes = await makePdf(d);
+                await paint(canvas, d.pages[0], 0.5, {}, d);
+                client = d.client;
+                kept.drive = !ctx.canDrive();
+                save.hidden = !client || !ctx.canSave();
+                name.textContent = fileName(d);
+                const left = d.pages.filter((p) => p.kind === "slot").map((p) => SLOTS[p.slot].name);
+                const blank = ["number", "attention", "address", "kwp"].filter((key) => !d.details[key].trim()).map((key) => FIELDS[key].label.replace(/ \(.*/, "").toLowerCase());
+                tell([
+                    `${plural(d.pages.length - left.length, "page")} · ${sizeOf(bytes)}`,
+                    left.length && `No ${left.join(" or ")}.`,
+                    blank.length && `Still blank: ${list(blank)}.`,
+                    spec.visitId && !client && "The client wasn't found in Ocular Visits, so it can't be saved there.",
+                ].filter(Boolean).join(" "));
+                file = new File([bytes], fileName(d), { type: "application/pdf" });
+            } finally {
+                letGo(d);
+            }
+        } catch (err) {
+            acts.append(button("Try again", make, " qt-card-retry"));
+            throw err;
+        }
+    }, "Making the PDF…", "Couldn't make the PDF. Check your connection and try again.");
+    draw();
+    tell("Making the PDF…");
+    // Made once it's on screen, so opening a long chat doesn't make them all.
+    const seen = new IntersectionObserver((entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        seen.disconnect();
+        make();
+    });
+    seen.observe(card);
+
+    cards.set(spec.id, card);
+    if (cards.size > CARDS) cards.delete(cards.keys().next().value);
+    return card;
+}
+
 // ---------------------------------------------------------- for admin.js
 
 // `clients()`: Ocular Visits entries to pick from; `canSave()`: may add
 // quotations there; `saveQuote(id, file)`; `canDrive()`/`saveDrive()`: OneDrive; `loadSettings()`/`saveSettings()`:
-// settings/quotation.
+// settings/quotation; `open()`: shows this page; `listsReady()`: a promise for
+// when the clients have loaded.
 export function initQuotation(options) {
     ctx = options;
     const { pane } = ctx;
@@ -2042,7 +2261,8 @@ export function hideQuotation() {
 export function resetQuotation() {
     hideQuotation();
     saved = null;
+    cards.clear();
     if (ctx) { ctx.pane.replaceChildren(); ui = null; }
 }
 
-export const quotationUnsaved = () => Boolean(draft && (draft.changed || busy) && draftOwner === ctx.email());
+export const quotationUnsaved = () => cardsBusy > 0 || Boolean(draft && (draft.changed || busy) && draftOwner === ctx.email());

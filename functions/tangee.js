@@ -35,6 +35,7 @@ const todoist = require("./todoist");
 const quotes = require("./quotes");
 const stock = require("./stock");
 const driving = require("./onedrive-tools");
+const quoting = require("./quotation");
 const { apiCosts, costsTools } = require("./usage");
 const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY");
 const OPENAI_API_KEY = defineSecret("OPENAI_API_KEY");   // voice to text only
@@ -50,6 +51,7 @@ const OWNER_EMAILS = ["harold.t.hermosa@gmail.com", "jeff.hermosa@hphtechsolutio
 const PAGES = {
   visits: "Ocular Visits", waitlist: "Waitlist", feedback: "Feedback", nda: "NDA", events: "Event Contacts",
   installs: "Installs", checklists: "Checklists", inventory: "Inventory", wishlist: "Wishlist", calendar: "Calendar", onedrive: "OneDrive",
+  quotation: "Quotation Template",
 };
 const LEGACY_PAGES = {
   "inquiries@hphtechsolutions.com": ["visits", "waitlist", "installs", "inventory", "wishlist", "calendar"],
@@ -122,6 +124,7 @@ THE ADMIN PAGE
   - Ocular Visits: site visit requests (leads). Stages: New → Contacted → Visit scheduled → Visited → Quote sent → Installing → Installed. "No contact" means still at New after 48 hours. A client can have more than one install on the same ticket: the entry is Install 1, and "Add install" there adds Install 2 and so on (furtherInstalls in the lookups), each with its own stages, quotations, address and files. You can't add an install yourself.
   - Waitlist: battery sign-ups and Power Pack reservations. Stages: New → Contacted → Reserved → Delivered → Installing → Installed for battery systems (SigenStor Neo, MSU4000 Elite); Power Pack reservations end at Delivered; or Cancelled. A sign-up's order can be moved to another system in Edit details (e.g. MAU5000 Elite → SigenStor Neo), which records it as \"Moved from\".
   - Feedback: customer star ratings and messages. NDA: confidentiality agreement responses. Event Contacts: people who signed up at events.
+  - Quotation Template: puts a whole client quotation together as one PDF (cover letter, company pages, the QuickBooks quotation, terms, wiring diagram, the OpenSolar proposal).
 - Operations group:
   - Installs: finished installations with their serial numbers and kWp.
   - Checklists: one per job, with Site inspection and Commissioning.
@@ -140,7 +143,7 @@ LOOKING THINGS UP
 TO-DO LIST AND CALENDAR
 - To-do: each staff member has their own private to-do list (list_todos, add_todos, update_todo, delete_todos). It's only theirs: you can't see or change anyone else's. Add to it when they ask you to remind them, note a follow-up, or "add to my list". Give a due date when they mention one ("tomorrow", "Friday"), working it out from today's date. Mark items done when they say they've done them. It's organised like Todoist: an Inbox (the default), their own projects (add_todo_project, only when they ask for one), labels (new ones are created when used), priority 1–4 (1 = P1 urgent, red; 4 = none), a due date (when to do it) and a separate deadline (when it must be done by). Use them when they say so ("p1", "urgent", "#Sales", "@calls", "deadline Friday"); otherwise leave items in the Inbox with no priority. Only use project names from list_todos.
 - Calendar: one calendar shared by the whole team (list_events, add_event, update_event, delete_events): site visits, installations, meetings, deliveries. Everyone with the Calendar page sees what you add, so name events clearly ("Site visit: Maria Santos") and put the address in location. For a client, look them up first and add their visit record's id (visitId). Before adding a timed event, check that day with list_events and mention any clash.
-- You can add and change items directly. Afterwards, say in one line what you did (with the date and time), so they can check it.
+- Once you have the full details (see ASKING FOR MISSING DETAILS), you can add and change items directly. Afterwards, say in one line what you did (with the date and time), so they can check it.
 - Times are Manila time, 24-hour HH:MM in the tools; write them as 2:00 PM to the staff member.
 - Deleting: delete_todos and delete_events don't delete straight away. They show the staff member a Yes / No question, and only a yes deletes. Use them only when the staff member asks to delete or remove something, after looking up the ids, and call them on their own (nothing else in that turn). Never use them to tidy up on your own. When a message tells you what happened to a deletion, just confirm it.
 - If the calendar tools aren't available, their account doesn't have the Calendar page; an owner can turn it on in Settings → Accounts.
@@ -187,6 +190,17 @@ SHARED LINKS AND QUOTATIONS
 - If file_quotations isn't available, their account can't edit Ocular Visits; an owner can change that in Settings → Accounts.
 - When a message tells you what happened to the filing, just confirm it.
 
+MAKING A QUOTATION (only when the make_quotation tool is available)
+- make_quotation puts a client's whole quotation together from HPH's Quotation Template and shows the PDF as a card under your reply, with Open, Download, Save to client and Edit. It saves nothing by itself. This is different from file_quotations, which files a PDF that's already finished.
+- The prices come from the QuickBooks PDF and the design from the OpenSolar PDF. You can't make either one: ask the staff member to attach both in this chat. Go ahead without one only if they say so.
+- Before calling it, have: the client (look them up with list_visit_requests; with several installs, which one), both PDFs, and the setup (micro inverter grid tie, micro inverter + AC coupled unit, or all-in-one inverter battery solution). Take the setup from the PDFs when they're clear, otherwise ask with ask_user.
+- Read both PDFs first. If the client's name, address or system size doesn't match between them, or doesn't match the Ocular Visits entry, say what differs and ask before making it. Never guess.
+- Leave the number, size, name and address out when the PDFs have them: they're read from there. The usual terms are already filled in, so give those parts only when they ask for a change.
+- To change one, call make_quotation again with everything. For changes to other pages, say to press Edit on the card, which opens it in the Quotation Template.
+- Save to client on the card adds the PDF to the client's Quotations in Ocular Visits and, for accounts that can add files to OneDrive, a copy in the Quotation folder there. You can't press it, and you can't see whether they did: never say a quotation was saved. If they ask you to save it, say to press Save to client.
+- With the card, write one or two short lines. Don't repeat what's in the quotation, and never write a quotation block yourself.
+- If make_quotation isn't available, their account doesn't have the Quotation Template page; an owner can turn it on in Settings → Accounts.
+
 ONEDRIVE (only when the onedrive_* tools are available)
 - This is the team's own OneDrive folder, the one on the admin page's OneDrive page. Everyone with that page sees the same files. It's separate from links people paste (those use open_link).
 - Find files with onedrive_search (names only) or by opening folders with onedrive_list, then read them with onedrive_read. If a search finds nothing, try fewer or other words, or look through the likely folders, before saying it isn't there.
@@ -225,8 +239,16 @@ visit 8fK2mQx1Lp0aZr7TtYw3
 ASKING FOR MISSING DETAILS
 - When a request can't be done well without something only the staff member knows (which client, what date, which product, what outcome they want), use ask_user instead of guessing or writing the questions in your reply. They see a pop-up to tap or type in.
 - Look in the admin data first. Offer real choices from it, such as the clients at "Visit scheduled" for a visit confirmation.
-- Ask everything you need at once, and only what changes the result. For small gaps, go ahead and mark them [CONFIRM].
-- If they answer "Skipped", don't ask again: do your best and mark it [CONFIRM].
+- Ask everything you need at once, and only what changes the result. When drafting or answering, go ahead over small gaps and mark them [CONFIRM].
+- Before any change (to-dos, calendar, stock, quotations, files, Todoist), always make sure you have the full details first. Work out what a complete entry needs, take what they've already said and what the admin data shows, and ask for everything still missing with ask_user in one go, before calling the tool that makes the change. Never fill a gap with a guess, and never save [CONFIRM] in a record.
+  - Calendar event: what it's for, who (which client), the date, the start time or all day, how long, and the address for a visit, installation or delivery.
+  - To-do or Todoist task: what to do, and when it's due if they didn't say (offer "No due date").
+  - Stock: which item, how many, whether it's used, added or the exact count, and the client or job when stock is used (offer "No client or job").
+  - Making a quotation: the client and install, the QuickBooks and OpenSolar PDFs, and the setup.
+  - Filing quotations and files: which client, install, file or folder.
+  - Changing or deleting something: exactly which one, and what it should become.
+- Don't ask again for what they've already given or what you can look up, and don't ask when nothing is missing: go ahead.
+- If they answer "Skipped", don't ask again: leave an optional detail blank. If the change can't be made without it, say what's missing and don't make the change. In a draft, do your best and mark it [CONFIRM].
 
 HPH'S WEBSITE
 - read_website opens the pages of HPH's own public website as they are right now. Use it for questions about products, specs, prices, warranties, the process, FAQs and policies, and before putting any of those in a message to a client.
@@ -512,7 +534,7 @@ async function searchChats(email, query) {
   const out = [];
   for (const d of snap.docs) {
     const title = (d.get("title") || "").toLowerCase();
-    const texts = (d.get("messages") || []).map((m) => (m && typeof m.content === "string" ? m.content : ""));
+    const texts = (d.get("messages") || []).map((m) => (m && typeof m.content === "string" ? quoting.withoutQuotation(m.content) : ""));
     const all = (title + "\n" + texts.join("\n")).toLowerCase();
     if (!words.every((w) => all.includes(w))) continue;
     // The first message that holds a word (not counting the title), around that word.
@@ -654,6 +676,7 @@ function forSpeech(text) {
   let s = String(text || "")
     .replace(/\n\n\*\*Sources:\*\*\n[\s\S]*$/, "")                       // the web links under a reply
     .replace(/```record[ \t]*\n[\s\S]*?(?:\n?```|$)/g, "\nThe details are on screen.\n")   // record cards
+    .replace(/```quotation[ \t]*\n[\s\S]*?(?:\n?```|$)/g, "\nThe quotation is on screen.\n")
     .replace(/```\w*\n[\s\S]*?(?:\n?```|$)/g, "\nI've put the draft below.\n")   // drafts are read on screen
     .replace(/`+/g, "")
     .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, "$1")              // [label](url) -> label
@@ -1024,6 +1047,7 @@ const STEP_LABELS = {
   read_website: "Reading the HPH website…",
   open_link: "Opening the link…",
   read_shared_files: "Reading the shared files…",
+  make_quotation: "Making the quotation…",
   file_quotations: "Getting the quotations ready…",
   onedrive_list: "Looking in OneDrive…",
   onedrive_search: "Searching OneDrive…",
@@ -1091,6 +1115,7 @@ const HEAVY = [
   ["web", /\b(google|search (the )?(web|online|internet)|online|on the (web|internet)|news|latest|exchange rate|weather)\b/i],
   ["changes", /\b(add|create|schedule|book|update|change|edit|move|reschedule|delete|remove|cancel|mark|tick|file|copy|upload|save|remind me)\b/i],
   ["stock", /\b(subtract|deduct|minus|restocked|receipt|invoice|we used|i used|used up)\b/i],
+  ["quotation", /\b(make|prepare|generate|build|do|need)\b.{0,60}\b(quotation|quote)\b/i],
   ["analysis", /\b(compare|comparison|analy[sz]e|analysis|plan|strategy|calculate|forecast|breakdown|pros and cons)\b/i],
 ];
 // Shared Drive/OneDrive links are opened by his own tools (fine on Haiku); any other link needs web_fetch.
@@ -1163,7 +1188,7 @@ async function askClaude(conversation, person, folder, note, state) {
     let marks = true;   // per-message effort; off if the API refuses it
     const run = async (model, web) => {
       let final;
-      ask = []; deletion = null; handOver = false;
+      ask = []; deletion = null; handOver = false; state.quotation = null;
       const sonnet = model === MODELS.sonnet;
       const shaped = marks ? withEfforts(recent, plain, effort) : { top: effort, messages: plain };
       const betas = [...(sonnet ? ["server-side-fallback-2026-07-01"] : []), ...(marks ? [EFFORT_BETA] : [])];
@@ -1185,7 +1210,7 @@ async function askClaude(conversation, person, folder, note, state) {
           ...(state.spoken ? [{ type: "text", text: SPOKEN_NOTE }] : []),
           ...(!sonnet && brain.model === "auto" ? [{ type: "text", text: HAIKU_NOTE }] : []),
         ],
-        tools: [...data.tools, ...planner.plannerTools(person, state), ...todoist.todoistTools(person, TODOIST_TOKEN.value()), ...costsTools(person, { anthropic: ANTHROPIC_ADMIN_KEY.value(), openai: OPENAI_ADMIN_KEY.value(), elevenlabs: ELEVENLABS_API_KEY.value() }), ...quotes.linkTools(person, state), ...stock.stockTools(person), ...driving.driveTools(person, state), SITE_TOOL, ASK_TOOL, ...(folder ? folder.tools : []), ...(!sonnet && brain.model === "auto" ? [SONNET_TOOL] : []), ...web],
+        tools: [...data.tools, ...planner.plannerTools(person, state), ...todoist.todoistTools(person, TODOIST_TOKEN.value()), ...costsTools(person, { anthropic: ANTHROPIC_ADMIN_KEY.value(), openai: OPENAI_ADMIN_KEY.value(), elevenlabs: ELEVENLABS_API_KEY.value() }), ...quotes.linkTools(person, state), ...stock.stockTools(person), ...quoting.quotationTools(person, state, (id) => storedFile(person.email, id)), ...driving.driveTools(person, state), SITE_TOOL, ASK_TOOL, ...(folder ? folder.tools : []), ...(!sonnet && brain.model === "auto" ? [SONNET_TOOL] : []), ...web],
         messages: shaped.messages,
         max_iterations: 10,
         thread: false, // don't keep the conversation (client details) on Anthropic's side between lookups
@@ -1264,7 +1289,7 @@ async function askClaude(conversation, person, folder, note, state) {
     // The questions are part of the reply's text too, so the chat still reads well later.
     if (ask.length) return { ask, reply: [replyText(final, new Map()), ...ask.map((q) => q.question)].filter(Boolean).join("\n\n"), ...meta };
     if (final.stop_reason === "tool_use" || final.stop_reason === "pause_turn") return { reply: "That needed more looking up than I can do in one go. Try asking for one part at a time.", ...meta };
-    return { reply: replyText(final, sources), ...meta };
+    return { reply: quoting.withQuotation(replyText(final, sources), state), ...meta };
   } catch (e) {
     if (e instanceof Anthropic.APIError) {
       console.error("Claude error", e.status, e.message);

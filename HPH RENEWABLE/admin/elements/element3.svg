@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-23 -28 1532 766">
+<!-- OneDrive icon for the navigation, used as a mask: outline on the left, solid (selected) on the right.
+     Drawn from Microsoft's OneDrive logo (2025), Wikimedia Commons, public domain. -->
+<defs>
+<path id="back" d="M215 205C116 205 42 286 36 377C30 482 113 569 217 569C332 569 605 427 578 284C548 200 467 139 374 139C301 139 248 172 215 209Z"/>
+<path id="front" d="M216 569C216 569 489 570 536 570C620 570 684 501 684 421C684 341 619 272 536 272C453 272 405 334 369 402C327 482 273 569 216 569Z"/>
+<mask id="behind" maskUnits="userSpaceOnUse" x="0" y="100" width="720" height="510"><path fill="#fff" d="M0 100H720V610H0Z"/><use href="#front"/></mask>
+<mask id="gap" maskUnits="userSpaceOnUse" x="0" y="100" width="720" height="510"><path fill="#fff" d="M0 100H720V610H0Z"/><use href="#front" stroke="#000" stroke-width="122"/></mask>
+</defs>
+<g fill="none" stroke="#000" stroke-width="54" stroke-linejoin="round"><use href="#back" mask="url(#behind)"/><use href="#front"/></g>
+<g transform="translate(766)" stroke="#000" stroke-width="54" stroke-linejoin="round"><g mask="url(#gap)"><use href="#back"/></g><use href="#front"/></g>
+</svg>

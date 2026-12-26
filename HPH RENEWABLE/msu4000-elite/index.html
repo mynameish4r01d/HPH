@@ -776,6 +776,88 @@
             .pp-full-media { height: auto; aspect-ratio: 4 / 5; }
 
         }
+
+        /* ---------- Spec sheet ----------
+           The last section, after the stacking cards: the footer's colours
+           (white, #0C0C0C in dark mode), narrow and small, groups
+           of up to four specs across (two on phones). With tabs, both sheets share
+           one grid cell, so switching never moves the footer. */
+        .pp-specs {
+            position: relative;   /* paints over the last card's shadow */
+            --line: #E5E5E7;      /* the footer's hairlines */
+            padding: 112px var(--gutter) 200px;
+            background: var(--paper);
+            color: var(--ink);
+        }
+        @media (prefers-color-scheme: dark) {
+            .pp-specs { --line: #2A2A2A; }
+        }
+        .pp-specs-in { max-width: 880px; margin: 0 auto; }
+        .pp-specs-head {
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 32px 48px;
+            margin-bottom: 16px;
+        }
+        .pp-specs-head .pp-h2 { margin: 0; font-size: 26px; }
+        .pp-specs-tabs { display: flex; flex: 0 1 320px; }
+        .pp-specs-tab {
+            flex: 1;
+            min-height: 44px;
+            padding: 0 12px 12px;
+            border: 0;
+            border-bottom: 1px solid var(--line);
+            background: none;
+            color: var(--muted);
+            font: 500 13px/1.3 var(--sans);
+            cursor: pointer;
+            transition: color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .pp-specs-tab:hover { color: var(--ink); }
+        .pp-specs-tab[aria-selected="true"] {
+            color: var(--ink);
+            border-bottom-color: var(--ink);
+            box-shadow: inset 0 -1px 0 var(--ink);
+        }
+        .pp-specs-tab:focus-visible,
+        .pp-specs a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+        .pp-specs-sheets { display: grid; }
+        .pp-specs-sheet { grid-area: 1 / 1; min-width: 0; }
+        .pp-specs-sheet.is-off { visibility: hidden; }
+        .pp-specs-group { padding: 32px 0 36px; border-top: 1px solid var(--line); }
+        .pp-specs-group:first-child { border-top: 0; }
+        .pp-specs-group:last-child { padding-bottom: 0; }
+        .pp-specs-group h3 {
+            margin: 0 0 16px;
+            font-size: 16px;
+            font-weight: 500;
+            letter-spacing: -0.01em;
+            line-height: 1.2;
+        }
+        .pp-specs-group dl {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 24px 28px;
+            margin: 0;
+        }
+        .pp-specs-group dt,
+        .pp-specs-group dd { margin: 0; font-size: 13px; line-height: 1.5; }
+        .pp-specs-group dt { color: var(--muted); }
+        .pp-specs a.pp-specs-link:link,
+        .pp-specs a.pp-specs-link:visited {
+            color: var(--ink);
+            font-size: 13px;
+            text-decoration: underline !important;   /* the site's a:link removes it */
+            text-underline-offset: 4px;
+        }
+        @media (max-width: 767px) {
+            .pp-specs { padding: 72px var(--gutter) 120px; }
+            .pp-specs-head { flex-direction: column; align-items: stretch; margin-bottom: 16px; }
+            .pp-specs-tabs { flex: none; }
+            .pp-specs-group { padding: 28px 0 32px; }
+            .pp-specs-group dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 20px; }
+        }
     </style>
 </head>
 <body>
@@ -1257,6 +1339,79 @@
     <div class="pp-snap pp-snap-end" aria-hidden="true"></div>
 
     </div><!-- /.pp-stack -->
+
+    <!-- Spec sheet: figures from the product data sheet, keep them in step. -->
+    <section class="pp-specs" aria-labelledby="pp-specs-title">
+        <div class="pp-specs-in">
+            <div class="pp-specs-head">
+                <h2 class="pp-h2" id="pp-specs-title">MSU4000 Elite Specs</h2>
+                <div class="pp-specs-tabs" role="tablist" aria-labelledby="pp-specs-title">
+                    <button type="button" class="pp-specs-tab" role="tab" id="pp-specs-tab1" aria-controls="pp-specs-sheet1" aria-selected="true">MSU4000 Elite</button>
+                    <button type="button" class="pp-specs-tab" role="tab" id="pp-specs-tab2" aria-controls="pp-specs-sheet2" aria-selected="false" tabindex="-1">B4000 Elite</button>
+                </div>
+            </div>
+            <div class="pp-specs-sheets">
+                <div class="pp-specs-sheet" id="pp-specs-sheet1" role="tabpanel" aria-labelledby="pp-specs-tab1">
+                    <div class="pp-specs-group">
+                        <h3>Power</h3>
+                        <dl>
+                            <div><dt>Energy Capacity</dt><dd>4 kWh</dd><dd>Up to 20 kWh with four B4000 Elite</dd></div>
+                            <div><dt>On-Grid Power</dt><dd>2,500 W output</dd><dd>2,500 W input</dd></div>
+                            <div><dt>Backup Power</dt><dd>2,500 W</dd><dd>Switches over in 10 ms or less</dd><dd>Black start from solar or grid</dd></div>
+                            <div><dt>Solar Input</dt><dd>5,000 W max</dd><dd>4 to 8 panels</dd><dd>16–60 V DC per input</dd></div>
+                        </dl>
+                    </div>
+                    <div class="pp-specs-group">
+                        <h3>Features</h3>
+                        <dl>
+                            <div><dt>Size and Weight</dt><dd>W × H × D</dd><dd>493 × 305 × 295 mm</dd><dd>48 kg</dd></div>
+                            <div><dt>Battery</dt><dd>LiFePO₄, 51.2 V</dd><dd>10,000 cycles at 25 °C</dd></div>
+                            <div><dt>Installation</dt><dd>IP65</dd><dd>Natural convection cooling</dd><dd>−20 to 55 °C</dd></div>
+                            <div><dt>Monitoring</dt><dd>TSUN Smart app</dd><dd>Wi-Fi, Bluetooth and RS485</dd></div>
+                        </dl>
+                    </div>
+                    <div class="pp-specs-group">
+                        <h3>Warranty</h3>
+                        <dl>
+                            <div><dt>Duration</dt><dd>10 years</dd></div>
+                        </dl>
+                    </div>
+                    <div class="pp-specs-group">
+                        <h3>Other</h3>
+                        <a class="pp-specs-link" href="../product-data-sheets/TSUN%20Product%20DataSheet%20MSU4000%20Elite%20And%20B4000%20Elite.pdf" target="_blank" rel="noopener">Product Data Sheet</a>
+                    </div>
+                </div>
+                <div class="pp-specs-sheet is-off" id="pp-specs-sheet2" role="tabpanel" aria-labelledby="pp-specs-tab2">
+                    <div class="pp-specs-group">
+                        <h3>Power</h3>
+                        <dl>
+                            <div><dt>Energy Capacity</dt><dd>4 kWh</dd></div>
+                            <div><dt>Expansion</dt><dd>Up to four per MSU4000 Elite</dd><dd>Stacks under the head unit</dd></div>
+                            <div><dt>Voltage</dt><dd>51.2 V</dd></div>
+                        </dl>
+                    </div>
+                    <div class="pp-specs-group">
+                        <h3>Features</h3>
+                        <dl>
+                            <div><dt>Size and Weight</dt><dd>W × H × D</dd><dd>493 × 280 × 220 mm</dd><dd>35 kg</dd></div>
+                            <div><dt>Battery</dt><dd>LiFePO₄</dd><dd>10,000 cycles at 25 °C</dd></div>
+                            <div><dt>Installation</dt><dd>IP65</dd><dd>Natural convection cooling</dd><dd>−20 to 55 °C</dd></div>
+                        </dl>
+                    </div>
+                    <div class="pp-specs-group">
+                        <h3>Warranty</h3>
+                        <dl>
+                            <div><dt>Duration</dt><dd>10 years</dd></div>
+                        </dl>
+                    </div>
+                    <div class="pp-specs-group">
+                        <h3>Other</h3>
+                        <a class="pp-specs-link" href="../product-data-sheets/TSUN%20Product%20DataSheet%20MSU4000%20Elite%20And%20B4000%20Elite.pdf" target="_blank" rel="noopener">Product Data Sheet</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
 
     <!-- Site footer (desktop and phones), copied from Our Advocacy. -->
     <div class="desktop">
@@ -2032,6 +2187,34 @@
                 update();
             }, { threshold: 0.6 }).observe(box);
             if (merge) merge.addEventListener("merge-change", update);
+        })();
+    </script>
+
+
+    <script>
+        // ===== Spec sheet tabs =====
+        // Click or arrow keys switch between the two sheets.
+        (function () {
+            const tabs = [...document.querySelectorAll(".pp-specs-tab")];
+            function pick(tab) {
+                tabs.forEach((t) => {
+                    const on = t === tab;
+                    t.setAttribute("aria-selected", on);
+                    t.tabIndex = on ? 0 : -1;
+                    document.getElementById(t.getAttribute("aria-controls")).classList.toggle("is-off", !on);
+                });
+            }
+            tabs.forEach((tab, i) => {
+                tab.addEventListener("click", () => pick(tab));
+                tab.addEventListener("keydown", (e) => {
+                    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+                    if (!step) return;
+                    e.preventDefault();
+                    const next = tabs[(i + step + tabs.length) % tabs.length];
+                    pick(next);
+                    next.focus();
+                });
+            });
         })();
     </script>
 

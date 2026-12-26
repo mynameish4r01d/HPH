@@ -96,7 +96,6 @@
                 Back to HPH Renewable
             </a>
             <h1 class="admin-title">Admin sign in</h1>
-            <p class="admin-intro">Sign in to view ocular site visit requests, waitlist sign-ups and customer feedback.</p>
 
             <form class="admin-login-form" novalidate>
                 <label class="admin-field">
@@ -171,7 +170,7 @@
                     <!-- OneDrive (a page in Accounts): the team's files, drawn by
                          onedrive.js (showOneDrivePage() in admin.js). -->
                     <button type="button" class="admin-nav-item admin-nav-onedrive" data-nav="onedrive" hidden>
-                        <span class="material-symbols-rounded admin-tab-icon">cloud</span>
+                        <span class="admin-tab-icon admin-nav-onedrive-icon" aria-hidden="true"></span>
                         <span class="admin-tab-label">OneDrive</span>
                     </button>
 
@@ -361,7 +360,6 @@
                     <section class="admin-ov-card admin-pipeline" aria-label="Pipeline" data-collapse="pipeline">
                         <div class="admin-portfolio-head">
                             <span class="admin-portfolio-title">Pipeline</span>
-                            <span class="admin-pipeline-hint">Click a stage to list who's in it.</span>
                             <span class="admin-sec-sum"></span>
                             <span class="material-symbols-rounded admin-sec-chevron" aria-hidden="true">expand_more</span>
                         </div>
@@ -490,7 +488,6 @@
                     <section class="admin-ov-card admin-checklists" aria-label="Installer checklists" data-collapse="checklists" hidden>
                         <div class="admin-portfolio-head">
                             <span class="admin-portfolio-title">Installer checklists</span>
-                            <span class="admin-pipeline-hint">Click a job to open its checklist.</span>
                             <span class="admin-sec-sum"></span>
                             <span class="material-symbols-rounded admin-sec-chevron" aria-hidden="true">expand_more</span>
                         </div>
@@ -616,7 +613,7 @@
                                 </span>
                                 <span class="admin-settings-text">
                                     <span class="admin-settings-name">Automatic sign-out</span>
-                                    <span class="admin-settings-desc">After 15 minutes away from this page, or when the browser tab is closed</span>
+                                    <span class="admin-settings-desc">After 15 minutes away, or when the tab closes</span>
                                 </span>
                             </div>
                             <!-- install.js; hidden inside the app itself. -->
@@ -626,14 +623,9 @@
                                 </span>
                                 <span class="admin-settings-text">
                                     <span class="admin-settings-name">Install the app</span>
-                                    <span class="admin-settings-desc">Opens this page in its own window, from its own icon. It needs the internet, and you sign in each time you open it</span>
-                                    <span class="admin-mcp-tools">
-                                        <button type="button" class="admin-mcp-btn">
-                                            <span class="material-symbols-rounded" aria-hidden="true">download</span>Install
-                                        </button>
-                                    </span>
                                     <span class="admin-install-app-note" role="status"></span>
                                 </span>
+                                <button type="button" class="admin-mcp-btn">Install</button>
                             </div>
                         </div>
                     </section>
@@ -648,7 +640,6 @@
                                 </span>
                                 <span class="admin-settings-text">
                                     <span class="admin-settings-name">Accounts</span>
-                                    <span class="admin-settings-desc">Who can use this page, and which pages each person can view or edit</span>
                                 </span>
                                 <span class="admin-settings-count" data-settings-count="accounts"></span>
                                 <span class="material-symbols-rounded admin-settings-chevron" aria-hidden="true">chevron_right</span>
@@ -660,7 +651,6 @@
                                 </span>
                                 <span class="admin-settings-text">
                                     <span class="admin-settings-name">Email alerts</span>
-                                    <span class="admin-settings-desc">Who gets an email for each new visit request, waitlist sign-up and event sign-up</span>
                                 </span>
                                 <span class="material-symbols-rounded admin-settings-chevron" aria-hidden="true">chevron_right</span>
                             </button>
@@ -671,7 +661,7 @@
                                 </span>
                                 <span class="admin-settings-text">
                                     <span class="admin-settings-name">Tandem connector</span>
-                                    <span class="admin-settings-desc">Connects your Tandem app to the admin data. It can read everything here, change inventory stock (use, add or set counts, and add new items), move Ocular Visits and Waitlist entries between stages, add, change and delete team calendar events, and read, add, copy, move and delete files on the OneDrive page, but nothing else. Anyone with this link can do the same, so keep it private.</span>
+                                    <span class="admin-settings-desc">Lets your Tandem app read everything here and change stock, stages, the calendar and OneDrive files. Anyone with this link can too, so keep it private.</span>
                                     <span class="admin-mcp-link" aria-live="polite">https://…/claudeMcp/••••••••••••</span>
                                     <span class="admin-mcp-tools">
                                         <button type="button" class="admin-mcp-btn admin-mcp-show">
@@ -697,7 +687,6 @@
                                 </span>
                                 <span class="admin-settings-text">
                                     <span class="admin-settings-name">Suppliers</span>
-                                    <span class="admin-settings-desc">Contact person, phone, email and address, and the items you buy from each</span>
                                 </span>
                                 <span class="admin-settings-count" data-settings-count="suppliers"></span>
                                 <span class="material-symbols-rounded admin-settings-chevron" aria-hidden="true">chevron_right</span>
@@ -776,22 +765,21 @@
                             <option value="waitlist">Waitlist</option>
                         </select>
 
-                        <!-- Inventory only: one category, with counts (filled in by admin.js). -->
-                        <select class="admin-category-filter" aria-label="Filter by category" hidden></select>
+                        <!-- Inventory only: one category, with counts, and what's low or out
+                             (both filled in by admin.js). -->
+                        <div class="admin-inv-filters" hidden>
+                            <select class="admin-category-filter" aria-label="Filter by category"><option value="all">All categories</option></select>
+                            <button type="button" class="admin-low-filter" aria-pressed="false">Restock</button>
+                        </div>
 
                         <!-- Waitlist only: one product, with per-product totals (admin.js). -->
                         <div class="admin-product-filter" role="group" aria-label="Filter waitlist by product" hidden></div>
 
-                        <input type="search" class="admin-search" placeholder="Search name, phone, email, message…" aria-label="Search submissions">
+                        <input type="search" class="admin-search" placeholder="Search" aria-label="Search submissions">
                     </div>
                 </div>
 
                 <p class="admin-error admin-load-error" role="alert" hidden></p>
-
-                <!-- How many entries the list shows (Export CSV is in the bar under the list). -->
-                <div class="admin-list-bar">
-                    <span class="admin-list-count"></span>
-                </div>
 
                 <!-- Desktop: only this part scrolls; the tabs and filters stay put. -->
                 <div class="admin-list-scroll">
@@ -828,8 +816,7 @@
                 </div>
 
                 <!-- Inventory tab: add an item (the form opens on the right), use a system
-                     preset (2/4/6/8 kW: takes its parts out of stock, with Undo), and show
-                     only items at or below their restock level. -->
+                     preset (2/4/6/8 kW: takes its parts out of stock, with Undo). -->
                 <div class="admin-install-actions admin-inventory-actions" hidden>
                     <button type="button" class="admin-action admin-action-primary admin-add-item">
                         <span class="material-symbols-rounded">add</span>
@@ -838,10 +825,6 @@
                     <button type="button" class="admin-action admin-presets" hidden>
                         <span class="material-symbols-rounded">solar_power</span>
                         <span class="admin-action-label">System presets</span>
-                    </button>
-                    <button type="button" class="admin-action admin-low-filter" aria-pressed="false">
-                        <span class="material-symbols-rounded">warning</span>
-                        <span class="admin-action-label admin-low-filter-text">Restock needed</span>
                     </button>
                 </div>
 
@@ -910,6 +893,8 @@
             isOwner: function () { return window.tangeeIsOwner ? window.tangeeIsOwner() : false; },
             // Record cards in replies (```record blocks), drawn by admin.js.
             renderRecord: function (type, id) { return window.tangeeRecord ? window.tangeeRecord(type, id) : null; },
+            // Quotations he made (```quotation blocks), drawn by admin.js.
+            renderQuotation: function (text, getFile) { return window.tangeeQuotation ? window.tangeeQuotation(text, getFile) : null; },
             recordsReady: function () { return window.tangeeRecordsReady ? window.tangeeRecordsReady() : false; },
             // Extra folding sections in Tandem's Settings (the connector link, the Overview summary switch), from admin.js.
             settingsSections: function () { return window.tangeeSettingsSections ? window.tangeeSettingsSections() : []; }

@@ -872,3 +872,79 @@ body[data-view="quotation"] .admin-pane-empty{ display: none !important; }
 }
 
 :where(b, strong, h1, h2, h3, h4, h5, h6, th) { font-weight: 600; }
+
+/* ---- A quotation Tandem made, in his chat (quotationCard()) ----
+   The cover letter's own shape is kept while the PDF is being made, and the
+   note keeps two lines, so nothing moves when it's ready. */
+.qt-card{
+    display: flex;
+    gap: 16px;
+    max-width: 560px;
+    box-sizing: border-box;
+    margin: 12px 0;
+    padding: 14px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    color: var(--admin-text);
+    font-family: inter;
+
+    :is(button):focus-visible{
+        outline: 2px solid var(--admin-mark);
+        outline-offset: 1px;
+    }
+}
+
+.qt-card-sheet{
+    flex: none;
+    width: 96px;
+    height: 136px;
+    padding: 0;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-xs);
+    background: #fff;
+    overflow: hidden;
+    cursor: pointer;
+
+    &:disabled{ cursor: default; }
+    canvas{ display: block; width: 100%; height: 100%; }
+}
+
+.qt-card-main{
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.qt-card-name{
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    min-height: 40px;
+    overflow-wrap: anywhere;
+}
+
+.qt-card-note{
+    min-height: 36px;
+    margin: 4px 0 12px;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--admin-muted);
+
+    &.qt-error{ color: var(--admin-error); }
+}
+
+.qt-card-actions{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: auto;
+
+    [hidden]{ display: none !important; }
+}
+
+@media (max-width: 750px){
+    .qt-card{ gap: 12px; padding: 12px; }
+    .qt-card-sheet{ width: 72px; height: 102px; }
+    .qt-card-name{ min-height: 60px; }
+}

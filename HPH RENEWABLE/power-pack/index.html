@@ -698,6 +698,88 @@
             .pp-full-media { height: auto; aspect-ratio: 4 / 5; }
 
         }
+
+        /* ---------- Spec sheet ----------
+           The last section, after the stacking cards: the footer's colours
+           (white, #0C0C0C in dark mode), narrow and small, groups
+           of up to four specs across (two on phones). With tabs, both sheets share
+           one grid cell, so switching never moves the footer. */
+        .pp-specs {
+            position: relative;   /* paints over the last card's shadow */
+            --line: #E5E5E7;      /* the footer's hairlines */
+            padding: 112px var(--gutter) 200px;
+            background: var(--paper);
+            color: var(--ink);
+        }
+        @media (prefers-color-scheme: dark) {
+            .pp-specs { --line: #2A2A2A; }
+        }
+        .pp-specs-in { max-width: 880px; margin: 0 auto; }
+        .pp-specs-head {
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 32px 48px;
+            margin-bottom: 16px;
+        }
+        .pp-specs-head .pp-h2 { margin: 0; font-size: 26px; }
+        .pp-specs-tabs { display: flex; flex: 0 1 320px; }
+        .pp-specs-tab {
+            flex: 1;
+            min-height: 44px;
+            padding: 0 12px 12px;
+            border: 0;
+            border-bottom: 1px solid var(--line);
+            background: none;
+            color: var(--muted);
+            font: 500 13px/1.3 var(--sans);
+            cursor: pointer;
+            transition: color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .pp-specs-tab:hover { color: var(--ink); }
+        .pp-specs-tab[aria-selected="true"] {
+            color: var(--ink);
+            border-bottom-color: var(--ink);
+            box-shadow: inset 0 -1px 0 var(--ink);
+        }
+        .pp-specs-tab:focus-visible,
+        .pp-specs a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+        .pp-specs-sheets { display: grid; }
+        .pp-specs-sheet { grid-area: 1 / 1; min-width: 0; }
+        .pp-specs-sheet.is-off { visibility: hidden; }
+        .pp-specs-group { padding: 32px 0 36px; border-top: 1px solid var(--line); }
+        .pp-specs-group:first-child { border-top: 0; }
+        .pp-specs-group:last-child { padding-bottom: 0; }
+        .pp-specs-group h3 {
+            margin: 0 0 16px;
+            font-size: 16px;
+            font-weight: 500;
+            letter-spacing: -0.01em;
+            line-height: 1.2;
+        }
+        .pp-specs-group dl {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 24px 28px;
+            margin: 0;
+        }
+        .pp-specs-group dt,
+        .pp-specs-group dd { margin: 0; font-size: 13px; line-height: 1.5; }
+        .pp-specs-group dt { color: var(--muted); }
+        .pp-specs a.pp-specs-link:link,
+        .pp-specs a.pp-specs-link:visited {
+            color: var(--ink);
+            font-size: 13px;
+            text-decoration: underline !important;   /* the site's a:link removes it */
+            text-underline-offset: 4px;
+        }
+        @media (max-width: 767px) {
+            .pp-specs { padding: 72px var(--gutter) 120px; }
+            .pp-specs-head { flex-direction: column; align-items: stretch; margin-bottom: 16px; }
+            .pp-specs-tabs { flex: none; }
+            .pp-specs-group { padding: 28px 0 32px; }
+            .pp-specs-group dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 20px; }
+        }
     </style>
 </head>
 <body>
@@ -1168,6 +1250,55 @@
     <div class="pp-snap pp-snap-end" aria-hidden="true"></div>
 
     </div><!-- /.pp-stack -->
+
+    <!-- Spec sheet: figures from the product data sheet, keep them in step. -->
+    <section class="pp-specs" aria-labelledby="pp-specs-title">
+        <div class="pp-specs-in">
+            <div class="pp-specs-head">
+                <h2 class="pp-h2" id="pp-specs-title">Power Pack Specs</h2>
+            </div>
+            <div class="pp-specs-sheets">
+                <div class="pp-specs-sheet">
+                    <div class="pp-specs-group">
+                        <h3>Power</h3>
+                        <dl>
+                            <div><dt>Energy Capacity</dt><dd>2,009.6 Wh</dd><dd>LFP battery</dd></div>
+                            <div><dt>Output Power</dt><dd>1,000 W continuous</dd><dd>1,500 W peak for 15 seconds</dd></div>
+                            <div><dt>AC Output</dt><dd>Two outlets</dd><dd>220–240 V, 50 Hz</dd></div>
+                            <div><dt>Backup</dt><dd>Built-in UPS</dd><dd>Switches over in under 20 ms</dd></div>
+                        </dl>
+                    </div>
+                    <div class="pp-specs-group">
+                        <h3>Charging</h3>
+                        <dl>
+                            <div><dt>Solar</dt><dd>Full in 3.5 hours at 600 W</dd><dd>10–100 V DC, 16 A max</dd><dd>MC4 connectors</dd></div>
+                            <div><dt>Wall Outlet</dt><dd>Full in 2 hours at 1,150 W</dd><dd>155–300 V AC, 45–65 Hz</dd></div>
+                        </dl>
+                    </div>
+                    <div class="pp-specs-group">
+                        <h3>Features</h3>
+                        <dl>
+                            <div><dt>Size and Weight</dt><dd>D × W × H</dd><dd>304 × 200 × 310 mm</dd><dd>19 kg</dd></div>
+                            <div><dt>Protection</dt><dd>IP54</dd><dd>Metal casing</dd></div>
+                            <div><dt>Cooling</dt><dd>Fanless</dd><dd>Under 25 dB</dd></div>
+                            <div><dt>Operating Temperature</dt><dd>Charging: 0 to 45 °C</dd><dd>Discharging: −20 to 45 °C</dd></div>
+                        </dl>
+                    </div>
+                    <div class="pp-specs-group">
+                        <h3>What’s Included</h3>
+                        <dl>
+                            <div><dt>Basic</dt><dd>Power Pack</dd></div>
+                            <div><dt>DIY Kit</dt><dd>Power Pack</dd><dd>One 650 W solar panel</dd><dd>Mounting equipment</dd><dd>PV cable</dd></div>
+                        </dl>
+                    </div>
+                    <div class="pp-specs-group">
+                        <h3>Other</h3>
+                        <a class="pp-specs-link" href="../product-data-sheets/Projoy%20Product%20DataSheet%20Power%20Pack.pdf" target="_blank" rel="noopener">Product Data Sheet</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
 
     <!-- Site footer (desktop and phones), copied from Our Advocacy. -->
     <div class="desktop">
